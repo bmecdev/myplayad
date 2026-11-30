@@ -72,7 +72,7 @@ class SoundFX {
                 }
             } else if (!this.muted) {
                 if (this.ctx.state === 'suspended') {
-                    this.ctx.resume().catch(() => {});
+                    this.ctx.resume().then(() => this.updateUI()).catch(() => {});
                 }
             }
         } catch (_) {}
@@ -81,7 +81,23 @@ class SoundFX {
     resume() {
         if (this.adMuted || (typeof GameState !== 'undefined' && GameState.adPlaying)) return;
         if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
+            this.ctx.resume().then(() => this.updateUI()).catch(() => {});
+        } else if (this.ctx && this.ctx.state === 'running' && this._uiRunning !== (!this.muted)) {
+            this.updateUI();
+        }
+    }
+
+    updateUI() {
+        const isRunning = Boolean(this.ctx && this.ctx.state === 'running' && !this.muted);
+        if (this._uiRunning === isRunning) return;
+        this._uiRunning = isRunning;
+        if (!audioToggleBtn) return;
+        if (isRunning) {
+            audioToggleBtn.textContent = '🔊 AUDIO';
+            audioToggleBtn.classList.remove('muted');
+        } else {
+            audioToggleBtn.textContent = this.muted ? '🔇 MUTED' : '🔇 CLIC AUDIO';
+            audioToggleBtn.classList.add('muted');
         }
     }
 
@@ -97,10 +113,8 @@ class SoundFX {
         if (this.masterGain && this.ctx) {
             this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.35, this.ctx.currentTime);
         }
-        if (audioToggleBtn) {
-            audioToggleBtn.classList.toggle('muted', this.muted);
-            audioToggleBtn.textContent = this.muted ? '🔇 MUTED' : '🔊 AUDIO';
-        }
+        this._uiRunning = undefined;
+        this.updateUI();
     }
 
     playBuster() {
@@ -1108,21 +1122,42 @@ function broadcastSFX(soundName) {
     });
 }
 
+const _hudCache = { score: null, highScore: null, lives: null, nick: null, nickColor: null, level: null };
 function updateUI() {
-    scoreElement.textContent = `SCORE: ${GameState.score.toString().padStart(6, '0')}`;
-    highScoreElement.textContent = `HI: ${GameState.highScore.toString().padStart(6, '0')}`;
-    livesCountElement.textContent = GameState.lives;
+    const scoreText = `SCORE: ${GameState.score.toString().padStart(6, '0')}`;
+    if (_hudCache.score !== scoreText) {
+        _hudCache.score = scoreText;
+        scoreElement.textContent = scoreText;
+    }
+    const hiText = `HI: ${GameState.highScore.toString().padStart(6, '0')}`;
+    if (_hudCache.highScore !== hiText) {
+        _hudCache.highScore = hiText;
+        highScoreElement.textContent = hiText;
+    }
+    if (_hudCache.lives !== GameState.lives) {
+        _hudCache.lives = GameState.lives;
+        livesCountElement.textContent = GameState.lives;
+    }
     if (playerNickElement) {
-        if (GameState.isDemo) {
-            playerNickElement.textContent = 'PLAYER: DEMO';
-            playerNickElement.style.color = 'var(--amber)';
-        } else {
-            playerNickElement.textContent = `PLAYER: ${(GameState.currentNickname || '----').toUpperCase()}`;
-            playerNickElement.style.color = '';
+        const nickText = GameState.isDemo
+            ? 'PLAYER: DEMO'
+            : `PLAYER: ${(GameState.currentNickname || '----').toUpperCase()}`;
+        const nickColor = GameState.isDemo ? 'var(--amber)' : '';
+        if (_hudCache.nick !== nickText) {
+            _hudCache.nick = nickText;
+            playerNickElement.textContent = nickText;
+        }
+        if (_hudCache.nickColor !== nickColor) {
+            _hudCache.nickColor = nickColor;
+            playerNickElement.style.color = nickColor;
         }
     }
     if (stageLevelElement) {
-        stageLevelElement.textContent = `${GameState.level || 1}`;
+        const lvlText = `${GameState.level || 1}`;
+        if (_hudCache.level !== lvlText) {
+            _hudCache.level = lvlText;
+            stageLevelElement.textContent = lvlText;
+        }
     }
 }
 
@@ -4614,7 +4649,8 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
         adVideoPlayer.ontimeupdate = () => {
             if (adVideoPlayer.duration && !isNaN(adVideoPlayer.duration)) {
                 const remaining = Math.max(0, Math.ceil(adVideoPlayer.duration - adVideoPlayer.currentTime));
-                if (adCountdown) adCountdown.textContent = `JUEGO EN: ${remaining}s`;
+                const nextText = `JUEGO EN: ${remaining}s`;
+                if (adCountdown && adCountdown.textContent !== nextText) adCountdown.textContent = nextText;
             }
         };
 
@@ -4658,10 +4694,8 @@ function setupDataChannel(channel, playerId) {
             }
             if (msg.type === 'join' || msg.type === 'nickname') {
                 GameState.currentNickname = (msg.nickname || msg.value || 'MEGAMAN').toUpperCase().substring(0, 10);
-                if (playerNickElement) {
-                    playerNickElement.textContent = `PLAYER: ${GameState.currentNickname}`;
-                    playerNickElement.style.color = '';
-                }
+                GameState.isDemo = false;
+                updateUI();
                 playPreGameAdThenStart(GameState.currentNickname, () => {
                     startNewGame();
                 });
@@ -4779,14 +4813,18 @@ setInterval(() => {
 // ==========================================
 // 📱 Generación Local y Rápida de QR Offline
 // ==========================================
+let _lastQrUrl = null;
 function updateQrCode() {
     const qrContainer = document.getElementById('qrcode');
     if (!qrContainer) return;
-    qrContainer.innerHTML = '';
 
     const sId = new URLSearchParams(window.location.search).get('screenId');
     const screenParam = sId ? `&screenId=${encodeURIComponent(sId)}` : '';
     const controlUrl = `${CONFIG.CONTROL_URL}/?room=${GameState.roomId}${screenParam}`;
+    if (controlUrl === _lastQrUrl && qrContainer.childNodes.length > 0) return;
+    _lastQrUrl = controlUrl;
+
+    qrContainer.innerHTML = '';
 
     if (typeof QRCode !== 'undefined') {
         new QRCode(qrContainer, {
@@ -4846,6 +4884,7 @@ function renderHallOfFame() {
 const ARCADE_NATURAL_W = 534;
 const ARCADE_NATURAL_H = 488;
 
+let _lastScaleKey = '';
 function autoScale() {
     const container = document.querySelector('.container');
     if (!container) return;
@@ -4856,6 +4895,10 @@ function autoScale() {
     const availableW = window.innerWidth || document.documentElement.clientWidth;
     const availableH = window.innerHeight || document.documentElement.clientHeight;
     if (!availableW || !availableH || !naturalW || !naturalH) return;
+
+    const scaleKey = `${availableW}x${availableH}x${naturalW}x${naturalH}`;
+    if (scaleKey === _lastScaleKey) return;
+    _lastScaleKey = scaleKey;
 
     const padding = 8;
     const scaleX = (availableW - padding) / naturalW;

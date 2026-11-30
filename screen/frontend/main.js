@@ -43,7 +43,6 @@ function autoScaleVideo() {
     const container = document.querySelector('.video-container');
     if (!section || !container) return;
 
-    container.style.transform = 'none';
     const naturalW = 480;
     const naturalH = 470;
 
@@ -264,7 +263,7 @@ videoPlayer.onended = () => {
         
         setTimeout(() => {
             videoRankingOverlay.classList.add('hidden');
-            if (!isGameAdPlaying) {
+            if (!isGameAdPlaying && !isGameSessionActive) {
                 playCurrentVideo();
             }
         }, 5000);
@@ -278,7 +277,7 @@ videoPlayer.onended = () => {
 function getTargetGameUrl(slug) {
     const s = slug || new URLSearchParams(window.location.search).get('game') || 'outrun';
     currentGameSlug = s;
-    return `/games/${s}/?screenId=${screenId || ''}&v=43`;
+    return `/games/${s}/?screenId=${screenId || ''}&v=44`;
 }
 
 function loadGame(slug) {
@@ -615,21 +614,35 @@ window.addEventListener('message', async (event) => {
             videoPlayer.muted = true;
         }
     } else if (event.data.type === 'GAME_AD_END') {
-        console.log('[screen] Minijuego terminó video publicitario: reanudando reproductor TV lateral');
+        console.log('[screen] Minijuego terminó video publicitario');
         isGameAdPlaying = false;
         const sleepOverlay = document.getElementById('sleep-overlay');
         const isSleeping = sleepOverlay && !sleepOverlay.classList.contains('hidden');
-        if (!isSleeping && videoPlayer && videoPlaylist.length > 0) {
+        // Si no arrancó partida activa, reanudar TV lateral inmediatamente
+        if (!isSleeping && !isGameSessionActive && videoPlayer && videoPlaylist.length > 0) {
             videoPlayer.muted = true;
             if (videoPlayer.paused) {
                 videoPlayer.play().catch(e => console.warn('Error reanudando video lateral:', e));
             }
         }
     } else if (event.data.type === 'GAME_PLAY_START') {
+        // En RPi 5 (sin decodificador H.264 por hardware), pausar decodificación CPU del video lateral
+        // manteniendo el fotograma publicitario visible para dedicar 100% CPU/GPU a 60fps fluidos del juego
         isGameSessionActive = true;
-        if (videoPlayer) videoPlayer.muted = true;
+        if (videoPlayer) {
+            videoPlayer.muted = true;
+            if (!videoPlayer.paused) videoPlayer.pause();
+        }
     } else if (event.data.type === 'GAME_PLAY_END') {
         isGameSessionActive = false;
+        const sleepOverlay = document.getElementById('sleep-overlay');
+        const isSleeping = sleepOverlay && !sleepOverlay.classList.contains('hidden');
+        if (!isSleeping && !isGameAdPlaying && videoPlayer && videoPlaylist.length > 0) {
+            videoPlayer.muted = true;
+            if (videoPlayer.paused) {
+                videoPlayer.play().catch(e => console.warn('Error reanudando video lateral:', e));
+            }
+        }
     } else if (event.data.type === 'FETCH_LOCAL_CACHE') {
         const sId = event.data.screenId || screenId;
         if (!sId) return;

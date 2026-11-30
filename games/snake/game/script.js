@@ -19,6 +19,25 @@ const adPilotName = document.getElementById('ad-pilot-name');
 let cachedAdVideoUrl = null;
 let adVideoPromise = null;
 
+// Cache de escrituras DOM del HUD (evita mutaciones innecesarias a 60fps en RPi 5)
+const _hudCache = {};
+function setHudText(el, key, text) {
+    if (!el || _hudCache[key] === text) return;
+    _hudCache[key] = text;
+    el.textContent = text;
+}
+function setPlayerNickHud(text, color = '') {
+    if (!playerNickElement) return;
+    if (_hudCache.playerNick !== text) {
+        _hudCache.playerNick = text;
+        playerNickElement.textContent = text;
+    }
+    if (_hudCache.playerNickColor !== color) {
+        _hudCache.playerNickColor = color;
+        playerNickElement.style.color = color;
+    }
+}
+
 // Retro Arcade Snake Web Audio API Synthesizer
 class SnakeAudio {
     constructor() {
@@ -69,15 +88,18 @@ class SnakeAudio {
         if (this.adMuted || (typeof GameState !== 'undefined' && GameState.adPlaying)) return;
         if (this.ctx && this.ctx.state === 'suspended') {
             this.ctx.resume().then(() => this.updateUI()).catch(() => {});
-        } else if (this.ctx && this.ctx.state === 'running') {
+        } else if (this.ctx && this.ctx.state === 'running' && this._uiRunning !== true) {
             this.updateUI();
         }
     }
 
     updateUI() {
+        const isRunning = Boolean(this.ctx && this.ctx.state === 'running');
+        if (this._uiRunning === isRunning) return;
+        this._uiRunning = isRunning;
         const btn = document.getElementById('audio-toggle-btn');
         if (!btn) return;
-        if (this.ctx && this.ctx.state === 'running') {
+        if (isRunning) {
             btn.textContent = '🔊 AUDIO: ON';
             btn.classList.remove('muted');
         } else {
@@ -490,8 +512,8 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
         broadcastToControllers({ type: 'ad_playing', nickname: nickname });
 
         GameState.adPlaying = true;
-        if (adPilotName) adPilotName.textContent = `PILOTO: ${(nickname || 'VIPER').toUpperCase()}`;
-        if (adCountdown) adCountdown.textContent = 'INICIANDO...';
+        setHudText(adPilotName, 'adPilotName', `PILOTO: ${(nickname || 'VIPER').toUpperCase()}`);
+        setHudText(adCountdown, 'adCountdown', 'INICIANDO...');
         adVideoOverlay.classList.remove('hidden');
 
         // Latido continuo para mantener vivo WebRTC / NAT en móviles durante el video
@@ -579,7 +601,7 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
         adVideoPlayer.ontimeupdate = () => {
             if (adVideoPlayer.duration && !isNaN(adVideoPlayer.duration)) {
                 const remaining = Math.max(0, Math.ceil(adVideoPlayer.duration - adVideoPlayer.currentTime));
-                if (adCountdown) adCountdown.textContent = `JUEGO EN: ${remaining}s`;
+                setHudText(adCountdown, 'adCountdown', `JUEGO EN: ${remaining}s`);
             }
         };
 
@@ -655,9 +677,7 @@ function loadTurnParams() {
 window.addEventListener('load', loadTurnParams);
 
 function setIceRouteText(text) {
-    if (iceRouteElement) {
-        iceRouteElement.textContent = `ICE: ${text}`;
-    }
+    setHudText(iceRouteElement, 'iceRoute', `ICE: ${text}`);
 }
 
 function getIceRouteType(stats) {
@@ -713,7 +733,7 @@ function loadRanking() {
     const top5 = ranking.slice(0, 5);
     if (top5.length > 0) {
         GameState.highScore = top5[0].score;
-        highScoreElement.textContent = `HI: ${GameState.highScore.toString().padStart(3, '0')}`;
+        setHudText(highScoreElement, 'highScore', `HI: ${GameState.highScore.toString().padStart(3, '0')}`);
     }
     displayRanking(ranking);
 
@@ -761,9 +781,12 @@ function getControlUrl() {
         : `${window.location.protocol}//${baseUrl}${separator}room=${GameState.roomId}${screenParam}`;
 }
 
+let _lastQrUrl = null;
 function updateQrCode() {
     const controlUrl = getControlUrl();
     const qrContainer = document.getElementById('qrcode');
+    if (controlUrl === _lastQrUrl && qrContainer && qrContainer.childNodes.length > 0) return;
+    _lastQrUrl = controlUrl;
     if (qrContainer) {
         qrContainer.innerHTML = '';
         try {
@@ -861,7 +884,7 @@ function connectSignaling() {
     currentSocket.onopen = () => {
         if (socket !== currentSocket) return;
         console.log('Conectado al servidor de señalización (Sala: ' + GameState.roomId + ')');
-        document.getElementById('room-id').textContent = `ROOM: ${GameState.roomId}`;
+        setHudText(document.getElementById('room-id'), 'roomId', `ROOM: ${GameState.roomId}`);
         socket.send(JSON.stringify({ 
             type: 'register', 
             role: 'host', 
@@ -953,8 +976,7 @@ function handleControllerDisconnect(playerId, force = false) {
         if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
 
         GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
-        const roomEl = document.getElementById('room-id');
-        if (roomEl) roomEl.textContent = `ROOM: ${GameState.roomId}`;
+        setHudText(document.getElementById('room-id'), 'roomId', `ROOM: ${GameState.roomId}`);
         updateQrCode();
         if (socket && socket.readyState === WebSocket.OPEN) {
             try {
@@ -1026,10 +1048,7 @@ async function handleOffer(data) {
                 }
                 if (input.type === 'nickname' || input.type === 'join') {
                     GameState.currentNickname = (input.nickname || input.value || 'VIPER').substring(0, 10);
-                    if (playerNickElement) {
-                        playerNickElement.textContent = `PLAYER: ${GameState.currentNickname.toUpperCase()}`;
-                        playerNickElement.style.color = '';
-                    }
+                    setPlayerNickHud(`PLAYER: ${GameState.currentNickname.toUpperCase()}`, '');
                     playPreGameAdThenStart(GameState.currentNickname, () => startGame());
                 } else {
                     if (GameState.adPlaying || GameState.paused || GameState.isDemo) return;
@@ -1595,9 +1614,7 @@ function loseLife() {
 }
 
 function updateLivesDisplay() {
-    if (livesCountElement) {
-        livesCountElement.textContent = GameState.lives;
-    }
+    setHudText(livesCountElement, 'lives', String(GameState.lives));
 }
 
 function draw(time = performance.now()) {
@@ -2069,7 +2086,7 @@ function draw(time = performance.now()) {
 }
 
 function updateScore() {
-    scoreElement.textContent = `SCORE: ${GameState.score.toString().padStart(3, '0')}`;
+    setHudText(scoreElement, 'score', `SCORE: ${GameState.score.toString().padStart(3, '0')}`);
 }
 
 function startAttractMode() {
@@ -2100,10 +2117,7 @@ function startAttractMode() {
     resetDemoSnakeSilently();
     GameState.lastTime = performance.now();
     updateLivesDisplay();
-    if (playerNickElement) {
-        playerNickElement.textContent = 'PLAYER: DEMO';
-        playerNickElement.style.color = 'var(--amber)';
-    }
+    setPlayerNickHud('PLAYER: DEMO', 'var(--amber)');
 
     if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
     if (waitingOverlay) waitingOverlay.classList.remove('hidden');
@@ -2180,8 +2194,7 @@ function startGame() {
             ? 'VIPER'
             : GameState.currentNickname;
         GameState.currentNickname = nick;
-        playerNickElement.textContent = `PLAYER: ${nick.toUpperCase().substring(0, 8)}`;
-        playerNickElement.style.color = '';
+        setPlayerNickHud(`PLAYER: ${nick.toUpperCase().substring(0, 8)}`, '');
     }
 
     audio.init();
@@ -2243,6 +2256,7 @@ const ARCADE_NATURAL_W = 534;
 const ARCADE_NATURAL_H = 488;
 
 // Auto-scale to fit browser window with high responsiveness
+let _lastScaleKey = '';
 function autoScale() {
     const container = document.querySelector('.container');
     if (!container) return;
@@ -2253,6 +2267,10 @@ function autoScale() {
     const availableW = window.innerWidth || document.documentElement.clientWidth;
     const availableH = window.innerHeight || document.documentElement.clientHeight;
     if (!availableW || !availableH || !naturalW || !naturalH) return;
+
+    const scaleKey = `${availableW}x${availableH}x${naturalW}x${naturalH}`;
+    if (scaleKey === _lastScaleKey) return;
+    _lastScaleKey = scaleKey;
 
     const padding = 8;
     const scaleX = (availableW - padding) / naturalW;

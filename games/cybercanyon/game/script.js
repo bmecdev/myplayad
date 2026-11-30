@@ -125,15 +125,18 @@ class CyberAudio {
         if (this.adMuted || (typeof GameState !== 'undefined' && GameState.adPlaying)) return;
         if (this.ctx && this.ctx.state === 'suspended') {
             this.ctx.resume().then(() => this.updateUI()).catch(() => {});
-        } else if (this.ctx && this.ctx.state === 'running') {
+        } else if (this.ctx && this.ctx.state === 'running' && this._uiRunning !== true) {
             this.updateUI();
         }
     }
 
     updateUI() {
+        const isRunning = Boolean(this.ctx && this.ctx.state === 'running');
+        if (this._uiRunning === isRunning) return;
+        this._uiRunning = isRunning;
         const btn = document.getElementById('audio-toggle-btn');
         if (!btn) return;
-        if (this.ctx && this.ctx.state === 'running') {
+        if (isRunning) {
             btn.textContent = '🔊 AUDIO: ON';
             btn.classList.remove('muted');
         } else {
@@ -940,7 +943,11 @@ async function handleOffer(data) {
                 }
                 if (input.type === 'nickname' || input.type === 'join') {
                     GameState.currentNickname = (input.value || input.nickname || 'PILOT').toUpperCase();
-                    playerNickElement.textContent = `PILOT: ${GameState.currentNickname}`;
+                    const nickStr = `PILOT: ${GameState.currentNickname}`;
+                    _hudCache.nick = nickStr;
+                    _hudCache.nickColor = '';
+                    playerNickElement.textContent = nickStr;
+                    playerNickElement.style.color = '';
                     playPreGameAdThenStart(GameState.currentNickname, () => {
                         resetGame();
                     });
@@ -2004,27 +2011,58 @@ function endGame() {
     }, 3000);
 }
 
+const _hudCache = {
+    nick: null,
+    nickColor: null,
+    score: null,
+    highScore: null,
+    shields: null,
+    speed: null
+};
+
 function updateUI() {
     if (playerNickElement) {
-        if (GameState.isDemo) {
-            playerNickElement.textContent = 'PLAYER: DEMO';
-            playerNickElement.style.color = '#ffb703';
-        } else {
-            playerNickElement.textContent = `PILOT: ${(GameState.currentNickname || 'PILOT').toUpperCase()}`;
-            playerNickElement.style.color = '';
+        const nickStr = GameState.isDemo
+            ? 'PLAYER: DEMO'
+            : `PILOT: ${(GameState.currentNickname || 'PILOT').toUpperCase()}`;
+        const nickColor = GameState.isDemo ? '#ffb703' : '';
+        if (_hudCache.nick !== nickStr) {
+            _hudCache.nick = nickStr;
+            playerNickElement.textContent = nickStr;
+        }
+        if (_hudCache.nickColor !== nickColor) {
+            _hudCache.nickColor = nickColor;
+            playerNickElement.style.color = nickColor;
         }
     }
-    scoreElement.textContent = `SCORE: ${GameState.score.toString().padStart(4, '0')}`;
-    highScoreElement.textContent = `HI: ${GameState.highScore.toString().padStart(4, '0')}`;
+
+    const scoreStr = `SCORE: ${GameState.score.toString().padStart(4, '0')}`;
+    if (scoreElement && _hudCache.score !== scoreStr) {
+        _hudCache.score = scoreStr;
+        scoreElement.textContent = scoreStr;
+    }
+
+    const hiStr = `HI: ${GameState.highScore.toString().padStart(4, '0')}`;
+    if (highScoreElement && _hudCache.highScore !== hiStr) {
+        _hudCache.highScore = hiStr;
+        highScoreElement.textContent = hiStr;
+    }
     
     let shieldBars = '';
     for (let i = 0; i < GameState.maxShields; i++) {
         shieldBars += (i < GameState.shields) ? '▰' : '▱';
     }
-    shieldsCountElement.textContent = shieldBars;
+    if (shieldsCountElement && _hudCache.shields !== shieldBars) {
+        _hudCache.shields = shieldBars;
+        shieldsCountElement.textContent = shieldBars;
+    }
 
     const currentSpeed = Math.round(GameState.speed * (GameState.boost ? 1.55 : 1.0));
-    speedIndicator.textContent = `${currentSpeed} KM/H${GameState.boost ? ' [BOOST]' : ''}`;
+    const speedStr = `${currentSpeed} KM/H${GameState.boost ? ' [BOOST]' : ''}`;
+    if (speedIndicator && _hudCache.speed !== speedStr) {
+        _hudCache.speed = speedStr;
+        speedIndicator.textContent = speedStr;
+    }
 }
 
 function getControlUrl() {
@@ -2039,8 +2077,11 @@ function getControlUrl() {
         : `${window.location.protocol}//${baseUrl}${separator}room=${GameState.roomId}${screenParam}`;
 }
 
+let _lastQrUrl = null;
 function updateQrCode() {
     const controlUrl = getControlUrl();
+    if (controlUrl === _lastQrUrl && qrContainer && qrContainer.childNodes.length > 0) return;
+    _lastQrUrl = controlUrl;
     if (qrContainer) {
         qrContainer.innerHTML = '';
         try {
@@ -2113,6 +2154,7 @@ function submitScore(nickname, score) {
 const ARCADE_NATURAL_W = 534;
 const ARCADE_NATURAL_H = 488;
 
+let _lastScaleKey = '';
 function autoScale() {
     const container = document.querySelector('.container');
     if (!container) return;
@@ -2123,6 +2165,10 @@ function autoScale() {
     const availableW = window.innerWidth || document.documentElement.clientWidth;
     const availableH = window.innerHeight || document.documentElement.clientHeight;
     if (!availableW || !availableH || !naturalW || !naturalH) return;
+
+    const scaleKey = `${availableW}x${availableH}x${naturalW}x${naturalH}`;
+    if (scaleKey === _lastScaleKey) return;
+    _lastScaleKey = scaleKey;
 
     const padding = 8;
     const scaleX = (availableW - padding) / naturalW;

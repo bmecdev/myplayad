@@ -463,7 +463,32 @@ function sendCommand(cmd, value = true) {
 // ==========================================
 // 🕹️ Joystick Virtual Analógico y Controles
 // ==========================================
+const SEND_INTERVAL = 25;
+let lastSendTime = 0;
+let lastSentJoyX = null;
+let lastSentJoyY = null;
 let currentDir = { left: false, right: false, up: false, down: false };
+
+function sendMovementData(x, y, force = false) {
+    const now = Date.now();
+    const roundedX = Math.round(x * 100) / 100;
+    const roundedY = Math.round(y * 100) / 100;
+    if (!force && roundedX === lastSentJoyX && roundedY === lastSentJoyY) return;
+    if (force || now - lastSendTime >= SEND_INTERVAL) {
+        if (dataChannel && dataChannel.readyState === 'open') {
+            try {
+                dataChannel.send(JSON.stringify({
+                    type: 'joystick',
+                    x: roundedX,
+                    y: roundedY
+                }));
+                lastSentJoyX = roundedX;
+                lastSentJoyY = roundedY;
+                lastSendTime = now;
+            } catch (_) {}
+        }
+    }
+}
 
 function updateJoystickState(left, right, up, down) {
     if (left !== currentDir.left) {
@@ -487,9 +512,10 @@ function updateJoystickState(left, right, up, down) {
 if (joystickBase && joystickKnob) {
     const MAX_RADIUS = 50; // Límite de desplazamiento del pomo en px
     let activePointerId = null;
+    let joystickRect = null;
 
-    function handleJoystickMove(clientX, clientY) {
-        const rect = joystickBase.getBoundingClientRect();
+    function handleJoystickMove(clientX, clientY, force = false) {
+        const rect = joystickRect || joystickBase.getBoundingClientRect();
         const centerX = rect.left + rect.width / 2;
         const centerY = rect.top + rect.height / 2;
 
@@ -522,37 +548,23 @@ if (joystickBase && joystickKnob) {
 
         updateJoystickState(isLeft, isRight, isUp, isDown);
 
-        // Envío continuo del vector joystick para el host
-        if (dataChannel && dataChannel.readyState === 'open') {
-            try {
-                dataChannel.send(JSON.stringify({
-                    type: 'joystick',
-                    x: normX,
-                    y: normY
-                }));
-            } catch (_) {}
-        }
+        // Envío regulado (40Hz) y deduplicado del vector joystick para el host
+        sendMovementData(normX, normY, force);
     }
 
     function resetJoystick() {
         activePointerId = null;
+        joystickRect = null;
         joystickBase.classList.remove('active');
         joystickKnob.style.transform = 'translate(0px, 0px)';
         updateJoystickState(false, false, false, false);
-        if (dataChannel && dataChannel.readyState === 'open') {
-            try {
-                dataChannel.send(JSON.stringify({
-                    type: 'joystick',
-                    x: 0,
-                    y: 0
-                }));
-            } catch (_) {}
-        }
+        sendMovementData(0, 0, true);
     }
 
     joystickBase.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         activePointerId = e.pointerId;
+        joystickRect = joystickBase.getBoundingClientRect();
         try {
             if (joystickBase.setPointerCapture) {
                 joystickBase.setPointerCapture(e.pointerId);
@@ -560,7 +572,7 @@ if (joystickBase && joystickKnob) {
         } catch (_) {}
         joystickBase.classList.add('active');
         if (navigator.vibrate) navigator.vibrate(10);
-        handleJoystickMove(e.clientX, e.clientY);
+        handleJoystickMove(e.clientX, e.clientY, true);
     });
 
     joystickBase.addEventListener('pointermove', (e) => {

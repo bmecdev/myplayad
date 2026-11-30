@@ -358,24 +358,31 @@ function showThanks(finalScore) {
 // ==============================================================================
 
 const MAX_RADIUS = 70; // Rango máximo en píxeles
+const SEND_INTERVAL = 25; // 40Hz óptimo para RPi 5
 let lastSend = 0;
+let lastSentKey = '';
 
-function sendFlightInput() {
+function sendFlightInput(force = false) {
     const now = performance.now();
-    if (now - lastSend >= 16) { // ~60fps
+    const rx = Math.round(flightState.x * 100) / 100;
+    const ry = Math.round(flightState.y * 100) / 100;
+    const payloadKey = `${rx},${ry},${flightState.boost ? 1 : 0},${flightState.fire ? 1 : 0}`;
+    if (!force && payloadKey === lastSentKey) return;
+    if (force || now - lastSend >= SEND_INTERVAL) {
         if (dataChannel && dataChannel.readyState === 'open') {
             dataChannel.send(JSON.stringify({
-                x: flightState.x,
-                y: flightState.y,
+                x: rx,
+                y: ry,
                 boost: flightState.boost,
                 fire: flightState.fire
             }));
+            lastSentKey = payloadKey;
             lastSend = now;
         }
     }
 }
 
-function handleJoystickTouch(e) {
+function handleJoystickTouch(e, force = false) {
     const rect = joystickBase.getBoundingClientRect();
     const centerX = rect.left + rect.width / 2;
     const centerY = rect.top + rect.height / 2;
@@ -404,7 +411,7 @@ function handleJoystickTouch(e) {
 
     flightState.x = normX;
     flightState.y = normY;
-    sendFlightInput();
+    sendFlightInput(force);
 }
 
 function resetJoystick() {
@@ -412,14 +419,14 @@ function resetJoystick() {
     flightState.y = 0;
     flightState.activePointerId = null;
     joystickKnob.style.transform = 'translate(0px, 0px)';
-    sendFlightInput();
+    sendFlightInput(true);
 }
 
 // Eventos Pointer para el Joystick
 joystickBase.addEventListener('pointerdown', (e) => {
     joystickBase.setPointerCapture(e.pointerId);
     flightState.activePointerId = e.pointerId;
-    handleJoystickTouch(e);
+    handleJoystickTouch(e, true);
     haptic(15);
 });
 
@@ -446,7 +453,7 @@ boostBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     flightState.boost = true;
     boostBtn.classList.add('active');
-    sendFlightInput();
+    sendFlightInput(true);
     haptic(40);
 });
 
@@ -455,7 +462,7 @@ const endBoost = (e) => {
         e.preventDefault();
         flightState.boost = false;
         boostBtn.classList.remove('active');
-        sendFlightInput();
+        sendFlightInput(true);
     }
 };
 
@@ -468,7 +475,7 @@ if (fireBtn) {
         e.preventDefault();
         flightState.fire = true;
         fireBtn.classList.add('active');
-        sendFlightInput();
+        sendFlightInput(true);
         haptic([25, 20]);
     });
 
@@ -477,7 +484,7 @@ if (fireBtn) {
             e.preventDefault();
             flightState.fire = false;
             fireBtn.classList.remove('active');
-            sendFlightInput();
+            sendFlightInput(true);
         }
     };
 

@@ -204,7 +204,9 @@ const mobileAudio = new MobileInvadersAudio();
 
 let tapStartTime = 0;
 let lastSendTime = 0;
-const SEND_INTERVAL = 16;
+let lastSentX = null;
+let lastSentY = null;
+const SEND_INTERVAL = 25;
 
 window.addEventListener('load', () => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -493,11 +495,16 @@ function updateTrackpadDimensions() {
     trackpadRect = trackpadContainer.getBoundingClientRect();
 }
 
-function sendMovementData() {
+function sendMovementData(force = false) {
     const now = Date.now();
-    if (now - lastSendTime > SEND_INTERVAL) {
+    const roundedX = Math.round(currentMovement.x * 100) / 100;
+    const roundedY = Math.round(currentMovement.y * 100) / 100;
+    if (!force && roundedX === lastSentX && roundedY === lastSentY) return;
+    if (force || now - lastSendTime >= SEND_INTERVAL) {
         if (dataChannel && dataChannel.readyState === 'open') {
-            dataChannel.send(JSON.stringify({ x: currentMovement.x, y: currentMovement.y }));
+            dataChannel.send(JSON.stringify({ x: roundedX, y: roundedY }));
+            lastSentX = roundedX;
+            lastSentY = roundedY;
             lastSendTime = now;
         }
     }
@@ -559,15 +566,20 @@ trackpadContainer.addEventListener('pointerup', (e) => {
         currentMovement.y = 0;
         trackpadIndicator.style.left = '50%';
         trackpadIndicator.style.boxShadow = '0 6px 16px rgba(76, 175, 80, 0.5)';
-        
-        if (dataChannel && dataChannel.readyState === 'open') {
-            dataChannel.send(JSON.stringify({ x: 0, y: 0 }));
-        }
+        sendMovementData(true);
     }
 });
 
 trackpadContainer.addEventListener('pointercancel', (e) => {
+    if (!activePointers.has(e.pointerId)) return;
     activePointers.delete(e.pointerId);
+    if (activePointers.size === 0) {
+        currentMovement.x = 0;
+        currentMovement.y = 0;
+        trackpadIndicator.style.left = '50%';
+        trackpadIndicator.style.boxShadow = '0 6px 16px rgba(76, 175, 80, 0.5)';
+        sendMovementData(true);
+    }
 });
 
 // EVENTOS DEL BOTÓN DE FUEGO (INDEPENDIENTES)

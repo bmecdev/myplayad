@@ -28,6 +28,25 @@ const adPilotName = document.getElementById('ad-pilot-name');
 let cachedAdVideoUrl = null;
 let adVideoPromise = null;
 
+// Cache de escrituras DOM del HUD (evita mutaciones innecesarias a 60fps en RPi 5)
+const _hudCache = {};
+function setHudText(el, key, text) {
+    if (!el || _hudCache[key] === text) return;
+    _hudCache[key] = text;
+    el.textContent = text;
+}
+function setPlayerNickHud(text, color = '') {
+    if (!playerNickElement) return;
+    if (_hudCache.playerNick !== text) {
+        _hudCache.playerNick = text;
+        playerNickElement.textContent = text;
+    }
+    if (_hudCache.playerNickColor !== color) {
+        _hudCache.playerNickColor = color;
+        playerNickElement.style.color = color;
+    }
+}
+
 const CANVAS_WIDTH = 400;
 const CANVAS_HEIGHT = 320;
 const HORIZON_Y = 135;
@@ -224,15 +243,18 @@ class StarWarsAudio {
         if (this.adMuted || (typeof GameState !== 'undefined' && GameState.adPlaying)) return;
         if (this.ctx && this.ctx.state === 'suspended') {
             this.ctx.resume().then(() => this.updateUI()).catch(() => {});
-        } else if (this.ctx && this.ctx.state === 'running') {
+        } else if (this.ctx && this.ctx.state === 'running' && this._uiRunning !== true) {
             this.updateUI();
         }
     }
 
     updateUI() {
+        const isRunning = Boolean(this.ctx && this.ctx.state === 'running');
+        if (this._uiRunning === isRunning) return;
+        this._uiRunning = isRunning;
         const btn = document.getElementById('audio-toggle-btn');
         if (!btn) return;
-        if (this.ctx && this.ctx.state === 'running') {
+        if (isRunning) {
             btn.textContent = '🔊 AUDIO: ON';
             btn.classList.remove('muted');
         } else {
@@ -831,7 +853,7 @@ function defeatBoss() {
         triggerVictory();
     }
 
-    scoreElement.textContent = `SCORE: ${String(GameState.score).padStart(6, '0')}`;
+    setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
 }
 
 function triggerVictory() {
@@ -850,7 +872,7 @@ function triggerVictory() {
 
     if (GameState.score > GameState.highScore) {
         GameState.highScore = GameState.score;
-        highScoreElement.textContent = `HI: ${String(GameState.highScore).padStart(6, '0')}`;
+        setHudText(highScoreElement, 'highScore', `HI: ${String(GameState.highScore).padStart(6, '0')}`);
         localStorage.setItem('starwars_highscore', GameState.highScore);
     }
 
@@ -2931,8 +2953,8 @@ function update(dt) {
                         const pts = 250;
                         GameState.score += pts;
                         GameState.kills++;
-                        killsCountElement.textContent = String(GameState.kills).padStart(2, '0');
-                        scoreElement.textContent = `SCORE: ${String(GameState.score).padStart(6, '0')}`;
+                        setHudText(killsCountElement, 'kills', String(GameState.kills).padStart(2, '0'));
+                        setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
                         addFloatingScore(`+${pts}`, (CANVAS_WIDTH / 2) + e.x * (FOV / e.z), HORIZON_Y + e.y * (FOV / e.z));
                         createExplosion(e.x, e.y, e.z, 30, true);
 
@@ -2967,7 +2989,7 @@ function update(dt) {
                         o.hp--;
                         if (o.hp <= 0) {
                             GameState.score += 100;
-                            scoreElement.textContent = `SCORE: ${String(GameState.score).padStart(6, '0')}`;
+                            setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
                             addFloatingScore('+100', (CANVAS_WIDTH / 2) + o.x * (FOV / o.z), HORIZON_Y + o.y * (FOV / o.z));
                             createExplosion(o.x, o.y, o.z, 20, false);
                             if (Math.random() < 0.35) {
@@ -3019,7 +3041,7 @@ function update(dt) {
                     if (distXY < 28 || screenDist < (bp.radius * (pbp?.scale || 1) + 12)) {
                         hit = true;
                         GameState.score += 75;
-                        scoreElement.textContent = `SCORE: ${String(GameState.score).padStart(6, '0')}`;
+                        setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
                         createExplosion(bp.x, bp.y, bp.z, 18, false);
                         bossProjectiles.splice(pIdx, 1);
                         break;
@@ -3279,11 +3301,11 @@ function applyPowerup(type) {
     if (type === 'shield' || type === 'life') {
         if (GameState.shields < GameState.maxShields) {
             GameState.shields = Math.min(GameState.maxShields, GameState.shields + 1.0);
-            shieldsCountElement.textContent = Math.ceil(GameState.shields);
+            setHudText(shieldsCountElement, 'shields', String(Math.ceil(GameState.shields)));
             addFloatingScore('+1 VIDA', CANVAS_WIDTH / 2, 80, '#22c55e');
         } else {
             GameState.score += 400;
-            scoreElement.textContent = `SCORE: ${String(GameState.score).padStart(6, '0')}`;
+            setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
             addFloatingScore('+400 PTS (MAX)', CANVAS_WIDTH / 2, 80, '#facc15');
         }
     } else if (type === 'spread') {
@@ -3302,7 +3324,7 @@ function damagePlayer(amount = 0.35) {
 
     audio.playShieldHit();
     GameState.shields = Math.max(0, GameState.shields - amount);
-    shieldsCountElement.textContent = Math.ceil(GameState.shields);
+    setHudText(shieldsCountElement, 'shields', String(Math.ceil(GameState.shields)));
     Player.shieldFlash = 0.45;
     Player.invulnerableTime = 1.35;
     GameState.screenShake = 9;
@@ -3330,7 +3352,7 @@ function triggerGameOver() {
 
     if (GameState.score > GameState.highScore) {
         GameState.highScore = GameState.score;
-        highScoreElement.textContent = `HI: ${String(GameState.highScore).padStart(6, '0')}`;
+        setHudText(highScoreElement, 'highScore', `HI: ${String(GameState.highScore).padStart(6, '0')}`);
         localStorage.setItem('starwars_highscore', GameState.highScore);
     }
 
@@ -3502,13 +3524,10 @@ function startNewGame(fromController = false) {
         GameState.currentNickname = 'JEDI';
     }
 
-    scoreElement.textContent = 'SCORE: 000000';
-    shieldsCountElement.textContent = GameState.shields;
-    killsCountElement.textContent = '00';
-    if (playerNickElement) {
-        playerNickElement.textContent = `PILOT: ${GameState.currentNickname}`;
-        playerNickElement.style.color = '';
-    }
+    setHudText(scoreElement, 'score', 'SCORE: 000000');
+    setHudText(shieldsCountElement, 'shields', String(GameState.shields));
+    setHudText(killsCountElement, 'kills', '00');
+    setPlayerNickHud(`PILOT: ${GameState.currentNickname}`, '');
 
     waitingOverlay.classList.add('hidden');
     gameOverOverlay.classList.add('hidden');
@@ -3607,12 +3626,16 @@ let socket = null;
 const peerConnections = new Map();
 const dataChannels = new Map();
 
+let _lastQrUrl = null;
 function updateQrCode() {
     const qrEl = document.getElementById('qrcode');
     const sId = new URLSearchParams(window.location.search).get('screenId');
     const screenParam = sId ? `&screenId=${encodeURIComponent(sId)}` : '';
     const baseUrl = (typeof CONFIG !== 'undefined' && CONFIG.CONTROL_URL) ? CONFIG.CONTROL_URL : 'https://controllers.myplayad.com/starwars';
     const controlUrl = `${baseUrl}/?room=${GameState.roomId}${screenParam}`;
+    setHudText(roomIdElement, 'roomId', `ID: ${GameState.roomId}`);
+    if (controlUrl === _lastQrUrl && qrEl && qrEl.childNodes.length > 0) return;
+    _lastQrUrl = controlUrl;
     if (qrEl) {
         qrEl.innerHTML = '';
         try {
@@ -3633,7 +3656,6 @@ function updateQrCode() {
             qrEl.innerHTML = `<img id="qr-code-img" src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(controlUrl)}&margin=4" alt="QR" style="width: 100px; height: 100px; display: block;">`;
         }
     }
-    if (roomIdElement) roomIdElement.textContent = `ID: ${GameState.roomId}`;
 }
 
 function initSignaling() {
@@ -3884,8 +3906,8 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
         broadcastToControllers({ type: 'ad_playing', nickname: nickname });
 
         GameState.adPlaying = true;
-        if (adPilotName) adPilotName.textContent = `PILOTO: ${(nickname || 'JEDI').toUpperCase()}`;
-        if (adCountdown) adCountdown.textContent = 'INICIANDO...';
+        setHudText(adPilotName, 'adPilotName', `PILOTO: ${(nickname || 'JEDI').toUpperCase()}`);
+        setHudText(adCountdown, 'adCountdown', 'INICIANDO...');
         adVideoOverlay.classList.remove('hidden');
 
         // Latido continuo para mantener vivo WebRTC / NAT en móviles durante el video
@@ -3973,7 +3995,7 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
         adVideoPlayer.ontimeupdate = () => {
             if (adVideoPlayer.duration && !isNaN(adVideoPlayer.duration)) {
                 const remaining = Math.max(0, Math.ceil(adVideoPlayer.duration - adVideoPlayer.currentTime));
-                if (adCountdown) adCountdown.textContent = `JUEGO EN: ${remaining}s`;
+                setHudText(adCountdown, 'adCountdown', `JUEGO EN: ${remaining}s`);
             }
         };
 
@@ -4017,10 +4039,7 @@ function setupDataChannel(channel, playerId) {
             }
             if (msg.type === 'join' || msg.type === 'nickname') {
                 GameState.currentNickname = (msg.nickname || msg.value || 'PILOT').toUpperCase().substring(0, 10);
-                if (playerNickElement) {
-                    playerNickElement.textContent = `PILOT: ${GameState.currentNickname}`;
-                    playerNickElement.style.color = '';
-                }
+                setPlayerNickHud(`PILOT: ${GameState.currentNickname}`, '');
                 playPreGameAdThenStart(GameState.currentNickname, () => {
                     startNewGame(true);
                 });
@@ -4079,8 +4098,7 @@ function handleControllerDisconnect(playerId, force = false) {
         if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
 
         GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
-        const roomEl = document.getElementById('room-id');
-        if (roomEl) roomEl.textContent = `ID: ${GameState.roomId}`;
+        setHudText(document.getElementById('room-id'), 'roomId', `ID: ${GameState.roomId}`);
         updateQrCode();
         if (socket && socket.readyState === WebSocket.OPEN) {
             try {
@@ -4266,13 +4284,10 @@ function startAttractMode() {
     obstacleSpawnTimer = 1.2;
     lifeSpawnTimer = 12;
 
-    if (scoreElement) scoreElement.textContent = 'SCORE: 000000';
-    if (shieldsCountElement) shieldsCountElement.textContent = GameState.shields;
-    if (killsCountElement) killsCountElement.textContent = '00';
-    if (playerNickElement) {
-        playerNickElement.textContent = 'PLAYER: DEMO';
-        playerNickElement.style.color = 'var(--amber)';
-    }
+    setHudText(scoreElement, 'score', 'SCORE: 000000');
+    setHudText(shieldsCountElement, 'shields', String(GameState.shields));
+    setHudText(killsCountElement, 'kills', '00');
+    setPlayerNickHud('PLAYER: DEMO', 'var(--amber)');
 
     if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
     if (waitingOverlay) waitingOverlay.classList.remove('hidden');
@@ -4288,6 +4303,7 @@ function stopAttractMode() {
 const ARCADE_NATURAL_W = 534;
 const ARCADE_NATURAL_H = 488;
 
+let _lastScaleKey = '';
 function autoScale() {
     const container = document.querySelector('.container');
     if (!container) return;
@@ -4298,6 +4314,10 @@ function autoScale() {
     const availableW = window.innerWidth || document.documentElement.clientWidth;
     const availableH = window.innerHeight || document.documentElement.clientHeight;
     if (!availableW || !availableH || !naturalW || !naturalH) return;
+
+    const scaleKey = `${availableW}x${availableH}x${naturalW}x${naturalH}`;
+    if (scaleKey === _lastScaleKey) return;
+    _lastScaleKey = scaleKey;
 
     const padding = 8;
     const scaleX = (availableW - padding) / naturalW;
@@ -4311,7 +4331,7 @@ function autoScale() {
 const savedHi = localStorage.getItem('starwars_highscore');
 if (savedHi) {
     GameState.highScore = parseInt(savedHi, 10) || 0;
-    if (highScoreElement) highScoreElement.textContent = `HI: ${String(GameState.highScore).padStart(6, '0')}`;
+    setHudText(highScoreElement, 'highScore', `HI: ${String(GameState.highScore).padStart(6, '0')}`);
 }
 startAttractMode();
 updateQrCode();

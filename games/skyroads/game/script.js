@@ -216,15 +216,18 @@ class SkyroadsAudio {
         if (this.adMuted || (typeof GameState !== 'undefined' && GameState.adPlaying)) return;
         if (this.ctx && this.ctx.state === 'suspended') {
             this.ctx.resume().then(() => this.updateUI()).catch(() => {});
-        } else if (this.ctx && this.ctx.state === 'running') {
+        } else if (this.ctx && this.ctx.state === 'running' && this._uiRunning !== true) {
             this.updateUI();
         }
     }
 
     updateUI() {
+        const isRunning = Boolean(this.ctx && this.ctx.state === 'running');
+        if (this._uiRunning === isRunning) return;
+        this._uiRunning = isRunning;
         const btn = document.getElementById('audio-toggle-btn');
         if (!btn) return;
-        if (this.ctx && this.ctx.state === 'running') {
+        if (isRunning) {
             btn.textContent = '🔊 AUDIO: ON';
             btn.classList.remove('muted');
         } else {
@@ -2469,19 +2472,54 @@ function renderHUD(env) {
     ctx.fillRect(barX + barW * progress - 1, barY - 1, 2, 5);
 }
 
+const _hudCache = {
+    score: '',
+    highScore: '',
+    lives: '',
+    stage: '',
+    speed: '',
+    nick: '',
+    nickColor: null
+};
+
 function updateUI() {
-    scoreElement.textContent = `SCORE: ${GameState.score.toString().padStart(4, '0')}`;
-    highScoreElement.textContent = `HI: ${GameState.highScore.toString().padStart(4, '0')}`;
-    livesCountElement.textContent = GameState.lives;
-    if (levelCountElement) levelCountElement.textContent = GameState.stage;
-    speedMeterElement.textContent = `KM/H: ${Math.floor(GameState.ship.speed * 1.5)}`;
+    const scoreText = `SCORE: ${GameState.score.toString().padStart(4, '0')}`;
+    if (scoreElement && _hudCache.score !== scoreText) {
+        _hudCache.score = scoreText;
+        scoreElement.textContent = scoreText;
+    }
+    const highScoreText = `HI: ${GameState.highScore.toString().padStart(4, '0')}`;
+    if (highScoreElement && _hudCache.highScore !== highScoreText) {
+        _hudCache.highScore = highScoreText;
+        highScoreElement.textContent = highScoreText;
+    }
+    const livesText = String(GameState.lives);
+    if (livesCountElement && _hudCache.lives !== livesText) {
+        _hudCache.lives = livesText;
+        livesCountElement.textContent = livesText;
+    }
+    const stageText = String(GameState.stage);
+    if (levelCountElement && _hudCache.stage !== stageText) {
+        _hudCache.stage = stageText;
+        levelCountElement.textContent = stageText;
+    }
+    const speedText = `KM/H: ${Math.floor(GameState.ship.speed * 1.5)}`;
+    if (speedMeterElement && _hudCache.speed !== speedText) {
+        _hudCache.speed = speedText;
+        speedMeterElement.textContent = speedText;
+    }
     if (playerNickElement) {
-        if (GameState.isDemo) {
-            playerNickElement.textContent = 'PLAYER: DEMO';
-            playerNickElement.style.color = 'var(--amber)';
-        } else {
-            playerNickElement.textContent = `PLAYER: ${(GameState.currentNickname || 'PILOT').toUpperCase().substring(0, 8)}`;
-            playerNickElement.style.color = '';
+        const nickText = GameState.isDemo
+            ? 'PLAYER: DEMO'
+            : `PLAYER: ${(GameState.currentNickname || 'PILOT').toUpperCase().substring(0, 8)}`;
+        const nickColor = GameState.isDemo ? 'var(--amber)' : '';
+        if (_hudCache.nick !== nickText) {
+            _hudCache.nick = nickText;
+            playerNickElement.textContent = nickText;
+        }
+        if (_hudCache.nickColor !== nickColor) {
+            _hudCache.nickColor = nickColor;
+            playerNickElement.style.color = nickColor;
         }
     }
 }
@@ -2588,9 +2626,15 @@ function getControlUrl() {
         : `${window.location.protocol}//${baseUrl}${separator}room=${GameState.roomId}${screenParam}`;
 }
 
+let _lastQrUrl = null;
 function updateQrCode() {
     const controlUrl = getControlUrl();
     const qrContainer = document.getElementById('qrcode');
+    const roomSpan = document.getElementById('room-id');
+    if (roomSpan) roomSpan.textContent = `ID: ${GameState.roomId}`;
+    if (controlUrl === _lastQrUrl && qrContainer && qrContainer.childNodes.length > 0) return;
+    _lastQrUrl = controlUrl;
+
     if (qrContainer) {
         qrContainer.innerHTML = '';
         try {
@@ -2616,8 +2660,6 @@ function updateQrCode() {
             qrCodeImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(controlUrl)}&margin=4`;
         }
     }
-    const roomSpan = document.getElementById('room-id');
-    if (roomSpan) roomSpan.textContent = `ID: ${GameState.roomId}`;
 }
 
 function connectSignaling() {
@@ -3209,6 +3251,7 @@ mainScreen.addEventListener('click', () => {
 const ARCADE_NATURAL_W = 534;
 const ARCADE_NATURAL_H = 488;
 
+let _lastScaleKey = '';
 function autoScale() {
     const container = document.querySelector('.container');
     if (!container) return;
@@ -3219,6 +3262,10 @@ function autoScale() {
     const availableW = window.innerWidth || document.documentElement.clientWidth;
     const availableH = window.innerHeight || document.documentElement.clientHeight;
     if (!availableW || !availableH || !naturalW || !naturalH) return;
+
+    const scaleKey = `${availableW}x${availableH}x${naturalW}x${naturalH}`;
+    if (scaleKey === _lastScaleKey) return;
+    _lastScaleKey = scaleKey;
 
     const padding = 8;
     const scaleX = (availableW - padding) / naturalW;

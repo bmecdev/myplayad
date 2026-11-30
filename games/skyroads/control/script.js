@@ -427,6 +427,8 @@ async function setupWebRTC() {
 
     dataChannel.onopen = () => {
         isAdPlaying = false;
+        lastSteerSendTime = 0;
+        lastSentSteerX = null;
         roomSelection.style.display = 'none';
         if (adWaitingScreen) adWaitingScreen.style.display = 'none';
         status.textContent = '⚡ ENLACE ACTIVO';
@@ -539,15 +541,25 @@ function showThanks(finalScore) {
     if (socket) socket.close();
 }
 
+const SEND_INTERVAL = 25;
+let lastSteerSendTime = 0;
+let lastSentSteerX = null;
+
 function sendAction(action) {
     if (dataChannel && dataChannel.readyState === 'open') {
         dataChannel.send(JSON.stringify({ action }));
     }
 }
 
-function sendSteer(x) {
+function sendSteer(x, force = false) {
+    const roundedX = Math.round(x * 100) / 100;
+    if (!force && roundedX === lastSentSteerX) return;
+    const now = Date.now();
+    if (!force && now - lastSteerSendTime < SEND_INTERVAL) return;
     if (dataChannel && dataChannel.readyState === 'open') {
-        dataChannel.send(JSON.stringify({ type: 'input', x }));
+        dataChannel.send(JSON.stringify({ type: 'input', x: roundedX }));
+        lastSentSteerX = roundedX;
+        lastSteerSendTime = now;
     }
 }
 
@@ -557,44 +569,63 @@ function sendSteer(x) {
 
 // 1. Botón SALTO (JUMP)
 if (btnJump) {
+    let jumpPressed = false;
     btnJump.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        if (jumpPressed) return;
+        jumpPressed = true;
         mobileAudio.playJump();
         if (navigator.vibrate) navigator.vibrate(30);
         sendAction('JUMP');
     });
-    btnJump.addEventListener('pointerup', (e) => {
+    const releaseJumpBtn = (e) => {
         e.preventDefault();
+        if (!jumpPressed) return;
+        jumpPressed = false;
         sendAction('JUMP_RELEASE');
-    });
-    btnJump.addEventListener('pointercancel', (e) => {
-        e.preventDefault();
-        sendAction('JUMP_RELEASE');
-    });
+    };
+    btnJump.addEventListener('pointerup', releaseJumpBtn);
+    btnJump.addEventListener('pointercancel', releaseJumpBtn);
 }
 
 // 2. Botón TURBO (BOOST)
 if (btnTurbo) {
+    let turboPressed = false;
     btnTurbo.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        if (turboPressed) return;
+        turboPressed = true;
         mobileAudio.playClick();
         if (navigator.vibrate) navigator.vibrate(20);
         sendAction('BOOST');
     });
-    btnTurbo.addEventListener('pointerup', () => sendAction('NORMAL_SPEED'));
-    btnTurbo.addEventListener('pointercancel', () => sendAction('NORMAL_SPEED'));
+    const releaseTurboBtn = () => {
+        if (!turboPressed) return;
+        turboPressed = false;
+        sendAction('NORMAL_SPEED');
+    };
+    btnTurbo.addEventListener('pointerup', releaseTurboBtn);
+    btnTurbo.addEventListener('pointercancel', releaseTurboBtn);
 }
 
 // 3. Botón FRENO (BRAKE)
 if (btnBrake) {
+    let brakePressed = false;
     btnBrake.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        if (brakePressed) return;
+        brakePressed = true;
         mobileAudio.playClick();
         if (navigator.vibrate) navigator.vibrate(15);
         sendAction('BRAKE');
     });
-    btnBrake.addEventListener('pointerup', () => sendAction('NORMAL_SPEED'));
-    btnBrake.addEventListener('pointercancel', () => sendAction('NORMAL_SPEED'));
+    const releaseBrakeBtn = () => {
+        if (!brakePressed) return;
+        brakePressed = false;
+        sendAction('NORMAL_SPEED');
+    };
+    btnBrake.addEventListener('pointerup', releaseBrakeBtn);
+    btnBrake.addEventListener('pointercancel', releaseBrakeBtn);
 }
 
 // 4. Joystick Analógico Virtual (Dirección Suave)
@@ -637,7 +668,7 @@ if (joystickBase && joystickKnob) {
         activePointerId = null;
         joystickBase.classList.remove('active');
         joystickKnob.style.transform = 'translate(0px, 0px)';
-        sendSteer(0);
+        sendSteer(0, true);
     }
 
     joystickBase.addEventListener('pointerdown', (e) => {

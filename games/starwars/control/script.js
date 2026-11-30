@@ -426,22 +426,39 @@ if (playAgainBtn) {
 // 🕹️ JOYSTICK ANALÓGICO VIRTUAL 360°
 // ==============================================================================
 
-function sendMove(x, y) {
-    if (dataChannel && dataChannel.readyState === 'open') {
-        try {
-            dataChannel.send(JSON.stringify({
-                type: 'move',
-                x: Math.round(x * 100) / 100,
-                y: Math.round(y * 100) / 100
-            }));
-        } catch (_) {}
+const SEND_INTERVAL = 25; // 40Hz óptimo para fluidez en RPi 5
+let lastMoveTime = 0;
+let lastSentX = 0;
+let lastSentY = 0;
+let lastSentDirKey = '0,0';
+
+function sendMove(x, y, force = false) {
+    const rx = Math.round(x * 100) / 100;
+    const ry = Math.round(y * 100) / 100;
+    if (!force && rx === lastSentX && ry === lastSentY) return;
+    const dirKey = `${Math.sign(rx)},${Math.sign(ry)}`;
+    const dirChanged = dirKey !== lastSentDirKey;
+    const now = Date.now();
+    if (force || dirChanged || now - lastMoveTime >= SEND_INTERVAL) {
+        if (dataChannel && dataChannel.readyState === 'open') {
+            try {
+                dataChannel.send(JSON.stringify({
+                    type: 'move',
+                    x: rx,
+                    y: ry
+                }));
+                lastSentX = rx;
+                lastSentY = ry;
+                lastSentDirKey = dirKey;
+                lastMoveTime = now;
+            } catch (_) {}
+        }
     }
 }
 
 if (joystickBase && joystickKnob) {
     const MAX_RADIUS = 50; // Límite de desplazamiento del pomo en px
     let activePointerId = null;
-    let lastMoveTime = 0;
 
     function handleJoystickMove(clientX, clientY) {
         const rect = joystickBase.getBoundingClientRect();
@@ -472,18 +489,16 @@ if (joystickBase && joystickKnob) {
         if (Math.abs(normX) < 0.08) normX = 0;
         if (Math.abs(normY) < 0.08) normY = 0;
 
-        const now = Date.now();
-        if (now - lastMoveTime >= 16) {
-            sendMove(normX, normY);
-            lastMoveTime = now;
-        }
+        sendMove(normX, normY);
     }
 
     function resetJoystick() {
         activePointerId = null;
         joystickBase.classList.remove('active');
         joystickKnob.style.transform = 'translate(0px, 0px)';
-        sendMove(0, 0);
+        if (lastSentX !== 0 || lastSentY !== 0) {
+            sendMove(0, 0, true);
+        }
     }
 
     joystickBase.addEventListener('pointerdown', (e) => {
@@ -522,19 +537,24 @@ if (joystickBase && joystickKnob) {
 // 🔫 BOTONES DE DISPARO LÁSER Y HIPERESPACIO
 // ==============================================================================
 
+let lastFireState = false;
 function setFire(active) {
-    if (active) {
+    const nextActive = Boolean(active);
+    if (nextActive) {
         fireBtn.classList.add('active');
-        if (navigator.vibrate) navigator.vibrate(18);
+        if (!lastFireState && navigator.vibrate) navigator.vibrate(18);
     } else {
         fireBtn.classList.remove('active');
     }
+
+    if (nextActive === lastFireState) return;
+    lastFireState = nextActive;
 
     if (dataChannel && dataChannel.readyState === 'open') {
         try {
             dataChannel.send(JSON.stringify({
                 type: 'fire',
-                active: active
+                active: nextActive
             }));
         } catch (_) {}
     }

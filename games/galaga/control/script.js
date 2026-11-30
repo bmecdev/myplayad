@@ -193,7 +193,9 @@ const mobileAudio = new MobileGalagaAudio();
 });
 
 let lastSendTime = 0;
-const SEND_INTERVAL = 16; // ~60fps
+let lastSentX = null;
+let lastSentY = null;
+const SEND_INTERVAL = 25; // 40Hz
 
 // ==========================================
 // 🔗 Inicialización y Parámetros URL
@@ -501,11 +503,16 @@ function updateTrackpadDimensions() {
     trackpadRect = trackpadContainer.getBoundingClientRect();
 }
 
-function sendMovementData() {
+function sendMovementData(force = false) {
     const now = Date.now();
-    if (now - lastSendTime > SEND_INTERVAL) {
+    const roundedX = Math.round(currentMovement.x * 100) / 100;
+    const roundedY = Math.round(currentMovement.y * 100) / 100;
+    if (!force && roundedX === lastSentX && roundedY === lastSentY) return;
+    if (force || now - lastSendTime >= SEND_INTERVAL) {
         if (dataChannel && dataChannel.readyState === 'open') {
-            dataChannel.send(JSON.stringify({ x: currentMovement.x, y: currentMovement.y }));
+            dataChannel.send(JSON.stringify({ x: roundedX, y: roundedY }));
+            lastSentX = roundedX;
+            lastSentY = roundedY;
             lastSendTime = now;
         }
     }
@@ -514,7 +521,7 @@ function sendMovementData() {
 window.addEventListener('resize', updateTrackpadDimensions);
 setTimeout(updateTrackpadDimensions, 100);
 
-function handleTrackpadTouch(e) {
+function handleTrackpadTouch(e, force = false) {
     if (!trackpadRect) updateTrackpadDimensions();
     const touchX = e.clientX - trackpadRect.left;
     let normalizedPosition = touchX / trackpadRect.width;
@@ -532,19 +539,19 @@ function handleTrackpadTouch(e) {
     const intensity = Math.abs(normalizedX);
     trackpadIndicator.style.boxShadow = `0 6px ${16 + intensity * 8}px rgba(61, 255, 138, ${0.4 + intensity * 0.4})`;
 
-    sendMovementData();
+    sendMovementData(force);
 }
 
 trackpadContainer.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     activePointers.set(e.pointerId, { type: 'trackpad' });
     updateTrackpadDimensions();
-    handleTrackpadTouch(e);
+    handleTrackpadTouch(e, true);
 });
 
 trackpadContainer.addEventListener('pointermove', (e) => {
     if (!activePointers.has(e.pointerId)) return;
-    handleTrackpadTouch(e);
+    handleTrackpadTouch(e, false);
 });
 
 trackpadContainer.addEventListener('pointerup', (e) => {
@@ -555,14 +562,18 @@ trackpadContainer.addEventListener('pointerup', (e) => {
         currentMovement.x = 0;
         trackpadIndicator.style.left = '50%';
         trackpadIndicator.style.boxShadow = '0 6px 16px rgba(61, 255, 138, 0.4)';
-        if (dataChannel && dataChannel.readyState === 'open') {
-            dataChannel.send(JSON.stringify({ x: 0, y: 0 }));
-        }
+        sendMovementData(true);
     }
 });
 
 trackpadContainer.addEventListener('pointercancel', (e) => {
     activePointers.delete(e.pointerId);
+    if (activePointers.size === 0) {
+        currentMovement.x = 0;
+        trackpadIndicator.style.left = '50%';
+        trackpadIndicator.style.boxShadow = '0 6px 16px rgba(61, 255, 138, 0.4)';
+        sendMovementData(true);
+    }
 });
 
 // Botón de Disparo

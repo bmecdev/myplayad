@@ -250,7 +250,8 @@ const mobileAudio = new MobileArkanoidAudio();
 
 let tapStartTime = 0;
 let lastSendTime = 0;
-const SEND_INTERVAL = 16;
+let lastSentSliderPos = -1;
+const SEND_INTERVAL = 25;
 
 window.addEventListener('load', () => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -689,9 +690,12 @@ function updateIndicatorVisual() {
 
 function sendMovementData(force = false) {
     const now = Date.now();
-    if (force || now - lastSendTime > SEND_INTERVAL) {
+    const roundedPos = Math.round(currentSliderPos * 200) / 200;
+    if (!force && roundedPos === lastSentSliderPos) return;
+    if (force || now - lastSendTime >= SEND_INTERVAL) {
         if (dataChannel && dataChannel.readyState === 'open') {
-            dataChannel.send(JSON.stringify({ pos: currentSliderPos }));
+            dataChannel.send(JSON.stringify({ pos: roundedPos }));
+            lastSentSliderPos = roundedPos;
             lastSendTime = now;
         }
     }

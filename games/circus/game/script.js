@@ -53,11 +53,28 @@ class CircusAudio {
                 this.masterGain.connect(this.ctx.destination);
             } catch (_) {}
         }
-        if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
-        }
+        this.resume();
         if (!this.isPlayingMusic && !this.muted && !this.adMuted && !GameState.adPlaying && !GameState.isDemo && GameState.running) {
             this.startMusic();
+        }
+    }
+
+    resume() {
+        if (this.adMuted || (typeof GameState !== 'undefined' && GameState.adPlaying)) return;
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().then(() => this.updateUI()).catch(() => {});
+        } else if (this.ctx && this.ctx.state === 'running' && this._uiRunning !== true) {
+            this.updateUI();
+        }
+    }
+
+    updateUI() {
+        const isRunning = Boolean(!this.muted && this.ctx && this.ctx.state === 'running');
+        if (this._uiRunning === isRunning) return;
+        this._uiRunning = isRunning;
+        if (audioToggleBtn) {
+            audioToggleBtn.classList.toggle('muted', !isRunning);
+            audioToggleBtn.textContent = isRunning ? '🔊' : '🔇';
         }
     }
 
@@ -79,7 +96,7 @@ class CircusAudio {
                 }
             } else {
                 if (this.ctx.state === 'suspended') {
-                    this.ctx.resume().catch(() => {});
+                    this.ctx.resume().then(() => this.updateUI()).catch(() => {});
                 }
             }
         } catch (_) {}
@@ -91,6 +108,7 @@ class CircusAudio {
         if (this.masterGain && this.ctx) {
             this.masterGain.gain.setValueAtTime((this.muted || this.adMuted) ? 0 : 0.3, this.ctx.currentTime);
         }
+        this._uiRunning = !this.muted;
         if (audioToggleBtn) {
             audioToggleBtn.classList.toggle('muted', this.muted);
             audioToggleBtn.textContent = this.muted ? '🔇' : '🔊';
@@ -882,26 +900,59 @@ function broadcastSFX(soundName) {
     });
 }
 
+const _hudCache = {
+    score: null,
+    highScore: null,
+    stage: null,
+    bonus: null,
+    nick: null,
+    nickColor: null,
+    lives: null
+};
+const CLOWN_LIFE_SVG = `<svg width="9" height="9" viewBox="0 0 9 9" style="image-rendering:pixelated;vertical-align:middle;display:inline-block;margin-right:2px;"><rect x="3" y="0" width="3" height="3" fill="#00f8f8"/><rect x="4" y="0" width="1" height="1" fill="#f8fcf8"/><rect x="2" y="3" width="5" height="5" fill="#f8d0b0"/><rect x="4" y="5" width="1" height="1" fill="#f82000"/><rect x="1" y="4" width="1" height="3" fill="#f82000"/><rect x="7" y="4" width="1" height="3" fill="#f82000"/><rect x="3" y="4" width="1" height="1" fill="#000000"/><rect x="5" y="4" width="1" height="1" fill="#000000"/></svg>`;
+const livesContainerElement = document.getElementById('lives-container');
+
 function updateUI() {
-    if (scoreElement) scoreElement.textContent = GameState.score.toString().padStart(6, '0');
-    if (highScoreElement) highScoreElement.textContent = `HI-${GameState.highScore.toString().padStart(6, '0')}`;
-    if (stageDisplayElement) stageDisplayElement.textContent = `STAGE-${GameState.level.toString().padStart(2, '0')}`;
-    if (bonusDisplayElement) bonusDisplayElement.textContent = `BONUS-${Math.floor(GameState.bonus).toString().padStart(4, '0')}`;
+    const scoreStr = GameState.score.toString().padStart(6, '0');
+    if (scoreElement && _hudCache.score !== scoreStr) {
+        _hudCache.score = scoreStr;
+        scoreElement.textContent = scoreStr;
+    }
+    const hiStr = `HI-${GameState.highScore.toString().padStart(6, '0')}`;
+    if (highScoreElement && _hudCache.highScore !== hiStr) {
+        _hudCache.highScore = hiStr;
+        highScoreElement.textContent = hiStr;
+    }
+    const stageStr = `STAGE-${GameState.level.toString().padStart(2, '0')}`;
+    if (stageDisplayElement && _hudCache.stage !== stageStr) {
+        _hudCache.stage = stageStr;
+        stageDisplayElement.textContent = stageStr;
+    }
+    const bonusStr = `BONUS-${Math.floor(GameState.bonus).toString().padStart(4, '0')}`;
+    if (bonusDisplayElement && _hudCache.bonus !== bonusStr) {
+        _hudCache.bonus = bonusStr;
+        bonusDisplayElement.textContent = bonusStr;
+    }
     if (playerNickElement) {
-        if (GameState.isDemo) {
-            playerNickElement.textContent = 'PLAYER: DEMO';
-            playerNickElement.style.color = '#ffb703';
-        } else {
-            playerNickElement.textContent = `PLAYER: ${(GameState.currentNickname || 'CHARLIE').toUpperCase()}`;
-            playerNickElement.style.color = '#00f8f8';
+        const nickStr = GameState.isDemo
+            ? 'PLAYER: DEMO'
+            : `PLAYER: ${(GameState.currentNickname || 'CHARLIE').toUpperCase()}`;
+        const nickColor = GameState.isDemo ? '#ffb703' : '#00f8f8';
+        if (_hudCache.nick !== nickStr) {
+            _hudCache.nick = nickStr;
+            playerNickElement.textContent = nickStr;
+        }
+        if (_hudCache.nickColor !== nickColor) {
+            _hudCache.nickColor = nickColor;
+            playerNickElement.style.color = nickColor;
         }
     }
 
     // Iconos de payasito oficiales estilo Konami Circus Charlie para las vidas
-    const clownSvg = `<svg width="9" height="9" viewBox="0 0 9 9" style="image-rendering:pixelated;vertical-align:middle;display:inline-block;margin-right:2px;"><rect x="3" y="0" width="3" height="3" fill="#00f8f8"/><rect x="4" y="0" width="1" height="1" fill="#f8fcf8"/><rect x="2" y="3" width="5" height="5" fill="#f8d0b0"/><rect x="4" y="5" width="1" height="1" fill="#f82000"/><rect x="1" y="4" width="1" height="3" fill="#f82000"/><rect x="7" y="4" width="1" height="3" fill="#f82000"/><rect x="3" y="4" width="1" height="1" fill="#000000"/><rect x="5" y="4" width="1" height="1" fill="#000000"/></svg>`;
-    const livesCont = document.getElementById('lives-container');
-    if (livesCont) {
-        livesCont.innerHTML = clownSvg.repeat(Math.max(0, GameState.lives));
+    const livesCount = Math.max(0, GameState.lives);
+    if (livesContainerElement && _hudCache.lives !== livesCount) {
+        _hudCache.lives = livesCount;
+        livesContainerElement.innerHTML = CLOWN_LIFE_SVG.repeat(livesCount);
     }
 }
 
@@ -1383,8 +1434,10 @@ function updatePhysics(dt) {
         if (GameState.bonusTimer >= 0.1) {
             GameState.bonus = Math.max(0, GameState.bonus - 10);
             GameState.bonusTimer = 0;
-            if (bonusDisplayElement) {
-                bonusDisplayElement.textContent = `BONUS-${Math.floor(GameState.bonus).toString().padStart(4, '0')}`;
+            const bonusStr = `BONUS-${Math.floor(GameState.bonus).toString().padStart(4, '0')}`;
+            if (bonusDisplayElement && _hudCache.bonus !== bonusStr) {
+                _hudCache.bonus = bonusStr;
+                bonusDisplayElement.textContent = bonusStr;
             }
             if (GameState.bonus === 0) {
                 if (GameState.isDemo) {
@@ -3689,7 +3742,10 @@ function setupDataChannel(channel, playerId) {
             if (msg.type === 'join' || msg.type === 'nickname') {
                 GameState.currentNickname = (msg.nickname || msg.value || 'CHARLIE').toUpperCase().substring(0, 10);
                 if (playerNickElement) {
-                    playerNickElement.textContent = `PLAYER: ${GameState.currentNickname}`;
+                    const nickStr = `PLAYER: ${GameState.currentNickname}`;
+                    _hudCache.nick = nickStr;
+                    _hudCache.nickColor = '#00f8f8';
+                    playerNickElement.textContent = nickStr;
                     playerNickElement.style.color = '#00f8f8';
                 }
                 playPreGameAdThenStart(GameState.currentNickname, () => {
@@ -3781,10 +3837,10 @@ setInterval(() => {
 // ==========================================
 // 📱 Generación Local y Rápida de QR Offline
 // ==========================================
+let _lastQrUrl = null;
 function updateQrCode() {
     const qrContainer = document.getElementById('qrcode');
     if (!qrContainer) return;
-    qrContainer.innerHTML = '';
 
     const sId = new URLSearchParams(window.location.search).get('screenId');
     const screenParam = sId ? `&screenId=${encodeURIComponent(sId)}` : '';
@@ -3792,6 +3848,11 @@ function updateQrCode() {
         ? CONFIG.CONTROL_URL
         : 'https://controllers.myplayad.com/circus';
     const controlUrl = `${baseControlUrl}/?room=${GameState.roomId}${screenParam}`;
+
+    if (controlUrl === _lastQrUrl && qrContainer.childNodes.length > 0) return;
+    _lastQrUrl = controlUrl;
+
+    qrContainer.innerHTML = '';
 
     if (typeof QRCode !== 'undefined') {
         new QRCode(qrContainer, {
@@ -3912,6 +3973,7 @@ const ARCADE_NATURAL_H = 488;
 // ==========================================
 // 📐 Escalado Reactivo autoScale()
 // ==========================================
+let _lastScaleKey = '';
 function autoScale() {
     const container = document.querySelector('.container');
     if (!container) return;
@@ -3922,6 +3984,10 @@ function autoScale() {
     const availableW = window.innerWidth || document.documentElement.clientWidth;
     const availableH = window.innerHeight || document.documentElement.clientHeight;
     if (!availableW || !availableH || !naturalW || !naturalH) return;
+
+    const scaleKey = `${availableW}x${availableH}x${naturalW}x${naturalH}`;
+    if (scaleKey === _lastScaleKey) return;
+    _lastScaleKey = scaleKey;
 
     const padding = 8;
     const scaleX = (availableW - padding) / naturalW;

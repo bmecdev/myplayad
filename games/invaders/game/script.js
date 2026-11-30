@@ -70,15 +70,18 @@ class InvadersAudio {
         if (this.adMuted || (typeof GameState !== 'undefined' && GameState.adPlaying)) return;
         if (this.ctx && this.ctx.state === 'suspended') {
             this.ctx.resume().then(() => this.updateUI()).catch(() => {});
-        } else if (this.ctx && this.ctx.state === 'running') {
+        } else if (this.ctx && this.ctx.state === 'running' && this._uiRunning !== true) {
             this.updateUI();
         }
     }
 
     updateUI() {
+        const isRunning = Boolean(this.ctx && this.ctx.state === 'running');
+        if (this._uiRunning === isRunning) return;
+        this._uiRunning = isRunning;
         const btn = document.getElementById('audio-toggle-btn');
         if (!btn) return;
-        if (this.ctx && this.ctx.state === 'running') {
+        if (isRunning) {
             btn.textContent = '🔊 AUDIO: ON';
             btn.classList.remove('muted');
         } else {
@@ -522,7 +525,10 @@ window.addEventListener('load', loadTurnParams);
 
 function setIceRouteText(text) {
     if (iceRouteElement) {
-        iceRouteElement.textContent = `ICE: ${text}`;
+        const nextText = `ICE: ${text}`;
+        if (iceRouteElement.textContent !== nextText) {
+            iceRouteElement.textContent = nextText;
+        }
     }
 }
 
@@ -579,7 +585,7 @@ function loadRanking() {
     const top5 = ranking.slice(0, 5);
     if (top5.length > 0) {
         GameState.highScore = top5[0].score;
-        highScoreElement.textContent = `HI: ${GameState.highScore.toString().padStart(3, '0')}`;
+        updateHud();
     }
     displayRanking(ranking);
 
@@ -610,7 +616,7 @@ function saveRanking(newScore, nickname) {
     
     if (ranking.length > 0) {
         GameState.highScore = ranking[0].score;
-        highScoreElement.textContent = `HI: ${GameState.highScore.toString().padStart(3, '0')}`;
+        updateHud();
     }
     loadRanking();
 }
@@ -639,9 +645,12 @@ function getControlUrl() {
         : `${window.location.protocol}//${baseUrl}${separator}room=${GameState.roomId}${screenParam}`;
 }
 
+let _lastQrUrl = null;
 function updateQrCode() {
     const controlUrl = getControlUrl();
     const qrContainer = document.getElementById('qrcode');
+    if (controlUrl === _lastQrUrl && qrContainer && qrContainer.childNodes.length > 0) return;
+    _lastQrUrl = controlUrl;
     if (qrContainer) {
         qrContainer.innerHTML = '';
         try {
@@ -1019,7 +1028,8 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
         adVideoPlayer.ontimeupdate = () => {
             if (adVideoPlayer.duration && !isNaN(adVideoPlayer.duration)) {
                 const remaining = Math.max(0, Math.ceil(adVideoPlayer.duration - adVideoPlayer.currentTime));
-                if (adCountdown) adCountdown.textContent = `JUEGO EN: ${remaining}s`;
+                const nextText = `JUEGO EN: ${remaining}s`;
+                if (adCountdown && adCountdown.textContent !== nextText) adCountdown.textContent = nextText;
             }
         };
 
@@ -1149,10 +1159,8 @@ async function handleOffer(data) {
                 }
                 if (input.type === 'nickname' || input.type === 'join') {
                     GameState.currentNickname = input.value || input.nickname || 'COMMANDER';
-                    if (playerNickElement) {
-                        playerNickElement.textContent = `PLAYER: ${GameState.currentNickname.toUpperCase()}`;
-                        playerNickElement.style.color = '';
-                    }
+                    GameState.isDemo = false;
+                    updateHud();
                     playPreGameAdThenStart(GameState.currentNickname, () => {
                         resetGame();
                         startGame();
@@ -1326,17 +1334,34 @@ function resetGame() {
     updateHud();
 }
 
+const _hudCache = { score: null, lives: null, highScore: null, nick: null, nickColor: null };
 function updateHud() {
-    scoreElement.textContent = `SCORE: ${GameState.score.toString().padStart(3, '0')}`;
-    livesCountElement.textContent = GameState.lives;
-    highScoreElement.textContent = `HI: ${GameState.highScore.toString().padStart(3, '0')}`;
+    const scoreText = `SCORE: ${GameState.score.toString().padStart(3, '0')}`;
+    if (_hudCache.score !== scoreText) {
+        _hudCache.score = scoreText;
+        scoreElement.textContent = scoreText;
+    }
+    if (_hudCache.lives !== GameState.lives) {
+        _hudCache.lives = GameState.lives;
+        livesCountElement.textContent = GameState.lives;
+    }
+    const hiText = `HI: ${GameState.highScore.toString().padStart(3, '0')}`;
+    if (_hudCache.highScore !== hiText) {
+        _hudCache.highScore = hiText;
+        highScoreElement.textContent = hiText;
+    }
     if (playerNickElement) {
-        if (GameState.isDemo) {
-            playerNickElement.textContent = 'PLAYER: DEMO';
-            playerNickElement.style.color = 'var(--amber)';
-        } else {
-            playerNickElement.textContent = `PLAYER: ${(GameState.currentNickname || '----').toUpperCase()}`;
-            playerNickElement.style.color = '';
+        const nickText = GameState.isDemo
+            ? 'PLAYER: DEMO'
+            : `PLAYER: ${(GameState.currentNickname || '----').toUpperCase()}`;
+        const nickColor = GameState.isDemo ? 'var(--amber)' : '';
+        if (_hudCache.nick !== nickText) {
+            _hudCache.nick = nickText;
+            playerNickElement.textContent = nickText;
+        }
+        if (_hudCache.nickColor !== nickColor) {
+            _hudCache.nickColor = nickColor;
+            playerNickElement.style.color = nickColor;
         }
     }
 }
@@ -2441,6 +2466,7 @@ const ARCADE_NATURAL_W = 534;
 const ARCADE_NATURAL_H = 488;
 
 // Auto-scale to fit browser window with high responsiveness
+let _lastScaleKey = '';
 function autoScale() {
     const container = document.querySelector('.container');
     if (!container) return;
@@ -2451,6 +2477,10 @@ function autoScale() {
     const availableW = window.innerWidth || document.documentElement.clientWidth;
     const availableH = window.innerHeight || document.documentElement.clientHeight;
     if (!availableW || !availableH || !naturalW || !naturalH) return;
+
+    const scaleKey = `${availableW}x${availableH}x${naturalW}x${naturalH}`;
+    if (scaleKey === _lastScaleKey) return;
+    _lastScaleKey = scaleKey;
 
     const padding = 8;
     const scaleX = (availableW - padding) / naturalW;

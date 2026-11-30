@@ -416,6 +416,7 @@ async function startWebRTC() {
     dataChannel = pc.createDataChannel('control', { ordered: false });
 
     dataChannel.onopen = () => {
+        lastSentDir = null;
         roomSelection.style.display = 'none';
         if (adWaitingScreen) adWaitingScreen.style.display = 'none';
         status.textContent = 'PACMAN LISTO';
@@ -541,11 +542,20 @@ function showThanks(finalScore) {
 // ==========================================
 // 🕹️ D-Pad Buttons & Swipe Gestures
 // ==========================================
-function sendDirection(dir) {
+const SEND_INTERVAL = 25; // 40Hz (fluido y ligero para RPi 5)
+let lastSendTime = 0;
+let lastSentDir = null;
+
+function sendDirection(dir, force = false) {
+    const now = Date.now();
+    if (!force && dir === lastSentDir) return;
+    if (!force && (now - lastSendTime < SEND_INTERVAL)) return;
     unlockAudio();
     if (navigator.vibrate) navigator.vibrate(10);
     if (dataChannel && dataChannel.readyState === 'open') {
         dataChannel.send(JSON.stringify({ dir: dir }));
+        lastSentDir = dir;
+        lastSendTime = now;
     }
 }
 
@@ -557,7 +567,7 @@ document.querySelectorAll('.dpad-btn').forEach(btn => {
         unlockAudio();
         const dir = btn.getAttribute('data-dir');
         btn.classList.add('active');
-        sendDirection(dir);
+        sendDirection(dir, true);
     });
 
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(evt => {
@@ -575,6 +585,10 @@ window.addEventListener('touchstart', (e) => {
         touchStartX = e.touches[0].clientX;
         touchStartY = e.touches[0].clientY;
     }
+}, { passive: true });
+
+window.addEventListener('touchend', () => {
+    lastSentDir = null;
 }, { passive: true });
 
 window.addEventListener('touchmove', (e) => {

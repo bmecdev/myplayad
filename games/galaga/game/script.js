@@ -76,15 +76,18 @@ class GalagaAudio {
         if (this.adMuted || (typeof GameState !== 'undefined' && GameState.adPlaying)) return;
         if (this.ctx && this.ctx.state === 'suspended') {
             this.ctx.resume().then(() => this.updateUI()).catch(() => {});
-        } else if (this.ctx && this.ctx.state === 'running') {
+        } else if (this.ctx && this.ctx.state === 'running' && this._uiRunning !== true) {
             this.updateUI();
         }
     }
 
     updateUI() {
+        const isRunning = Boolean(this.ctx && this.ctx.state === 'running');
+        if (this._uiRunning === isRunning) return;
+        this._uiRunning = isRunning;
         const btn = document.getElementById('audio-toggle-btn');
         if (!btn) return;
-        if (this.ctx && this.ctx.state === 'running') {
+        if (isRunning) {
             btn.textContent = '🔊 AUDIO: ON';
             btn.classList.remove('muted');
         } else {
@@ -2010,17 +2013,34 @@ function endGame() {
     }, 3000);
 }
 
+const _hudCache = {
+    score: null,
+    highScore: null,
+    lives: null,
+    nick: null,
+    nickColor: null,
+    roomId: null
+};
+
+function setHudText(el, key, text) {
+    if (!el || _hudCache[key] === text) return;
+    _hudCache[key] = text;
+    el.textContent = text;
+}
+
 function updateUI() {
-    if (scoreElement) scoreElement.textContent = `SCORE: ${GameState.score.toString().padStart(3, '0')}`;
-    if (highScoreElement) highScoreElement.textContent = `HI: ${GameState.highScore.toString().padStart(3, '0')}`;
-    if (livesCountElement) livesCountElement.textContent = GameState.lives;
+    setHudText(scoreElement, 'score', `SCORE: ${GameState.score.toString().padStart(3, '0')}`);
+    setHudText(highScoreElement, 'highScore', `HI: ${GameState.highScore.toString().padStart(3, '0')}`);
+    setHudText(livesCountElement, 'lives', String(GameState.lives));
     if (playerNickElement) {
-        if (GameState.isDemo) {
-            playerNickElement.textContent = 'PLAYER: DEMO';
-            playerNickElement.style.color = 'var(--amber)';
-        } else {
-            playerNickElement.textContent = `PLAYER: ${(GameState.currentNickname || 'PILOT').toUpperCase().substring(0, 8)}`;
-            playerNickElement.style.color = '';
+        const nickText = GameState.isDemo
+            ? 'PLAYER: DEMO'
+            : `PLAYER: ${(GameState.currentNickname || 'PILOT').toUpperCase().substring(0, 8)}`;
+        const nickColor = GameState.isDemo ? 'var(--amber)' : '';
+        setHudText(playerNickElement, 'nick', nickText);
+        if (_hudCache.nickColor !== nickColor) {
+            _hudCache.nickColor = nickColor;
+            playerNickElement.style.color = nickColor;
         }
     }
 }
@@ -2107,9 +2127,15 @@ function getControlUrl() {
         : `${window.location.protocol}//${baseUrl}${separator}room=${GameState.roomId}${screenParam}`;
 }
 
+let _lastQrUrl = null;
 function updateQrCode() {
+    const roomIdEl = document.getElementById('room-id');
+    setHudText(roomIdEl, 'roomId', `ID: ${GameState.roomId}`);
     const controlUrl = getControlUrl();
     const qrContainer = document.getElementById('qrcode');
+    if (controlUrl === _lastQrUrl && qrContainer && qrContainer.childNodes.length > 0) return;
+    _lastQrUrl = controlUrl;
+
     if (qrContainer) {
         qrContainer.innerHTML = '';
         try {
@@ -2135,8 +2161,6 @@ function updateQrCode() {
             qrCodeImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(controlUrl)}&margin=4`;
         }
     }
-    const roomIdEl = document.getElementById('room-id');
-    if (roomIdEl) roomIdEl.textContent = `ID: ${GameState.roomId}`;
 }
 
 function resetSignalingAndRoom() {
@@ -2581,8 +2605,9 @@ function setupDataChannel(channel, playerId) {
             }
             if (msg.type === 'join' || msg.type === 'nickname') {
                 GameState.currentNickname = (msg.nickname || msg.value || 'PILOT').toUpperCase().substring(0, 10);
-                if (playerNickElement) {
-                    playerNickElement.textContent = `PLAYER: ${GameState.currentNickname}`;
+                setHudText(playerNickElement, 'nick', `PLAYER: ${GameState.currentNickname.substring(0, 8)}`);
+                if (playerNickElement && _hudCache.nickColor !== '') {
+                    _hudCache.nickColor = '';
                     playerNickElement.style.color = '';
                 }
                 playPreGameAdThenStart(GameState.currentNickname, () => {
@@ -2644,7 +2669,7 @@ function handleControllerDisconnect(playerId, force = false) {
         // Generar nueva sala y código QR listo para el siguiente jugador
         GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
         const roomEl = document.getElementById('room-id');
-        if (roomEl) roomEl.textContent = `ID: ${GameState.roomId}`;
+        setHudText(roomEl, 'roomId', `ID: ${GameState.roomId}`);
         updateQrCode();
         if (socket && socket.readyState === WebSocket.OPEN) {
             try {
@@ -2682,6 +2707,7 @@ setInterval(() => {
 const ARCADE_NATURAL_W = 534;
 const ARCADE_NATURAL_H = 488;
 
+let _lastScaleKey = '';
 function autoScale() {
     const container = document.querySelector('.container');
     if (!container) return;
@@ -2691,6 +2717,10 @@ function autoScale() {
     const availableW = window.innerWidth || document.documentElement.clientWidth;
     const availableH = window.innerHeight || document.documentElement.clientHeight;
     if (!availableW || !availableH || !naturalW || !naturalH) return;
+
+    const scaleKey = `${availableW}x${availableH}x${naturalW}x${naturalH}`;
+    if (scaleKey === _lastScaleKey) return;
+    _lastScaleKey = scaleKey;
 
     const padding = 8;
     const scaleX = (availableW - padding) / naturalW;

@@ -478,12 +478,45 @@ function showThanks(finalScore) {
     if (socket) socket.close();
 }
 
-// Lógica del Joystick OPTIMIZADA
+// Lógica del Joystick OPTIMIZADA (40Hz + skip payloads idénticos, inmediato en cambio de dirección)
 let isDragging = false;
 let startX, startY;
 const limit = 50;
 let lastSendTime = 0;
-const SEND_INTERVAL = 16; // ~60fps
+const SEND_INTERVAL = 25; // 40Hz óptimo para fluidez en RPi 5
+let lastSentX = 0;
+let lastSentY = 0;
+let lastSentDir = '';
+
+function getDiscreteDir(x, y) {
+    const threshold = 0.3;
+    if (Math.abs(x) > Math.abs(y)) {
+        if (x > threshold) return 'R';
+        if (x < -threshold) return 'L';
+    } else {
+        if (y > threshold) return 'D';
+        if (y < -threshold) return 'U';
+    }
+    return '';
+}
+
+function sendMovementData(nx, ny, force = false) {
+    const rx = Math.round(nx * 100) / 100;
+    const ry = Math.round(ny * 100) / 100;
+    if (!force && rx === lastSentX && ry === lastSentY) return;
+    const dir = getDiscreteDir(rx, ry);
+    const dirChanged = dir !== lastSentDir;
+    const now = Date.now();
+    if (force || dirChanged || now - lastSendTime >= SEND_INTERVAL) {
+        if (dataChannel && dataChannel.readyState === 'open') {
+            dataChannel.send(JSON.stringify({ x: rx, y: ry }));
+            lastSentX = rx;
+            lastSentY = ry;
+            lastSentDir = dir;
+            lastSendTime = now;
+        }
+    }
+}
 
 container.addEventListener('pointerdown', (e) => {
     isDragging = true;
@@ -507,24 +540,20 @@ window.addEventListener('pointermove', (e) => {
     }
     
     stick.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-    
-    const now = Date.now();
-    if (now - lastSendTime > SEND_INTERVAL) {
-        if (dataChannel && dataChannel.readyState === 'open') {
-            dataChannel.send(JSON.stringify({ x: dx / limit, y: dy / limit }));
-            lastSendTime = now;
-        }
-    }
+    sendMovementData(dx / limit, dy / limit);
 });
 
-window.addEventListener('pointerup', (e) => {
+const handleJoystickRelease = () => {
     if (!isDragging) return;
     isDragging = false;
     stick.style.transform = `translate3d(0px, 0px, 0)`;
-    if (dataChannel && dataChannel.readyState === 'open') {
-        dataChannel.send(JSON.stringify({ x: 0, y: 0 }));
+    if (lastSentX !== 0 || lastSentY !== 0) {
+        sendMovementData(0, 0, true);
     }
-});
+};
+
+window.addEventListener('pointerup', handleJoystickRelease);
+window.addEventListener('pointercancel', handleJoystickRelease);
 
 // ==============================================================================
 // 🚫 Restricciones Móviles: Prohibir Zoom (Pellizco / Doble Toque) y Selección

@@ -39,6 +39,7 @@ class SoundFX {
         this.masterGain = null;
         this.muted = true;
         this.adMuted = false;
+        this._uiRunning = null;
     }
 
     canPlay() {
@@ -57,13 +58,33 @@ class SoundFX {
             this.masterGain.gain.setValueAtTime(0.4, this.ctx.currentTime);
             this.masterGain.connect(this.ctx.destination);
         }
-        if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
-        }
         this.muted = false;
-        if (audioToggleBtn) {
+        this.resume();
+    }
+
+    resume() {
+        if (this.adMuted || (typeof GameState !== 'undefined' && GameState.adPlaying)) return;
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().then(() => this.updateUI()).catch(() => {});
+        } else if (this.ctx && this.ctx.state === 'running') {
+            const desiredRunning = !this.muted;
+            if (this._uiRunning !== desiredRunning) {
+                this.updateUI();
+            }
+        }
+    }
+
+    updateUI() {
+        const isRunning = Boolean(this.ctx && !this.muted && this.ctx.state === 'running');
+        if (this._uiRunning === isRunning) return;
+        this._uiRunning = isRunning;
+        if (!audioToggleBtn) return;
+        if (isRunning) {
             audioToggleBtn.classList.remove('muted');
             audioToggleBtn.textContent = '🔊 ON';
+        } else {
+            audioToggleBtn.classList.add('muted');
+            audioToggleBtn.textContent = '🔇 OFF';
         }
     }
 
@@ -82,7 +103,7 @@ class SoundFX {
                 }
             } else {
                 if (!this.muted && this.ctx.state === 'suspended') {
-                    this.ctx.resume().catch(() => {});
+                    this.ctx.resume().then(() => this.updateUI()).catch(() => {});
                 }
             }
         } catch (_) {}
@@ -98,14 +119,10 @@ class SoundFX {
         if (this.masterGain) {
             this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.4, this.ctx.currentTime);
         }
-        if (audioToggleBtn) {
-            if (this.muted) {
-                audioToggleBtn.classList.add('muted');
-                audioToggleBtn.textContent = '🔇 OFF';
-            } else {
-                audioToggleBtn.classList.remove('muted');
-                audioToggleBtn.textContent = '🔊 ON';
-            }
+        if (!this.muted && this.ctx.state === 'suspended') {
+            this.ctx.resume().then(() => this.updateUI()).catch(() => {});
+        } else {
+            this.updateUI();
         }
     }
 
@@ -803,7 +820,6 @@ function addScore(points, x = 97, y = 160) {
         GameState.bonusLadder++;
         if (GameState.bonusLadder >= 7) {
             GameState.multiplier = Math.min(5, GameState.multiplier + 1);
-            multCountElement.textContent = `${GameState.multiplier}X`;
         }
     }
 
@@ -1808,19 +1824,54 @@ function render() {
     ctx.fillText(tierText, CANVAS_WIDTH - 6, 12);
 }
 
+const _hudCache = {
+    score: '',
+    highScore: '',
+    ballsLeft: '',
+    multiplier: '',
+    combo: '',
+    nick: '',
+    nickColor: null
+};
+
 function updateUI() {
-    scoreElement.textContent = `SCORE: ${GameState.score.toString().padStart(6, '0')}`;
-    highScoreElement.textContent = `HI: ${GameState.highScore.toString().padStart(6, '0')}`;
-    livesCountElement.textContent = GameState.ballsLeft;
-    multCountElement.textContent = `${GameState.multiplier}X`;
-    comboMeterElement.textContent = `COMBO: ${GameState.combo}`;
+    const scoreText = `SCORE: ${GameState.score.toString().padStart(6, '0')}`;
+    if (scoreElement && _hudCache.score !== scoreText) {
+        _hudCache.score = scoreText;
+        scoreElement.textContent = scoreText;
+    }
+    const highScoreText = `HI: ${GameState.highScore.toString().padStart(6, '0')}`;
+    if (highScoreElement && _hudCache.highScore !== highScoreText) {
+        _hudCache.highScore = highScoreText;
+        highScoreElement.textContent = highScoreText;
+    }
+    const ballsText = String(GameState.ballsLeft);
+    if (livesCountElement && _hudCache.ballsLeft !== ballsText) {
+        _hudCache.ballsLeft = ballsText;
+        livesCountElement.textContent = ballsText;
+    }
+    const multText = `${GameState.multiplier}X`;
+    if (multCountElement && _hudCache.multiplier !== multText) {
+        _hudCache.multiplier = multText;
+        multCountElement.textContent = multText;
+    }
+    const comboText = `COMBO: ${GameState.combo}`;
+    if (comboMeterElement && _hudCache.combo !== comboText) {
+        _hudCache.combo = comboText;
+        comboMeterElement.textContent = comboText;
+    }
     if (playerNickElement) {
-        if (GameState.isDemo) {
-            playerNickElement.textContent = 'PLAYER: DEMO';
-            playerNickElement.style.color = 'var(--amber)';
-        } else {
-            playerNickElement.textContent = `PLAYER: ${(GameState.currentNickname || 'PILOT').toUpperCase().substring(0, 8)}`;
-            playerNickElement.style.color = '';
+        const nickText = GameState.isDemo
+            ? 'PLAYER: DEMO'
+            : `PLAYER: ${(GameState.currentNickname || 'PILOT').toUpperCase().substring(0, 8)}`;
+        const nickColor = GameState.isDemo ? 'var(--amber)' : '';
+        if (_hudCache.nick !== nickText) {
+            _hudCache.nick = nickText;
+            playerNickElement.textContent = nickText;
+        }
+        if (_hudCache.nickColor !== nickColor) {
+            _hudCache.nickColor = nickColor;
+            playerNickElement.style.color = nickColor;
         }
     }
 }
@@ -2060,17 +2111,22 @@ const peerConnections = new Map();
 const dataChannels = new Map();
 let socket;
 
+let _lastQrUrl = null;
 function updateQrCode() {
     const qrContainer = document.getElementById('qrcode');
+    if (roomSpan) roomSpan.textContent = `ID: ${GameState.roomId}`;
     if (!qrContainer || typeof QRCode === 'undefined') return;
 
-    qrContainer.innerHTML = '';
     const baseUrl = CONFIG.CONTROL_URL;
     const sId = new URLSearchParams(window.location.search).get('screenId');
     const screenParam = sId ? `&screenId=${encodeURIComponent(sId)}` : '';
     const separator = baseUrl.includes('?') ? '&' : '?';
     const finalUrl = `${baseUrl}${separator}room=${GameState.roomId}${screenParam}`;
 
+    if (finalUrl === _lastQrUrl && qrContainer.childNodes.length > 0) return;
+    _lastQrUrl = finalUrl;
+
+    qrContainer.innerHTML = '';
     new QRCode(qrContainer, {
         text: finalUrl,
         width: 200,
@@ -2079,8 +2135,6 @@ function updateQrCode() {
         colorLight: "#ffffff",
         correctLevel: QRCode.CorrectLevel.L
     });
-
-    if (roomSpan) roomSpan.textContent = `ID: ${GameState.roomId}`;
 }
 
 function connectSignaling() {
@@ -2581,6 +2635,7 @@ function setupDataChannel(dc, senderId) {
 const ARCADE_NATURAL_W = 534;
 const ARCADE_NATURAL_H = 488;
 
+let _lastScaleKey = '';
 function autoScale() {
     const container = document.querySelector('.container');
     if (!container) return;
@@ -2591,6 +2646,10 @@ function autoScale() {
     const availableW = window.innerWidth || document.documentElement.clientWidth;
     const availableH = window.innerHeight || document.documentElement.clientHeight;
     if (!availableW || !availableH || !naturalW || !naturalH) return;
+
+    const scaleKey = `${availableW}x${availableH}x${naturalW}x${naturalH}`;
+    if (scaleKey === _lastScaleKey) return;
+    _lastScaleKey = scaleKey;
 
     const padding = 8;
     const scaleX = (availableW - padding) / naturalW;

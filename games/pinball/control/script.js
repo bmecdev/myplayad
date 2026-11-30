@@ -486,6 +486,10 @@ async function setupWebRTC() {
 
     dataChannel.onopen = () => {
         isAdPlaying = false;
+        lastChannelState.leftFlipper = null;
+        lastChannelState.rightFlipper = null;
+        lastChannelState.plunger = null;
+        lastSendTime = 0;
         roomSelection.style.display = 'none';
         if (adWaitingScreen) adWaitingScreen.style.display = 'none';
         status.textContent = '⚡ FLIPPERS ACTIVOS';
@@ -609,40 +613,56 @@ function showThanks(finalScore) {
     if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
 }
 
-// Envío de Acciones al Host
-function sendAction(actionName) {
+const SEND_INTERVAL = 25;
+let lastSendTime = 0;
+const lastChannelState = {
+    leftFlipper: null,
+    rightFlipper: null,
+    plunger: null
+};
+
+// Envío de Acciones al Host (inmediato en press/release; omite estados duplicados)
+function sendAction(actionName, channelKey = null) {
+    if (channelKey && lastChannelState[channelKey] === actionName) return;
     if (dataChannel && dataChannel.readyState === 'open') {
         dataChannel.send(JSON.stringify({
             type: 'action',
             action: actionName
         }));
+        if (channelKey) lastChannelState[channelKey] = actionName;
+        lastSendTime = Date.now();
     }
 }
 
 // ==========================================
 // 🕹️ Captura de Eventos Táctiles (Flippers y Botones)
 // ==========================================
-function bindButtonAction(btn, downAction, upAction, hapticDuration = 12) {
+function bindButtonAction(btn, downAction, upAction, hapticDuration = 12, channelKey = null) {
     if (!btn) return;
+    let isPressed = false;
 
     btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        if (isPressed) return;
+        isPressed = true;
         try {
             if (btn.setPointerCapture) btn.setPointerCapture(e.pointerId);
         } catch (_) {}
         btn.classList.add('active');
         if (navigator.vibrate) navigator.vibrate(hapticDuration);
-        sendAction(downAction);
+        sendAction(downAction, channelKey);
     });
 
     const release = (e) => {
+        if (!isPressed) return;
+        isPressed = false;
         btn.classList.remove('active');
         try {
             if (e && btn.hasPointerCapture && btn.hasPointerCapture(e.pointerId)) {
                 btn.releasePointerCapture(e.pointerId);
             }
         } catch (_) {}
-        if (upAction) sendAction(upAction);
+        if (upAction) sendAction(upAction, channelKey);
     };
 
     btn.addEventListener('pointerup', release);
@@ -650,19 +670,27 @@ function bindButtonAction(btn, downAction, upAction, hapticDuration = 12) {
 }
 
 // Flippers Izquierdo y Derecho
-bindButtonAction(btnFlipperLeft, 'FLIPPER_LEFT_DOWN', 'FLIPPER_LEFT_UP', 15);
-bindButtonAction(btnFlipperRight, 'FLIPPER_RIGHT_DOWN', 'FLIPPER_RIGHT_UP', 15);
+bindButtonAction(btnFlipperLeft, 'FLIPPER_LEFT_DOWN', 'FLIPPER_LEFT_UP', 15, 'leftFlipper');
+bindButtonAction(btnFlipperRight, 'FLIPPER_RIGHT_DOWN', 'FLIPPER_RIGHT_UP', 15, 'rightFlipper');
 
 // Lanzador / Plunger
 if (btnLaunch) {
+    let launchPressed = false;
     btnLaunch.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        if (launchPressed) return;
+        launchPressed = true;
         mobileAudio.playLaunch();
         if (navigator.vibrate) navigator.vibrate(30);
-        sendAction('LAUNCH_CHARGE');
+        sendAction('LAUNCH_CHARGE', 'plunger');
     });
-    btnLaunch.addEventListener('pointerup', () => sendAction('LAUNCH_RELEASE'));
-    btnLaunch.addEventListener('pointercancel', () => sendAction('LAUNCH_RELEASE'));
+    const releaseLaunch = () => {
+        if (!launchPressed) return;
+        launchPressed = false;
+        sendAction('LAUNCH_RELEASE', 'plunger');
+    };
+    btnLaunch.addEventListener('pointerup', releaseLaunch);
+    btnLaunch.addEventListener('pointercancel', releaseLaunch);
 }
 
 // Empujón de Mesa (Nudge / Tilt)

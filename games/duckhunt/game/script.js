@@ -115,15 +115,18 @@ class DuckHuntAudio {
         if (this.adMuted || (typeof GameState !== 'undefined' && GameState.adPlaying)) return;
         if (this.ctx && this.ctx.state === 'suspended') {
             this.ctx.resume().then(() => this.updateUI()).catch(() => {});
-        } else if (this.ctx && this.ctx.state === 'running') {
+        } else if (this.ctx && this.ctx.state === 'running' && this._uiRunning !== true) {
             this.updateUI();
         }
     }
 
     updateUI() {
+        const isRunning = Boolean(this.ctx && this.ctx.state === 'running');
+        if (this._uiRunning === isRunning) return;
+        this._uiRunning = isRunning;
         const btn = document.getElementById('audio-toggle-btn');
         if (!btn) return;
-        if (this.ctx && this.ctx.state === 'running') {
+        if (isRunning) {
             btn.classList.remove('muted');
             btn.textContent = '🔊 AUDIO: ON';
         } else {
@@ -489,12 +492,38 @@ const GameState = {
     isMobileSession: false
 };
 
+const _hudCache = {
+    score: null,
+    highScore: null,
+    round: null,
+    ammo: null,
+    lives: null,
+    nick: null,
+    nickColor: null,
+    roomId: null
+};
+
+function setHudText(el, key, text) {
+    if (!el || _hudCache[key] === text) return;
+    _hudCache[key] = text;
+    el.textContent = text;
+}
+
+function setPlayerNickHUD(text, color = '') {
+    if (!playerNickElement) return;
+    setHudText(playerNickElement, 'nick', text);
+    if (_hudCache.nickColor !== color) {
+        _hudCache.nickColor = color;
+        playerNickElement.style.color = color;
+    }
+}
+
 function updateLivesHUD() {
     if (livesCountElement) {
         let hearts = '';
         for (let i = 0; i < GameState.lives; i++) hearts += '❤️';
         for (let i = GameState.lives; i < 3; i++) hearts += '🖤';
-        livesCountElement.textContent = hearts || '---';
+        setHudText(livesCountElement, 'lives', hearts || '---');
     }
 }
 
@@ -1043,7 +1072,7 @@ function updateDog(dt) {
             if (Dog.pendingPoints > 0 && Dog.caughtDucksCount > 0) {
                 GameState.score += Dog.pendingPoints;
                 GameState.ducksHitInRound += Dog.caughtDucksCount;
-                scoreElement.textContent = `SCORE: ${String(GameState.score).padStart(6, '0')}`;
+                setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
                 audio.playCaught();
                 addFloatingScore(`+${Dog.pendingPoints}`, Dog.x, Dog.y - 48, '#fde047');
                 if (Dog.caughtDucksCount >= 3) {
@@ -1062,7 +1091,7 @@ function updateDog(dt) {
                 if (Dog.pendingPoints > 0 && Dog.caughtDucksCount > 0) {
                     GameState.score += Dog.pendingPoints;
                     GameState.ducksHitInRound += Dog.caughtDucksCount;
-                    scoreElement.textContent = `SCORE: ${String(GameState.score).padStart(6, '0')}`;
+                    setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
                     audio.playCaught();
                 }
             }
@@ -2377,7 +2406,7 @@ function fireShot(aimX, aimY) {
 
     // Sincronizar balas con el mando móvil
     broadcastAmmo();
-    ammoCountElement.textContent = '● '.repeat(GameState.ammo).trim();
+    setHudText(ammoCountElement, 'ammo', '● '.repeat(GameState.ammo).trim());
 
     let hitCount = 0;
     activeDucks.forEach(duck => {
@@ -2437,7 +2466,7 @@ function startRoundIntro() {
     GameState.ducksTotalInRound = Math.min(8, GameState.round + 1);
     GameState.roundHitsArray = new Array(GameState.ducksTotalInRound).fill(null);
 
-    roundCountElement.textContent = String(GameState.round).padStart(2, '0');
+    setHudText(roundCountElement, 'round', String(GameState.round).padStart(2, '0'));
     updateLivesHUD();
     broadcastState();
 
@@ -2463,7 +2492,7 @@ function spawnDuckWave() {
     GameState.maxAmmo = Math.max(3, ducksToSpawn + 2);
     GameState.ammo = GameState.maxAmmo;
     broadcastAmmo();
-    ammoCountElement.textContent = '● '.repeat(GameState.ammo).trim();
+    setHudText(ammoCountElement, 'ammo', '● '.repeat(GameState.ammo).trim());
     GameState.targetSkyColor = '#63b8ff';
 
     activeDucks = [];
@@ -2482,7 +2511,7 @@ function checkNextDuckOrEndRound() {
         GameState.ducksTotalInRound = Math.min(4, GameState.round + 1);
         GameState.roundHitsArray = new Array(GameState.ducksTotalInRound).fill(null);
         GameState.targetSkyColor = '#63b8ff';
-        if (roundCountElement) roundCountElement.textContent = String(GameState.round).padStart(2, '0');
+        setHudText(roundCountElement, 'round', String(GameState.round).padStart(2, '0'));
         updateLivesHUD();
         setTimeout(() => {
             if (GameState.isDemo && GameState.running && !GameState.adPlaying && !GameState.gameOver) {
@@ -2612,7 +2641,7 @@ function triggerGameOver() {
 
     if (GameState.score > GameState.highScore) {
         GameState.highScore = GameState.score;
-        highScoreElement.textContent = `HI: ${String(GameState.highScore).padStart(6, '0')}`;
+        setHudText(highScoreElement, 'highScore', `HI: ${String(GameState.highScore).padStart(6, '0')}`);
         localStorage.setItem('duckhunt_highscore', GameState.highScore);
     }
 
@@ -2646,11 +2675,11 @@ function triggerVictory() {
 
     // Bonus especial por alcanzar el nivel 4
     GameState.score += 5000;
-    scoreElement.textContent = `SCORE: ${String(GameState.score).padStart(6, '0')}`;
+    setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
 
     if (GameState.score > GameState.highScore) {
         GameState.highScore = GameState.score;
-        highScoreElement.textContent = `HI: ${String(GameState.highScore).padStart(6, '0')}`;
+        setHudText(highScoreElement, 'highScore', `HI: ${String(GameState.highScore).padStart(6, '0')}`);
         localStorage.setItem('duckhunt_highscore', GameState.highScore);
     }
 
@@ -2790,13 +2819,10 @@ function startAttractMode() {
         duck.vy = (idx === 0 ? -0.45 : 0.4) * duck.speed;
     });
 
-    if (playerNickElement) {
-        playerNickElement.textContent = 'PLAYER: DEMO';
-        playerNickElement.style.color = 'var(--amber)';
-    }
-    if (scoreElement) scoreElement.textContent = 'SCORE: 000000';
-    if (roundCountElement) roundCountElement.textContent = '01';
-    if (ammoCountElement) ammoCountElement.textContent = '● '.repeat(GameState.ammo).trim();
+    setPlayerNickHUD('PLAYER: DEMO', 'var(--amber)');
+    setHudText(scoreElement, 'score', 'SCORE: 000000');
+    setHudText(roundCountElement, 'round', '01');
+    setHudText(ammoCountElement, 'ammo', '● '.repeat(GameState.ammo).trim());
     updateLivesHUD();
 
     if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
@@ -2987,13 +3013,10 @@ function startNewGame(fromController = false) {
     Dog.pendingPoints = 0;
     initAmbientParticles();
 
-    scoreElement.textContent = 'SCORE: 000000';
-    roundCountElement.textContent = '01';
-    ammoCountElement.textContent = '● ● ● ●';
-    if (playerNickElement) {
-        playerNickElement.textContent = `HUNTER: ${GameState.currentNickname}`;
-        playerNickElement.style.color = '';
-    }
+    setHudText(scoreElement, 'score', 'SCORE: 000000');
+    setHudText(roundCountElement, 'round', '01');
+    setHudText(ammoCountElement, 'ammo', '● ● ● ●');
+    setPlayerNickHUD(`HUNTER: ${GameState.currentNickname}`, '');
     updateLivesHUD();
     broadcastState();
     broadcastAmmo();
@@ -3102,13 +3125,17 @@ if (gameOverOverlay) {
 
 let socket = null;
 
+let _lastQrUrl = null;
 function updateQrCode() {
+    setHudText(roomIdElement, 'roomId', `ID: ${GameState.roomId}`);
     if (!qrContainer) return;
-    qrContainer.innerHTML = '';
     const sId = new URLSearchParams(window.location.search).get('screenId');
     const screenParam = sId ? `&screenId=${encodeURIComponent(sId)}` : '';
     const baseUrl = (typeof CONFIG !== 'undefined' && CONFIG.CONTROL_URL) ? CONFIG.CONTROL_URL : 'https://controllers.myplayad.com/duckhunt';
     const controlUrl = `${baseUrl}/?room=${GameState.roomId}${screenParam}`;
+    if (controlUrl === _lastQrUrl && qrContainer.childNodes.length > 0) return;
+    _lastQrUrl = controlUrl;
+    qrContainer.innerHTML = '';
     try {
         if (typeof QRCode !== 'undefined') {
             new QRCode(qrContainer, {
@@ -3126,7 +3153,6 @@ function updateQrCode() {
         console.warn('QRCode error, using fallback API:', e);
         qrContainer.innerHTML = `<img id="qr-code-img" src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(controlUrl)}&margin=4" alt="QR" style="width: 100px; height: 100px; display: block;">`;
     }
-    if (roomIdElement) roomIdElement.textContent = `ID: ${GameState.roomId}`;
 }
 
 function initSignaling() {
@@ -3524,10 +3550,7 @@ function setupDataChannel(channel, playerId) {
             }
             if (msg.type === 'join' || msg.type === 'nickname') {
                 GameState.currentNickname = (msg.nickname || msg.value || 'HUNTER').toUpperCase().substring(0, 10);
-                if (playerNickElement) {
-                    playerNickElement.textContent = `HUNTER: ${GameState.currentNickname}`;
-                    playerNickElement.style.color = '';
-                }
+                setPlayerNickHUD(`HUNTER: ${GameState.currentNickname}`, '');
                 playPreGameAdThenStart(GameState.currentNickname, () => {
                     startNewGame(true);
                 });
@@ -3582,7 +3605,7 @@ function handleControllerDisconnect(playerId, force = false) {
 
         // Generar nueva sala y código QR listo para el siguiente jugador
         GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
-        if (roomIdElement) roomIdElement.textContent = `ID: ${GameState.roomId}`;
+        setHudText(roomIdElement, 'roomId', `ID: ${GameState.roomId}`);
         updateQrCode();
         if (socket && socket.readyState === WebSocket.OPEN) {
             try {
@@ -3628,7 +3651,7 @@ function resetSignalingAndRoom() {
     dataChannels.clear();
 
     GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
-    if (roomIdElement) roomIdElement.textContent = `ID: ${GameState.roomId}`;
+    setHudText(roomIdElement, 'roomId', `ID: ${GameState.roomId}`);
 
     updateQrCode();
     startAttractMode();
@@ -3681,6 +3704,7 @@ const ARCADE_NATURAL_W = 534;
 const ARCADE_NATURAL_H = 488;
 
 // Motor reactivo autoScale multi-etapa (sin resetear transform para evitar flicker)
+let _lastScaleKey = '';
 function autoScale() {
     const container = document.querySelector('.container');
     if (!container) return;
@@ -3690,6 +3714,10 @@ function autoScale() {
     const availableW = window.innerWidth || document.documentElement.clientWidth;
     const availableH = window.innerHeight || document.documentElement.clientHeight;
     if (!availableW || !availableH || !naturalW || !naturalH) return;
+
+    const scaleKey = `${availableW}x${availableH}x${naturalW}x${naturalH}`;
+    if (scaleKey === _lastScaleKey) return;
+    _lastScaleKey = scaleKey;
 
     const padding = 8;
     const scaleX = (availableW - padding) / naturalW;
@@ -3734,7 +3762,7 @@ function initDomAndAttract() {
 const savedHi = localStorage.getItem('duckhunt_highscore');
 if (savedHi) {
     GameState.highScore = parseInt(savedHi, 10) || 0;
-    if (highScoreElement) highScoreElement.textContent = `HI: ${String(GameState.highScore).padStart(6, '0')}`;
+    setHudText(highScoreElement, 'highScore', `HI: ${String(GameState.highScore).padStart(6, '0')}`);
 }
 renderRanking(JSON.parse(localStorage.getItem('duckhunt_scores') || '[]'));
 startAttractMode();

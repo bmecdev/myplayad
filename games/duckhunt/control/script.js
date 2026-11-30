@@ -756,10 +756,32 @@ function updateLivesHUD(count) {
 // ==============================================================================
 
 let lastAimSend = 0;
+let lastSentAimX = -1;
+let lastSentAimY = -1;
+const SEND_INTERVAL = 25; // 40Hz
 let currentNormX = 0.5;
 let currentNormY = 0.5;
 
-function updateAim(clientX, clientY, shouldSend = true) {
+function sendAimData(force = false) {
+    const now = performance.now();
+    const roundedX = Math.round(currentNormX * 200) / 200;
+    const roundedY = Math.round(currentNormY * 200) / 200;
+    if (!force && roundedX === lastSentAimX && roundedY === lastSentAimY) return;
+    if (force || now - lastAimSend >= SEND_INTERVAL) {
+        if (dataChannel && dataChannel.readyState === 'open') {
+            dataChannel.send(JSON.stringify({
+                type: 'aim',
+                x: roundedX,
+                y: roundedY
+            }));
+            lastSentAimX = roundedX;
+            lastSentAimY = roundedY;
+            lastAimSend = now;
+        }
+    }
+}
+
+function updateAim(clientX, clientY, shouldSend = true, force = false) {
     const rect = aimPad.getBoundingClientRect();
     const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
     const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
@@ -771,15 +793,9 @@ function updateAim(clientX, clientY, shouldSend = true) {
     reticle.style.left = `${currentNormX * 100}%`;
     reticle.style.top = `${currentNormY * 100}%`;
 
-    // Enviar a la pantalla arcade a 60fps
-    const now = performance.now();
-    if (shouldSend && dataChannel && dataChannel.readyState === 'open' && (now - lastAimSend > 16)) {
-        lastAimSend = now;
-        dataChannel.send(JSON.stringify({
-            type: 'aim',
-            x: currentNormX,
-            y: currentNormY
-        }));
+    // Enviar a la pantalla arcade a 40Hz sin duplicados
+    if (shouldSend) {
+        sendAimData(force);
     }
 }
 
@@ -796,7 +812,7 @@ aimPad.addEventListener('pointerdown', (e) => {
     touchStartY = e.clientY;
     touchStartTime = performance.now();
     isDragging = false;
-    updateAim(e.clientX, e.clientY, true);
+    updateAim(e.clientX, e.clientY, true, true);
 });
 
 aimPad.addEventListener('pointermove', (e) => {
@@ -804,7 +820,7 @@ aimPad.addEventListener('pointermove', (e) => {
     if (e.buttons > 0 || e.pointerType === 'touch') {
         const dist = Math.hypot(e.clientX - touchStartX, e.clientY - touchStartY);
         if (dist > 8) isDragging = true;
-        updateAim(e.clientX, e.clientY, true);
+        updateAim(e.clientX, e.clientY, true, false);
     }
 });
 
@@ -815,6 +831,8 @@ aimPad.addEventListener('pointerup', (e) => {
     // Si fue un toque rápido sin arrastrar mucho, disparar en la posición tocada
     if (!isDragging && duration < 240) {
         triggerFire();
+    } else {
+        sendAimData(true);
     }
 });
 

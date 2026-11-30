@@ -110,7 +110,8 @@ const currentInput = {
 };
 
 let lastSendTime = 0;
-const SEND_INTERVAL = 16; // ~60 fps
+let lastSentPayload = '';
+const SEND_INTERVAL = 25; // 40Hz (fluido y ligero para RPi 5)
 
 // Vibración háptica segura para teléfonos móviles
 function vibrate(ms = 20) {
@@ -442,6 +443,7 @@ async function startWebRTC() {
     dataChannel = pc.createDataChannel('control', { ordered: false });
 
     dataChannel.onopen = () => {
+        lastSentPayload = '';
         roomSelection.style.display = 'none';
         if (adWaitingScreen) adWaitingScreen.style.display = 'none';
         status.textContent = 'EN PISTA';
@@ -561,16 +563,19 @@ async function startWebRTC() {
 
 function sendInputData(immediate = false) {
     const now = Date.now();
-    if (immediate || (now - lastSendTime > SEND_INTERVAL)) {
-        if (dataChannel && dataChannel.readyState === 'open') {
-            dataChannel.send(JSON.stringify({
-                steer: currentInput.steer,
-                gas: currentInput.gas,
-                brake: currentInput.brake,
-                turbo: currentInput.turbo
-            }));
-            lastSendTime = now;
-        }
+    if (!immediate && (now - lastSendTime < SEND_INTERVAL)) return;
+    if (dataChannel && dataChannel.readyState === 'open') {
+        const steer = Math.round(currentInput.steer * 100) / 100;
+        const payload = JSON.stringify({
+            steer,
+            gas: currentInput.gas,
+            brake: currentInput.brake,
+            turbo: currentInput.turbo
+        });
+        if (!immediate && payload === lastSentPayload) return;
+        dataChannel.send(payload);
+        lastSentPayload = payload;
+        lastSendTime = now;
     }
 }
 
@@ -815,7 +820,7 @@ bindButton(btnBrake, () => {
     currentInput.brake = false;
 }, 25);
 
-// Bucle de Envío Continuo (~60fps)
+// Bucle de Envío Continuo (40Hz, omite payloads idénticos sin cambios)
 setInterval(() => {
     if (dataChannel && dataChannel.readyState === 'open') {
         sendInputData();

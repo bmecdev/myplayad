@@ -442,9 +442,34 @@ function updateJoystickState(left, right, up, down) {
 
 if (joystickBase && joystickKnob) {
     const MAX_RADIUS = 50; // Límite de desplazamiento del pomo en px
+    const SEND_INTERVAL = 25; // 40Hz óptimo para RPi 5
     let activePointerId = null;
+    let lastSendTime = 0;
+    let lastSentX = null;
+    let lastSentY = null;
 
-    function handleJoystickMove(clientX, clientY) {
+    function sendJoystickData(normX, normY, force = false) {
+        const now = Date.now();
+        const roundedX = Math.round(normX * 100) / 100;
+        const roundedY = Math.round(normY * 100) / 100;
+        if (!force && roundedX === lastSentX && roundedY === lastSentY) return;
+        if (force || now - lastSendTime >= SEND_INTERVAL) {
+            if (dataChannel && dataChannel.readyState === 'open') {
+                try {
+                    dataChannel.send(JSON.stringify({
+                        type: 'joystick',
+                        x: roundedX,
+                        y: roundedY
+                    }));
+                    lastSentX = roundedX;
+                    lastSentY = roundedY;
+                    lastSendTime = now;
+                } catch (_) {}
+            }
+        }
+    }
+
+    function handleJoystickMove(clientX, clientY, force = false) {
         const rect = joystickBase.getBoundingClientRect();
         const centerX = rect.left + rect.width / 2;
         const centerY = rect.top + rect.height / 2;
@@ -478,16 +503,8 @@ if (joystickBase && joystickKnob) {
 
         updateJoystickState(isLeft, isRight, isUp, isDown);
 
-        // Envío continuo para el motor de host
-        if (dataChannel && dataChannel.readyState === 'open') {
-            try {
-                dataChannel.send(JSON.stringify({
-                    type: 'joystick',
-                    x: normX,
-                    y: normY
-                }));
-            } catch (_) {}
-        }
+        // Envío continuo throttled a 40Hz con deduplicación para el motor de host
+        sendJoystickData(normX, normY, force);
     }
 
     function resetJoystick() {
@@ -495,15 +512,7 @@ if (joystickBase && joystickKnob) {
         joystickBase.classList.remove('active');
         joystickKnob.style.transform = 'translate(0px, 0px)';
         updateJoystickState(false, false, false, false);
-        if (dataChannel && dataChannel.readyState === 'open') {
-            try {
-                dataChannel.send(JSON.stringify({
-                    type: 'joystick',
-                    x: 0,
-                    y: 0
-                }));
-            } catch (_) {}
-        }
+        sendJoystickData(0, 0, true);
     }
 
     joystickBase.addEventListener('pointerdown', (e) => {
@@ -516,7 +525,7 @@ if (joystickBase && joystickKnob) {
         } catch (_) {}
         joystickBase.classList.add('active');
         if (navigator.vibrate) navigator.vibrate(10);
-        handleJoystickMove(e.clientX, e.clientY);
+        handleJoystickMove(e.clientX, e.clientY, true);
     });
 
     joystickBase.addEventListener('pointermove', (e) => {
