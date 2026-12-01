@@ -6,7 +6,7 @@
 # --- Parámetros de Pantalla y Red MyPlayAd (Editables por el Administrador) ---
 SCREEN_ID="bc502bba-859c-461c-a795-f6e4bf2d4931"
 SCREEN_ROTATE=90
-SCREEN_RESOLUTION=1920x1080
+SCREEN_RESOLUTION=1280x720
 REMOTE_VIDEO_SERVER_URL="https://videos.myplayad.com"
 
 # --- Control HDMI y Encendido Automático HDMI-CEC ---

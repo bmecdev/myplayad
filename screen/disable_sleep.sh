@@ -162,6 +162,13 @@ if [ -f "$TARGET_HOME/screen/power.sh" ]; then
     bash "$TARGET_HOME/screen/power.sh" on >/dev/null 2>&1 &
 fi
 
+# E. Aplicar resolución óptima 1280x720@60 para RPi 5 (1GB RAM) automáticamente vía OTA
+SCRIPT_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$SCRIPT_SELF_DIR/apply_resolution.sh" ]; then
+    chmod +x "$SCRIPT_SELF_DIR/apply_resolution.sh" 2>/dev/null || true
+    bash "$SCRIPT_SELF_DIR/apply_resolution.sh" 1280x720 || true
+fi
+
 echo ""
 echo "=========================================================="
 echo "   ✓ REPOSO AUTOMÁTICO DESACTIVADO EXITOSAMENTE"

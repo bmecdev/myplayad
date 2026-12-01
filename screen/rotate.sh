@@ -88,15 +88,25 @@ run_wlr_randr() {
     fi
 }
 
-# 2. Aplicar rotación inmediata en caliente con wlr-randr
-echo "[ROTATE] Aplicando rotación en caliente en el compositor Wayland..."
+TARGET_RES="1280x720"
+BOOT_CFG_RES="/boot/firmware/config.txt"
+[ ! -f "$BOOT_CFG_RES" ] && BOOT_CFG_RES="/boot/config.txt"
+if [ -f "$BOOT_CFG_RES" ]; then
+    PARSED_RES=$(grep -oP '^[ \t]*SCREEN_RESOLUTION=\K.*' "$BOOT_CFG_RES" 2>/dev/null | tr -d '"' | tr -d "'" | head -n 1 || true)
+    [ -n "$PARSED_RES" ] && TARGET_RES="$PARSED_RES"
+fi
+
+# 2. Aplicar rotación y resolución inmediata en caliente con wlr-randr
+echo "[ROTATE] Aplicando rotación ($WLR_TRANSFORM) y resolución (${TARGET_RES}) en caliente..."
 WLR_OUTPUTS=$(run_wlr_randr 2>/dev/null | awk '/^[A-Za-z0-9]/ {print $1}')
 ROTATED_ANY=false
 
 if [ -n "$WLR_OUTPUTS" ]; then
     for out in $WLR_OUTPUTS; do
-        echo "[ROTATE] Rotando salida detectada $out a $WLR_TRANSFORM..."
-        if run_wlr_randr --output "$out" --transform "$WLR_TRANSFORM"; then
+        echo "[ROTATE] Rotando salida detectada $out a $WLR_TRANSFORM (${TARGET_RES})..."
+        if run_wlr_randr --output "$out" --mode "${TARGET_RES}@60Hz" --transform "$WLR_TRANSFORM" 2>/dev/null || \
+           run_wlr_randr --output "$out" --mode "$TARGET_RES" --transform "$WLR_TRANSFORM" 2>/dev/null || \
+           run_wlr_randr --output "$out" --transform "$WLR_TRANSFORM"; then
             ROTATED_ANY=true
         fi
     done
@@ -104,8 +114,8 @@ fi
 
 if [ "$ROTATED_ANY" = "false" ]; then
     echo "[ROTATE] Forzando salidas HDMI estándar HDMI-A-1 y HDMI-A-2..."
-    run_wlr_randr --output HDMI-A-1 --transform "$WLR_TRANSFORM" 2>&1 || true
-    run_wlr_randr --output HDMI-A-2 --transform "$WLR_TRANSFORM" 2>&1 || true
+    run_wlr_randr --output HDMI-A-1 --mode "$TARGET_RES" --transform "$WLR_TRANSFORM" 2>&1 || run_wlr_randr --output HDMI-A-1 --transform "$WLR_TRANSFORM" 2>&1 || true
+    run_wlr_randr --output HDMI-A-2 --mode "$TARGET_RES" --transform "$WLR_TRANSFORM" 2>&1 || run_wlr_randr --output HDMI-A-2 --transform "$WLR_TRANSFORM" 2>&1 || true
 fi
 
 # 3. Actualizar perfiles de Kanshi para persistencia ante reconexión HDMI
@@ -114,17 +124,17 @@ if [ -d "$DESKTOP_HOME" ]; then
     mkdir -p "$KANSHI_DIR" 2>/dev/null || true
     cat << KANSHI_EOF > "$KANSHI_DIR/config"
 profile hdmi1 {
-    output HDMI-A-1 transform $WLR_TRANSFORM
+    output HDMI-A-1 mode $TARGET_RES transform $WLR_TRANSFORM
 }
 profile hdmi2 {
-    output HDMI-A-2 transform $WLR_TRANSFORM
+    output HDMI-A-2 mode $TARGET_RES transform $WLR_TRANSFORM
 }
 profile dual {
-    output HDMI-A-1 transform $WLR_TRANSFORM
-    output HDMI-A-2 transform $WLR_TRANSFORM
+    output HDMI-A-1 mode $TARGET_RES transform $WLR_TRANSFORM
+    output HDMI-A-2 mode $TARGET_RES transform $WLR_TRANSFORM
 }
 profile fallback {
-    output * transform $WLR_TRANSFORM
+    output * mode $TARGET_RES transform $WLR_TRANSFORM
 }
 KANSHI_EOF
     chown -R "$DESKTOP_USER:$DESKTOP_USER" "$KANSHI_DIR" 2>/dev/null || true
@@ -138,15 +148,13 @@ CMDLINE_FILE="/boot/firmware/cmdline.txt"
 
 if [ -f "$CMDLINE_FILE" ]; then
     echo "[ROTATE] Actualizando rotación del Kernel en $CMDLINE_FILE..."
-    if grep -q "rotate=" "$CMDLINE_FILE" 2>/dev/null; then
-        sudo sed -i "s/rotate=[0-9]*/rotate=$KERNEL_ROT/g" "$CMDLINE_FILE" 2>/dev/null || \
-        sed -i "s/rotate=[0-9]*/rotate=$KERNEL_ROT/g" "$CMDLINE_FILE" 2>/dev/null || true
-    elif grep -q "video=HDMI-A-1" "$CMDLINE_FILE" 2>/dev/null; then
-        sudo sed -i "s/video=HDMI-A-1:[^ ]*/video=HDMI-A-1:1920x1080@60,rotate=$KERNEL_ROT/g" "$CMDLINE_FILE" 2>/dev/null || true
+    if grep -q "video=HDMI-A-1" "$CMDLINE_FILE" 2>/dev/null; then
+        sudo sed -i "s/video=HDMI-A-1:[^ ]*/video=HDMI-A-1:${TARGET_RES}@60,rotate=$KERNEL_ROT/g" "$CMDLINE_FILE" 2>/dev/null || \
+        sed -i "s/video=HDMI-A-1:[^ ]*/video=HDMI-A-1:${TARGET_RES}@60,rotate=$KERNEL_ROT/g" "$CMDLINE_FILE" 2>/dev/null || true
     else
         CMD_TEXT=$(cat "$CMDLINE_FILE" 2>/dev/null | tr -d '\n' | sed 's/[[:space:]]*$//')
         if [ -n "$CMD_TEXT" ]; then
-            echo "$CMD_TEXT video=HDMI-A-1:1920x1080@60,rotate=$KERNEL_ROT" | sudo tee "$CMDLINE_FILE" >/dev/null 2>&1 || true
+            echo "$CMD_TEXT video=HDMI-A-1:${TARGET_RES}@60,rotate=$KERNEL_ROT" | sudo tee "$CMDLINE_FILE" >/dev/null 2>&1 || true
         fi
     fi
     VERIFIED_CMDLINE=$(grep -oP 'rotate=\K[0-9]+' "$CMDLINE_FILE" 2>/dev/null || true)

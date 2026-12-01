@@ -40,7 +40,7 @@ fi
 # Valores por defecto
 export SCREEN_ID="${SCREEN_ID:-516af71a-fa58-468f-af77-dade4d2a940f}"
 export SCREEN_ROTATE="${SCREEN_ROTATE:-0}"
-export SCREEN_RESOLUTION="${SCREEN_RESOLUTION:-1920x1080}"
+export SCREEN_RESOLUTION="${SCREEN_RESOLUTION:-1280x720}"
 export REMOTE_VIDEO_SERVER_URL="${REMOTE_VIDEO_SERVER_URL:-https://videos.myplayad.com}"
 
 # 2. Encender televisor por HDMI-CEC

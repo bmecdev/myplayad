@@ -68,8 +68,8 @@ elif [ "$ACTION" = "on" ] || [ "$ACTION" = "wake" ] || [ "$ACTION" = "POWER_ON" 
                 ;;
         esac
 
-        wlr-randr --output HDMI-A-1 --on --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-1 --on 2>/dev/null || true
-        wlr-randr --output HDMI-A-2 --on --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-2 --on 2>/dev/null || true
+        wlr-randr --output HDMI-A-1 --on --mode 1280x720 --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-1 --on --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-1 --on 2>/dev/null || true
+        wlr-randr --output HDMI-A-2 --on --mode 1280x720 --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-2 --on --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-2 --on 2>/dev/null || true
     fi
 
     # 2. Control de firmware de display en Raspberry Pi

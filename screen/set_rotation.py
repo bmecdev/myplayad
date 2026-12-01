@@ -102,12 +102,12 @@ def update_rotation(target_value, custom_config=None):
             with open(cmdline_file, 'r', encoding='utf-8', errors='ignore') as f:
                 cmd_content = f.read().strip()
 
-            if 'rotate=' in cmd_content:
+            if 'video=HDMI-A-1' in cmd_content:
+                new_cmd = re.sub(r'video=HDMI-A-1:[^ ]*', f'video=HDMI-A-1:1280x720@60,rotate={rot}', cmd_content)
+            elif 'rotate=' in cmd_content:
                 new_cmd = re.sub(r'rotate=\d+', f'rotate={rot}', cmd_content)
-            elif 'video=HDMI-A-1' in cmd_content:
-                new_cmd = re.sub(r'video=HDMI-A-1:[^ ]*', f'video=HDMI-A-1:1920x1080@60,rotate={rot}', cmd_content)
             else:
-                new_cmd = f"{cmd_content} video=HDMI-A-1:1920x1080@60,rotate={rot}"
+                new_cmd = f"{cmd_content} video=HDMI-A-1:1280x720@60,rotate={rot}"
 
             with open(cmdline_file, 'w', encoding='utf-8') as f:
                 f.write(new_cmd + '\n')

@@ -117,10 +117,10 @@ async function syncScreen(screenId) {
             }
             await pipeline(Readable.fromWeb(fileRes.body), fs.createWriteStream(tmp));
             
-            console.log(`[sync][${screenId}] escalando a 720p: ${safe}`);
+            console.log(`[sync][${screenId}] optimizando video ligero (640p @ 24fps) para RPi 5: ${safe}`);
             try {
                 const tmpConverted = `${dest}.converted.part`;
-                await execPromise(`ffmpeg -y -i "${tmp}" -vf "scale=720:1280" -r 30 -c:v libx264 -preset ultrafast -crf 28 -c:a copy -f mp4 "${tmpConverted}"`);
+                await execPromise(`ffmpeg -y -i "${tmp}" -vf "scale='min(640,iw)':'min(640,ih)':force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2" -r 24 -c:v libx264 -preset ultrafast -crf 28 -movflags +faststart -c:a copy -f mp4 "${tmpConverted}"`);
                 await fs.promises.rename(tmpConverted, dest);
                 await fs.promises.unlink(tmp).catch(() => {});
                 console.log(`[sync][${screenId}] transcodificación exitosa: ${safe}`);

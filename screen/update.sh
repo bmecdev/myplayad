@@ -47,11 +47,13 @@ if [ "$LOCAL_HASH" != "$REMOTE_HASH" ] && [ "$REMOTE_HASH" != "unknown" ]; then
         npm install --omit=dev --no-audit --no-fund
     fi
 
-    # Asegurar permisos de ejecución a scripts auxiliares y aplicar prevención de reposo
-    chmod +x "$SCRIPT_DIR/rotate.sh" "$SCRIPT_DIR/power.sh" 2>/dev/null || true
+    # Asegurar permisos de ejecución a scripts auxiliares, prevención de reposo y resolución óptima 720p
+    chmod +x "$SCRIPT_DIR/rotate.sh" "$SCRIPT_DIR/power.sh" "$SCRIPT_DIR/apply_resolution.sh" 2>/dev/null || true
     if [ -f "$SCRIPT_DIR/disable_sleep.sh" ]; then
         chmod +x "$SCRIPT_DIR/disable_sleep.sh" 2>/dev/null || true
         bash "$SCRIPT_DIR/disable_sleep.sh" || true
+    elif [ -f "$SCRIPT_DIR/apply_resolution.sh" ]; then
+        bash "$SCRIPT_DIR/apply_resolution.sh" 1280x720 || true
     fi
 
     echo "[UPDATER] [EXITO] Pantalla actualizada con éxito al commit $REMOTE_HASH."
