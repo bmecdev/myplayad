@@ -852,10 +852,11 @@ function endGame(isVictory = false) {
 
     const titleEl = document.getElementById('game-over-title');
     if (titleEl) {
-        titleEl.textContent = isVictory ? 'STAGE CLEAR!' : 'GAME OVER';
+        titleEl.innerHTML = isVictory ? '¡FELICITACIONES!<br>¡GANASTE!' : 'GAME OVER';
         titleEl.style.color = isVictory ? '#3dff8a' : '#ff4d6d';
     }
 
+    gameOverOverlay.classList.toggle('victory-mode', !!isVictory);
     gameOverOverlay.classList.remove('hidden');
 
     // Cuenta regresiva visible de 3s para visualización de Game Over / Victoria
@@ -1844,10 +1845,14 @@ function triggerVictorySequence() {
     setTimeout(() => {
         clearInterval(victoryInterval);
         p.isVictoryPodium = false;
+        if (GameState.level >= 3) {
+            endGame(true);
+            return;
+        }
         GameState.level++;
         initStage(GameState.level);
         audio.startMusic();
-    }, 3500);
+    }, GameState.level >= 3 ? 2000 : 3500);
 }
 
 // ==========================================
@@ -3933,6 +3938,8 @@ function renderHallOfFame() {
 }
 
 function startAttractMode() {
+    GameState.victory = false;
+    if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
     stopAttractMode();
     const qrPanel = document.getElementById('waiting-qr-panel');
 

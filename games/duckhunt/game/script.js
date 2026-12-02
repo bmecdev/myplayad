@@ -2653,8 +2653,11 @@ function triggerGameOver() {
 
     submitScore(GameState.currentNickname, GameState.score);
 
+    GameState.victory = false;
     gameOverTitle.textContent = 'GAME OVER';
+    gameOverTitle.style.color = '';
     gameOverSubtitle.textContent = `AGOTASTE TUS 3 OPORTUNIDADES • ESCANEA EL CÓDIGO QR`;
+    gameOverOverlay.classList.remove('victory-mode');
     gameOverOverlay.classList.remove('hidden');
 
     if (gameOverTimeout) clearTimeout(gameOverTimeout);
@@ -2670,6 +2673,7 @@ function triggerVictory() {
     }
     if (GameState.gameOver) return;
     GameState.gameOver = true;
+    GameState.victory = true;
     GameState.running = false;
     audio.playRoundPass();
 
@@ -2691,12 +2695,16 @@ function triggerVictory() {
 
     submitScore(GameState.currentNickname, GameState.score);
 
-    gameOverTitle.textContent = '¡MISIÓN CUMPLIDA!';
+    gameOverTitle.innerHTML = '¡FELICITACIONES!<br>¡GANASTE!';
+    gameOverTitle.style.color = '#3dff8a';
     gameOverSubtitle.textContent = `¡HAS LLEGADO AL NIVEL 4! • SCORE: ${GameState.score}`;
+    gameOverOverlay.classList.add('victory-mode');
     gameOverOverlay.classList.remove('hidden');
 
     if (gameOverTimeout) clearTimeout(gameOverTimeout);
     gameOverTimeout = setTimeout(() => {
+        GameState.victory = false;
+        gameOverOverlay.classList.remove('victory-mode');
         resetSignalingAndRoom();
     }, 3000);
 }
@@ -2762,6 +2770,8 @@ function updateDemoAI(dt) {
 }
 
 function startAttractMode() {
+    GameState.victory = false;
+    if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
     stopAttractMode();
     if (gameOverTimeout) {
         clearTimeout(gameOverTimeout);

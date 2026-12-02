@@ -953,6 +953,8 @@ function generateTrack(stageNumber) {
 // 🕹️ Game Initialization & Lifecycle
 // ==========================================
 function startAttractMode() {
+    GameState.victory = false;
+    if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
     if (GameState._gameOverTimeout) {
         clearTimeout(GameState._gameOverTimeout);
         GameState._gameOverTimeout = null;
@@ -1257,6 +1259,11 @@ function nextStage() {
     audio.playStageClear();
     GameState.score += 1000 * GameState.stage;
     GameState.stageStartScore = GameState.score;
+    if (GameState.stage >= 4) {
+        updateUI();
+        endGame(true);
+        return;
+    }
     GameState.stage++;
     const env = getStageEnv(GameState.stage);
     const cfg = getStageConfig(GameState.stage);
@@ -1268,11 +1275,20 @@ function nextStage() {
     updateUI();
 }
 
-function endGame() {
+function endGame(isVictory = false) {
     if (GameState.isDemo) return;
     GameState.running = false;
     GameState.gameOver = true;
-    gameOverOverlay.classList.remove('hidden');
+    GameState.victory = !!isVictory;
+    const titleEl = document.getElementById('game-over-title') || (gameOverOverlay && gameOverOverlay.querySelector('h2'));
+    if (titleEl) {
+        titleEl.innerHTML = isVictory ? '¡FELICITACIONES!<br>¡GANASTE!' : 'GAME OVER';
+        titleEl.style.color = isVictory ? '#3dff8a' : '';
+    }
+    if (gameOverOverlay) {
+        gameOverOverlay.classList.toggle('victory-mode', !!isVictory);
+        gameOverOverlay.classList.remove('hidden');
+    }
 
     saveScore(GameState.currentNickname, GameState.score);
 
@@ -1280,7 +1296,7 @@ function endGame() {
     dataChannels.forEach(ch => {
         if (ch && ch.readyState === 'open') {
             try {
-                ch.send(JSON.stringify({ type: 'game_over', score: GameState.score }));
+                ch.send(JSON.stringify({ type: 'game_over', score: GameState.score, victory: !!isVictory }));
             } catch (e) {}
         }
     });
@@ -1306,7 +1322,11 @@ function endGame() {
     GameState._gameOverTimeout = setTimeout(() => {
         GameState._gameOverTimeout = null;
         if (GameState.running || GameState.adPlaying) return;
-        gameOverOverlay.classList.add('hidden');
+        GameState.victory = false;
+        if (gameOverOverlay) {
+            gameOverOverlay.classList.remove('victory-mode');
+            gameOverOverlay.classList.add('hidden');
+        }
         GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
         updateQrCode();
         if (socket && socket.readyState === WebSocket.OPEN) {

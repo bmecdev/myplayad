@@ -1340,8 +1340,15 @@ function resetSnakePosition(keepLength = false) {
 }
 
 function placeFood() {
+    const maxPlayableCells = (COLS - 2) * (ROWS - 2);
+    if (GameState.snake.length >= maxPlayableCells) {
+        gameOver(true);
+        return;
+    }
     let newFood;
-    while (true) {
+    let attempts = 0;
+    while (attempts < 400) {
+        attempts++;
         newFood = {
             x: Math.floor(Math.random() * (COLS - 2)) + 1,
             y: Math.floor(Math.random() * (ROWS - 2)) + 1
@@ -1349,10 +1356,22 @@ function placeFood() {
         const onSnake = GameState.snake.some(segment => segment.x === newFood.x && segment.y === newFood.y);
         const onBonus = GameState.bonusFood && GameState.bonusFood.x === newFood.x && GameState.bonusFood.y === newFood.y;
         if (!onSnake && !onBonus) {
-            break;
+            GameState.food = newFood;
+            return;
         }
     }
-    GameState.food = newFood;
+    // Búsqueda determinística si el tablero está casi lleno
+    for (let y = 1; y < ROWS - 1; y++) {
+        for (let x = 1; x < COLS - 1; x++) {
+            const onSnake = GameState.snake.some(segment => segment.x === x && segment.y === y);
+            const onBonus = GameState.bonusFood && GameState.bonusFood.x === x && GameState.bonusFood.y === y;
+            if (!onSnake && !onBonus) {
+                GameState.food = { x, y };
+                return;
+            }
+        }
+    }
+    gameOver(true);
 }
 
 function placeBonusFood() {
@@ -2094,6 +2113,8 @@ function updateScore() {
 }
 
 function startAttractMode() {
+    GameState.victory = false;
+    if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
     stopAttractMode();
     if (window.resetTimeout) {
         clearTimeout(window.resetTimeout);
@@ -2133,15 +2154,20 @@ function stopAttractMode() {
     if (waitingOverlay) waitingOverlay.classList.add('hidden');
 }
 
-function gameOver() {
+function gameOver(isVictory = false) {
     if (GameState.isDemo) {
         resetDemoSnakeSilently();
         return;
     }
-    audio.playGameOver();
+    if (isVictory && audio.playBonus) {
+        audio.playBonus();
+    } else {
+        audio.playGameOver();
+    }
     GameState.gameRunning = false;
     GameState.running = false;
     GameState.gameOver = true;
+    GameState.victory = !!isVictory;
     saveRanking(GameState.score, GameState.currentNickname);
     
     // Notificar a todos los controladores conectados
@@ -2149,16 +2175,27 @@ function gameOver() {
         if (channel.readyState === 'open') {
             channel.send(JSON.stringify({ 
                 type: 'game_over',
-                score: GameState.score 
+                score: GameState.score,
+                victory: !!isVictory
             }));
         }
     });
 
-    if (gameOverOverlay) gameOverOverlay.classList.remove('hidden');
+    if (gameOverOverlay) {
+        const titleEl = gameOverOverlay.querySelector('h2');
+        if (titleEl) {
+            titleEl.innerHTML = isVictory ? '¡FELICITACIONES!<br>¡GANASTE!' : 'GAME OVER';
+            titleEl.style.color = isVictory ? '#3dff8a' : '';
+        }
+        gameOverOverlay.classList.toggle('victory-mode', !!isVictory);
+        gameOverOverlay.classList.remove('hidden');
+    }
 
     if (window.resetTimeout) clearTimeout(window.resetTimeout);
     window.resetTimeout = setTimeout(() => {
         if (!GameState.gameRunning && !GameState.adPlaying) {
+            GameState.victory = false;
+            if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
             resetSignaling();
         }
     }, 3000);

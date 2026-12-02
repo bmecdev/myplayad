@@ -570,3 +570,15 @@ li {
 #game-over-overlay:not(.hidden) .overlay-content {
     animation: gameOverPopIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+/* Transición de Victoria: ¡FELICITACIONES! ¡GANASTE! */
+#game-over-overlay.victory-mode {
+    background: rgba(4, 24, 14, 0.95);
+}
+#game-over-overlay.victory-mode h2,
+#game-over-overlay.victory-mode #game-over-title {
+    color: #3dff8a !important;
+    font-size: 13px;
+    line-height: 1.55;
+    text-shadow: 0 0 10px rgba(61, 255, 138, 0.75);
+}

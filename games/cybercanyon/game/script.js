@@ -1076,6 +1076,8 @@ function initWorldState() {
 }
 
 function startAttractMode() {
+    GameState.victory = false;
+    if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
     stopAttractMode();
     audio.stopEngineDrone();
     const qrPanel = document.getElementById('waiting-qr-panel');

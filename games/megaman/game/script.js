@@ -920,6 +920,8 @@ function clearInputKeys() {
 }
 
 function startAttractMode() {
+    GameState.victory = false;
+    if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
     clearGameOverTimers();
     stopAttractMode();
 
@@ -1074,10 +1076,11 @@ function endGame(isVictory = false) {
 
     const titleEl = document.getElementById('game-over-title');
     if (titleEl) {
-        titleEl.textContent = isVictory ? 'STAGE CLEAR!' : 'GAME OVER';
+        titleEl.innerHTML = isVictory ? '¡FELICITACIONES!<br>¡GANASTE!' : 'GAME OVER';
         titleEl.style.color = isVictory ? '#3dff8a' : '#ff4d6d';
     }
 
+    gameOverOverlay.classList.toggle('victory-mode', !!isVictory);
     gameOverOverlay.classList.remove('hidden');
 
     // Iniciar cuenta regresiva visible de 3s para retorno automático al QR
@@ -2054,6 +2057,15 @@ function defeatBoss() {
                 startNextLevel();
             }
         }, 1800);
+        return;
+    }
+
+    if (currentLvl >= 6) {
+        setTimeout(() => {
+            if (!GameState.isDemo && !GameState.gameOver) {
+                endGame(true);
+            }
+        }, 2200);
         return;
     }
 

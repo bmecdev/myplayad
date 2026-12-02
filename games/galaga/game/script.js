@@ -1973,6 +1973,8 @@ function gameLoop(timestamp) {
 }
 
 function startAttractMode() {
+    GameState.victory = false;
+    if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
     stopAttractMode();
     if (gameOverRestartTimer) {
         clearTimeout(gameOverRestartTimer);

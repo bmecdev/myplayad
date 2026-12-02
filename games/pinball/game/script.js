@@ -565,6 +565,8 @@ function spawnBallInPlunger() {
 }
 
 function startAttractMode() {
+    GameState.victory = false;
+    if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
     if (GameState._gameOverTimeout) {
         clearTimeout(GameState._gameOverTimeout);
         GameState._gameOverTimeout = null;

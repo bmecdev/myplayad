@@ -865,9 +865,10 @@ function triggerVictory() {
     GameState.running = false;
     audio.playVictoryFanfare();
 
-    gameOverTitle.textContent = '¡MISIÓN CUMPLIDA!';
-    gameOverTitle.style.color = '#38bdf8';
+    gameOverTitle.innerHTML = '¡FELICITACIONES!<br>¡GANASTE!';
+    gameOverTitle.style.color = '#3dff8a';
     gameOverSubtitle.textContent = `¡LA ESTRELLA DE LA MUERTE HA SIDO DESTRUIDA!\nPUNTUACIÓN FINAL: ${GameState.score}`;
+    gameOverOverlay.classList.add('victory-mode');
     gameOverOverlay.classList.remove('hidden');
 
     if (GameState.score > GameState.highScore) {
@@ -3364,8 +3365,10 @@ function triggerGameOver() {
 
     submitScore(GameState.currentNickname, GameState.score);
 
-    gameOverTitle.textContent = 'MISIÓN FALLIDA';
+    gameOverTitle.textContent = 'GAME OVER';
+    gameOverTitle.style.color = '';
     gameOverSubtitle.textContent = `PUNTUACIÓN FINAL: ${GameState.score}`;
+    gameOverOverlay.classList.remove('victory-mode');
     gameOverOverlay.classList.remove('hidden');
 
     if (gameOverTimeout) clearTimeout(gameOverTimeout);

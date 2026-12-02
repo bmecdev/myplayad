@@ -1311,6 +1311,8 @@ function updateDemoPacmanAI() {
 }
 
 function startAttractMode() {
+    GameState.victory = false;
+    if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
     stopAttractMode();
     _demoLastDecisionTile = null;
     loadRanking();

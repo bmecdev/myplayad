@@ -2287,6 +2287,8 @@ function updateDemoAI(dt) {
 }
 
 function startAttractMode() {
+    GameState.victory = false;
+    if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
     clearGameOverReturnTimer();
     stopAttractMode();
 

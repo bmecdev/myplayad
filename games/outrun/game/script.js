@@ -2365,6 +2365,7 @@ function endGame(won = false, goal = null) {
         return;
     }
     GameState.gameOver = true;
+    GameState.victory = !!won;
     GameState.running = false;
     audio.stopBGM();
     audio.stopEngine();
@@ -2386,16 +2387,20 @@ function endGame(won = false, goal = null) {
 
     const gameOverTitleEl = document.getElementById('game-over-title');
     if (gameOverTitleEl) {
-        gameOverTitleEl.textContent = won ? '¡GANASTE!' : 'GAME OVER';
+        gameOverTitleEl.innerHTML = won ? '¡FELICITACIONES!<br>¡GANASTE!' : 'GAME OVER';
         gameOverTitleEl.style.color = won ? '#3dff8a' : '';
     }
-    if (gameOverOverlay) gameOverOverlay.classList.remove('hidden');
+    if (gameOverOverlay) {
+        gameOverOverlay.classList.toggle('victory-mode', !!won);
+        gameOverOverlay.classList.remove('hidden');
+    }
 
     // Volver al modo demostración en vivo con el QR tras 3 segundos
     if (GameState._gameOverTimeout) clearTimeout(GameState._gameOverTimeout);
     GameState._gameOverTimeout = setTimeout(() => {
         GameState._gameOverTimeout = null;
         if (GameState.running || GameState.adPlaying) return;
+        GameState.victory = false;
         GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
         if (roomIdElement) roomIdElement.textContent = `ID: ${GameState.roomId}`;
         updateQrCode();
@@ -2409,7 +2414,10 @@ function endGame(won = false, goal = null) {
             }));
         }
 
-        if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
+        if (gameOverOverlay) {
+            gameOverOverlay.classList.remove('victory-mode');
+            gameOverOverlay.classList.add('hidden');
+        }
         startAttractMode();
     }, 3000);
 }
@@ -5649,6 +5657,8 @@ function submitScore(nickname, score) {
 // 🕹️ Modo Atracción / Demo en Vivo (Attract Mode)
 // ==============================================================
 function startAttractMode() {
+    GameState.victory = false;
+    if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
     stopAttractMode();
     audio.stopMusic();
     audio.stopEngine();
