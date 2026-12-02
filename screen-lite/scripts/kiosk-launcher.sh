@@ -43,15 +43,15 @@ export SCREEN_ROTATE="${SCREEN_ROTATE:-0}"
 export SCREEN_RESOLUTION="${SCREEN_RESOLUTION:-1280x720}"
 export REMOTE_VIDEO_SERVER_URL="${REMOTE_VIDEO_SERVER_URL:-https://videos.myplayad.com}"
 
-# 2. Encender televisor por HDMI-CEC
-if command -v cec-client >/dev/null 2>&1; then
+# 2. Encender televisor y seleccionar puerto HDMI exacto por HDMI-CEC (con reintentos para Smart TV)
+if [ -f "$SCREEN_DIR/power.sh" ]; then
+    bash "$SCREEN_DIR/power.sh" on </dev/null >/dev/null 2>&1 &
+elif command -v cec-client >/dev/null 2>&1; then
     (
-        echo "tx 10:04"
-        sleep 0.5
-        echo "on 0"
-        sleep 0.5
-        echo "as"
-    ) | cec-client -s -d 1 >/dev/null 2>&1 &
+        (echo "on 0"; echo "tx 10:04"; echo "tx 10:0D"; sleep 1.5; echo "as") | cec-client -s -d 1 >/dev/null 2>&1 || true
+        sleep 4
+        (echo "as") | cec-client -s -d 1 >/dev/null 2>&1 || true
+    ) </dev/null >/dev/null 2>&1 &
 fi
 
 # 3. Comprobar e iniciar el servidor Node.js local si no está corriendo

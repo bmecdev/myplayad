@@ -119,10 +119,14 @@ CFG_EOF
     fi
 fi
 
-# B. Crear servicio systemd para encendido ultra-temprano de TV en el arranque
-cat << 'SERVICE_EOF' | sudo tee /etc/systemd/system/myplayad-tv-poweron.service >/dev/null
+# B. Crear servicio systemd para encendido y selección de puerto HDMI via HDMI-CEC en el arranque
+POWER_SCRIPT_PATH="$TARGET_HOME/screen/power.sh"
+if [ ! -f "$POWER_SCRIPT_PATH" ]; then
+    POWER_SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/power.sh"
+fi
+cat << SERVICE_EOF | sudo tee /etc/systemd/system/myplayad-tv-poweron.service >/dev/null
 [Unit]
-Description=MyPlayAd Encender TV via HDMI-CEC al arrancar Raspberry Pi
+Description=MyPlayAd Encender TV y seleccionar entrada HDMI via HDMI-CEC al arrancar
 After=systemd-modules-load.service local-fs.target
 Wants=systemd-modules-load.service
 
@@ -130,8 +134,8 @@ Wants=systemd-modules-load.service
 Type=oneshot
 User=root
 RemainAfterExit=yes
-ExecStart=/bin/bash -c "if command -v cec-client >/dev/null 2>&1; then (echo 'on 0'; echo 'tx 10:04'; sleep 1; echo 'as') | cec-client -s -d 1 2>/dev/null || true; fi"
-TimeoutSec=15
+ExecStart=/bin/bash -c "if [ -x '${POWER_SCRIPT_PATH}' ] || [ -f '${POWER_SCRIPT_PATH}' ]; then bash '${POWER_SCRIPT_PATH}' on || true; elif command -v cec-client >/dev/null 2>&1; then (echo 'on 0'; echo 'tx 10:04'; echo 'tx 10:0D'; sleep 1.5; echo 'as') | cec-client -s -d 1 2>/dev/null || true; fi"
+TimeoutSec=25
 
 [Install]
 WantedBy=multi-user.target

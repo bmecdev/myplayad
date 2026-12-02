@@ -6,10 +6,143 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "[POWER] $(date '+%Y-%m-%d %H:%M:%S') - Ejecutando comando de energia: $ACTION"
 
+# ==============================================================================
+# Helper: Detectar dirección física HDMI-CEC real (ej. 1.0.0.0 -> 10:00, 2.0.0.0 -> 20:00)
+# Consulta primero cec-ctl y luego lee directamente el bloque CEA-861 EDID del kernel.
+# ==============================================================================
+detect_cec_phys_addr() {
+    local PORT_NUM="${1:-1}"
+    local DEV="/dev/cec$((PORT_NUM - 1))"
+    local PHYS_DOT=""
+
+    # 1. Intentar con cec-ctl si está disponible
+    if command -v cec-ctl >/dev/null 2>&1 && [ -e "$DEV" ]; then
+        PHYS_DOT=$(cec-ctl -d "$DEV" 2>/dev/null | grep -i "Physical Address" | grep -oE '[0-9a-fA-F]\.[0-9a-fA-F]\.[0-9a-fA-F]\.[0-9a-fA-F]' | head -n 1 || true)
+        if [ "$PHYS_DOT" = "f.f.f.f" ] || [ "$PHYS_DOT" = "F.F.F.F" ]; then
+            PHYS_DOT=""
+        fi
+    fi
+
+    # 2. Leer directamente del EDID del conector DRM HDMI-A-1 / HDMI-A-2 (sin dependencias extra)
+    if [ -z "$PHYS_DOT" ] && command -v python3 >/dev/null 2>&1; then
+        PHYS_DOT=$(python3 - "$PORT_NUM" 2>/dev/null << 'PY_EDID' || true
+import glob, sys
+
+port = sys.argv[1] if len(sys.argv) > 1 else "1"
+candidates = sorted(glob.glob(f"/sys/class/drm/card*-HDMI-A-{port}/edid"))
+if not candidates:
+    candidates = sorted(glob.glob("/sys/class/drm/card*-HDMI-A-*/edid"))
+
+for path in candidates:
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        if len(data) < 256:
+            continue
+        # Buscar bloque HDMI Vendor-Specific Data Block (IEEE OUI 03 0C 00) en extensión CEA-861
+        ext = data[128:]
+        idx = ext.find(b"\x03\x0c\x00")
+        if idx != -1 and idx + 4 < len(ext):
+            b1 = ext[idx + 3]
+            b2 = ext[idx + 4]
+            if not (b1 == 0xff and b2 == 0xff) and not (b1 == 0x00 and b2 == 0x00):
+                print(f"{b1 >> 4}.{b1 & 0x0f}.{b2 >> 4}.{b2 & 0x0f}")
+                sys.exit(0)
+    except Exception:
+        pass
+PY_EDID
+        )
+    fi
+
+    # 3. Fallback seguro al puerto configurado (HDMI 1 = 1.0.0.0)
+    if [ -z "$PHYS_DOT" ]; then
+        PHYS_DOT="1.0.0.0"
+    fi
+
+    echo "$PHYS_DOT"
+}
+
+phys_dot_to_hex() {
+    local DOT="${1:-1.0.0.0}"
+    IFS='.' read -r A B C D <<< "$DOT"
+    echo "${A:-1}${B:-0}:${C:-0}${D:-0}"
+}
+
+# Verificar si un puerto DRM HDMI-A-N está conectado (o permitir si sysfs no existe)
+is_hdmi_port_active() {
+    local PORT_NUM="${1:-1}"
+    local STATUS_FILES=(/sys/class/drm/card*-HDMI-A-"${PORT_NUM}"/status)
+    if [ ! -e "${STATUS_FILES[0]}" ]; then
+        return 0
+    fi
+    for sf in "${STATUS_FILES[@]}"; do
+        if grep -qi "^connected$" "$sf" 2>/dev/null; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Enviar pulso de encendido y/o conmutación de entrada HDMI-CEC (broadcast Active Source + Set Stream Path)
+send_cec_switch_pulse() {
+    local INCLUDE_WAKE="${1:-0}"
+
+    for PORT_NUM in 1 2; do
+        local DEV="/dev/cec$((PORT_NUM - 1))"
+        [ ! -e "$DEV" ] && continue
+        if [ "$PORT_NUM" = "2" ] && ! is_hdmi_port_active 2; then
+            continue
+        fi
+
+        local PHYS_DOT
+        PHYS_DOT=$(detect_cec_phys_addr "$PORT_NUM")
+        local PHYS_HEX
+        PHYS_HEX=$(phys_dot_to_hex "$PHYS_DOT")
+
+        # 1. Vía cec-ctl (nativo DRM/KMS en Raspberry Pi 5 — más confiable para Active Source)
+        if command -v cec-ctl >/dev/null 2>&1; then
+            cec-ctl -d "$DEV" --playback --osd-name "MyPlayAd" >/dev/null 2>&1 || true
+            if [ "$INCLUDE_WAKE" = "1" ]; then
+                cec-ctl -d "$DEV" --to 0 --image-view-on >/dev/null 2>&1 || true
+                cec-ctl -d "$DEV" --to 0 --text-view-on >/dev/null 2>&1 || true
+            fi
+            cec-ctl -d "$DEV" --to 15 --active-source "phys-addr=${PHYS_DOT}" >/dev/null 2>&1 || true
+            cec-ctl -d "$DEV" --to 15 --set-stream-path "phys-addr=${PHYS_DOT}" >/dev/null 2>&1 || true
+        fi
+
+        # 2. Vía cec-client (complementario / fallback si no existe cec-ctl)
+        # IMPORTANTE: En cec-client, -p N indica el puerto HDMI DEL TELEVISOR (1..4) y el dispositivo /dev/cecX va al final.
+        # Active Source (0x82) y Set Stream Path (0x86) DEBEN ser broadcast (1F:) con la dirección física real del EDID.
+        if command -v cec-client >/dev/null 2>&1; then
+            local TV_PORT="${PHYS_DOT%%.*}"
+            local CEC_ARGS=(-s -d 1)
+            case "$TV_PORT" in
+                1|2|3|4) CEC_ARGS+=(-p "$TV_PORT") ;;
+            esac
+            CEC_ARGS+=("$DEV")
+            (
+                if [ "$INCLUDE_WAKE" = "1" ]; then
+                    echo "on 0"
+                    echo "tx 10:04"
+                    echo "tx 10:0D"
+                    sleep 1.2
+                fi
+                echo "as"
+                echo "tx 1F:82:${PHYS_HEX}"
+                echo "tx 1F:86:${PHYS_HEX}"
+            ) | cec-client "${CEC_ARGS[@]}" >/dev/null 2>&1 || true
+        fi
+    done
+}
+
 if [ "$ACTION" = "off" ] || [ "$ACTION" = "standby" ] || [ "$ACTION" = "POWER_OFF" ]; then
     echo "[POWER] Apagando pantalla / TV..."
 
-    # 1. Comando HDMI-CEC: poner televisor en Standby (si cec-client esta instalado)
+    # 1. Comando HDMI-CEC: poner televisor en Standby
+    if command -v cec-ctl >/dev/null 2>&1; then
+        [ -e "/dev/cec0" ] && cec-ctl -d /dev/cec0 --to 0 --standby >/dev/null 2>&1 || true
+        [ -e "/dev/cec1" ] && cec-ctl -d /dev/cec1 --to 0 --standby >/dev/null 2>&1 || true
+    fi
     if command -v cec-client >/dev/null 2>&1; then
         (
             echo "standby 0"
@@ -20,7 +153,7 @@ if [ "$ACTION" = "off" ] || [ "$ACTION" = "standby" ] || [ "$ACTION" = "POWER_OF
             (
                 echo "standby 0"
                 echo "tx 10:36"
-            ) | cec-client -s -d 1 -p 2 2>/dev/null || true
+            ) | cec-client -s -d 1 /dev/cec1 2>/dev/null || true
         fi
     fi
 
@@ -77,35 +210,22 @@ elif [ "$ACTION" = "on" ] || [ "$ACTION" = "wake" ] || [ "$ACTION" = "POWER_ON" 
         vcgencmd display_power 1 2>/dev/null || true
     fi
 
-    # 3. Comando HDMI-CEC: encender televisor y ponerlo en la entrada HDMI de la Raspberry Pi
-    if command -v cec-client >/dev/null 2>&1; then
-        echo "[POWER] Enviando senal HDMI-CEC (on 0, as) para encender televisor..."
-        (
-            echo "on 0"
-            echo "tx 10:04"
-            sleep 1.5
-            echo "as"
-            echo "tx 10:82:10:00"
-        ) | cec-client -s -d 1 2>/dev/null || true
+    # 3. Comando HDMI-CEC: encender TV y conmutar al puerto HDMI exacto de la Raspberry Pi
+    if command -v cec-ctl >/dev/null 2>&1 || command -v cec-client >/dev/null 2>&1; then
+        DETECTED_PHYS=$(detect_cec_phys_addr 1)
+        echo "[POWER] Enviando HDMI-CEC (wake + Active Source/Set Stream Path -> phys=${DETECTED_PHYS})..."
+        send_cec_switch_pulse 1
 
-        if [ -e "/dev/cec1" ]; then
-            (
-                echo "on 0"
-                echo "tx 10:04"
-                sleep 1.5
-                echo "as"
-                echo "tx 10:82:10:00"
-            ) | cec-client -s -d 1 -p 2 2>/dev/null || true
-        fi
-
-        # Refuerzo a los 3 segundos para televisores Smart TV que demoran en iniciar su panel
+        # Refuerzos escalonados a +3s, +6s y +10s en segundo plano (FDs cerrados para no bloquear Node.js)
+        # Necesario para Smart TVs (Samsung, LG, Android/Google TV, TCL, Hisense) que tardan en despertar su selector HDMI.
         (
             sleep 3
-            (
-                echo "as"
-                echo "tx 10:82:10:00"
-            ) | cec-client -s -d 1 2>/dev/null || true
-        ) &
+            send_cec_switch_pulse 0
+            sleep 3
+            send_cec_switch_pulse 1
+            sleep 4
+            send_cec_switch_pulse 0
+        ) </dev/null >/dev/null 2>&1 &
     fi
 
     echo "[POWER] Pantalla encendida exitosamente."
