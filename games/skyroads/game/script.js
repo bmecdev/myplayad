@@ -1050,8 +1050,9 @@ function updateDemoAI(dt) {
             }
         }
 
-        // Saltar limpiamente al acercarse al borde del abismo
-        if (ship.onGround && distToEdge <= 16 && isShipOnSolidRoad()) {
+        // Saltar limpiamente al acercarse al borde del abismo (sin pisar una plataforma de salto Tile 2/3)
+        const curTile = curSeg ? curSeg.tiles[curLane] : 0;
+        if (ship.onGround && distToEdge <= 16 && curTile !== 2 && curTile !== 3 && isShipOnSolidRoad()) {
             performJump();
         }
     } else if (nextSeg) {
@@ -1336,14 +1337,10 @@ function isShipOnSolidRoad() {
     if (ship.y < -1) return false;
 
     // Find current track segment beneath the ship
-    const seg = GameState.track.find(s => ship.z >= s.z && ship.z < s.z + s.length);
+    const seg = getSegmentAtZ(ship.z);
     if (!seg) return false;
 
-    // Find current lane index (0 to 10)
-    const laneIndex = Math.floor((ship.x + TRACK_WIDTH / 2) / LANE_WIDTH);
-    if (laneIndex < 0 || laneIndex >= LANES_COUNT) return false; // Over side void
-
-    const tile = seg.tiles[laneIndex];
+    const tile = getSupportTile(seg, ship.x);
     // Tile 0 is HUECO (Abismo/Vacío). Cannot jump in a hole!
     if (tile === 0) return false;
 
@@ -1409,6 +1406,41 @@ function createJumpSparks() {
     }
 }
 
+function getSegmentAtZ(z) {
+    const track = GameState.track;
+    if (!track || track.length === 0) return null;
+    let idx = Math.floor(z / SEGMENT_LENGTH);
+    if (idx < 0) idx = 0;
+    if (idx >= track.length) idx = track.length - 1;
+    let seg = track[idx];
+    if (seg && z >= seg.z && z < seg.z + seg.length) return seg;
+    if (seg && z < seg.z) {
+        while (idx > 0 && z < track[idx].z) idx--;
+    } else {
+        while (idx < track.length - 1 && z >= track[idx].z + track[idx].length) idx++;
+    }
+    seg = track[idx];
+    return (seg && z >= seg.z && z < seg.z + seg.length) ? seg : null;
+}
+
+function getTileAtPos(seg, x) {
+    if (!seg) return 0;
+    const lane = Math.floor((x + TRACK_WIDTH / 2) / LANE_WIDTH);
+    return (lane >= 0 && lane < LANES_COUNT) ? seg.tiles[lane] : 0;
+}
+
+// Comprueba el soporte sólido bajo el fuselaje de la nave (centro y bordes del casco ±3.5)
+function getSupportTile(seg, x) {
+    if (!seg) return 0;
+    const centerTile = getTileAtPos(seg, x);
+    if (centerTile !== 0) return centerTile;
+    const leftTile = getTileAtPos(seg, x - 3.5);
+    if (leftTile !== 0) return leftTile;
+    const rightTile = getTileAtPos(seg, x + 3.5);
+    if (rightTile !== 0) return rightTile;
+    return 0;
+}
+
 // ==========================================
 // 🚀 Physics & Collision Loop
 // ==========================================
@@ -1440,154 +1472,175 @@ function update(dt) {
         return;
     }
 
-    if (GameState.isDemo) {
-        updateDemoAI(dt);
-    }
-
-    // Boost timer
-    if (ship.boostTimer > 0) {
-        ship.boostTimer -= dt;
-        ship.speed = cfg.turboSpeed;
-    } else {
-        ship.speed += (ship.targetSpeed - ship.speed) * 4 * dt;
-    }
-
-    // Engine sound modulation
-    audio.updateEngineSpeed(ship.speed / 220);
-
-    // 1. Horizontal Movement & Non-Linear Aerodynamics
-    ship.vx += (ship.targetVx - ship.vx) * 15 * dt;
-    ship.x += ship.vx * dt;
-
-    // Boundary clamp with safety margins across 11 lanes (-66 to +66)
-    if (ship.x < -68) {
-        ship.x = -68;
-        ship.vx = 0;
-    } else if (ship.x > 68) {
-        ship.x = 68;
-        ship.vx = 0;
-    }
-
-    // Smooth banking roll spring (reacciona al giro del jugador)
-    const targetRoll = (ship.vx / 115) * 0.40;
-    ship.roll += (targetRoll - ship.roll) * 12 * dt;
-
-    // Lateral nose yaw tilt
-    ship.yaw = (ship.vx / 115) * 0.16;
-
-    // Vertical pitch lean (climb vs descent & turbo pitch)
-    const targetPitch = (ship.vy / 220) * 0.28 + (ship.speed > 160 ? -0.06 : 0);
-    ship.pitch += (targetPitch - ship.pitch) * 10 * dt;
-
-    // Antigravity hover breathing bobbing
-    ship.hoverTimer += dt;
-    ship.hoverOffset = ship.onGround ? Math.sin(ship.hoverTimer * 8.0) * 0.75 : 0;
-
-    // Squash & Stretch elastic recovery
-    ship.squash += (1.0 - ship.squash) * 14 * dt;
-
-    // 2. Forward Distance Advance
-    ship.z += ship.speed * dt;
-    GameState.score += Math.floor(ship.speed * dt * 0.5);
-
-    // 3. Vertical Physics (Gravity & Jumps)
+    // Sub-pasos físicos (<= 1/60s) para impedir que la nave traspase plataformas al aterrizar
+    // incluso en modo Demo (24 FPS) o ante cualquier caída puntual de FPS en RPi 5.
+    const MAX_PHYSICS_STEP = 1 / 60;
+    const subSteps = Math.max(1, Math.ceil(dt / MAX_PHYSICS_STEP));
+    const subDt = dt / subSteps;
     const GRAVITY = -340;
-    ship.vy += GRAVITY * dt;
-    ship.y += ship.vy * dt;
 
-    // 4. Ground Collision Detection with 11-Lane Track
-    const currentSegment = GameState.track.find(seg => ship.z >= seg.z && ship.z < seg.z + seg.length);
+    for (let step = 0; step < subSteps; step++) {
+        if (ship.isCrashing || !GameState.running || GameState.gameOver) break;
 
-    if (currentSegment) {
-        // Determine lane index (0 to 10)
-        const laneIndex = Math.floor((ship.x + TRACK_WIDTH / 2) / LANE_WIDTH);
-        const tileType = (laneIndex >= 0 && laneIndex < LANES_COUNT) ? currentSegment.tiles[laneIndex] : 0;
-
-        // Check if reached Finish Wormhole Gate
-        if (currentSegment.isFinish || tileType === 9) {
-            nextStage();
-            return;
+        if (GameState.isDemo) {
+            updateDemoAI(subDt);
         }
 
-        // Check if falling through gap, colliding with platform walls, or safe landing
-        if (ship.isFalling) {
-            // Ya está cayendo al abismo: la caída es irreversible
-            // Si la nave avanza hacia un segmento con plataforma sólida o vira hacia una pista:
-            if (tileType !== 0 && ship.y < -1) {
-                handleShipCrash('¡IMPACTO CON PLATAFORMA!');
+        // Boost timer
+        if (ship.boostTimer > 0) {
+            ship.boostTimer -= subDt;
+            ship.speed = cfg.turboSpeed;
+        } else {
+            ship.speed += (ship.targetSpeed - ship.speed) * 4 * subDt;
+        }
+
+        // 1. Horizontal Movement & Non-Linear Aerodynamics
+        ship.vx += (ship.targetVx - ship.vx) * 15 * subDt;
+        ship.x += ship.vx * subDt;
+
+        // Boundary clamp with safety margins across 11 lanes (-66 to +66)
+        if (ship.x < -68) {
+            ship.x = -68;
+            ship.vx = 0;
+        } else if (ship.x > 68) {
+            ship.x = 68;
+            ship.vx = 0;
+        }
+
+        // Smooth banking roll spring (reacciona al giro del jugador)
+        const targetRoll = (ship.vx / 115) * 0.40;
+        ship.roll += (targetRoll - ship.roll) * 12 * subDt;
+
+        // Lateral nose yaw tilt
+        ship.yaw = (ship.vx / 115) * 0.16;
+
+        // Vertical pitch lean (climb vs descent & turbo pitch)
+        const targetPitch = (ship.vy / 220) * 0.28 + (ship.speed > 160 ? -0.06 : 0);
+        ship.pitch += (targetPitch - ship.pitch) * 10 * subDt;
+
+        // Antigravity hover breathing bobbing
+        ship.hoverTimer += subDt;
+        ship.hoverOffset = ship.onGround ? Math.sin(ship.hoverTimer * 8.0) * 0.75 : 0;
+
+        // Squash & Stretch elastic recovery
+        ship.squash += (1.0 - ship.squash) * 14 * subDt;
+
+        // 2. Forward Distance Advance
+        const prevY = ship.y;
+        ship.z += ship.speed * subDt;
+        GameState.score += Math.floor(ship.speed * subDt * 0.5);
+
+        // 3. Vertical Physics (Gravity & Jumps)
+        ship.vy += GRAVITY * subDt;
+        ship.y += ship.vy * subDt;
+
+        // 4. Ground Collision Detection with 11-Lane Track (detección continua sin tunneling)
+        const currentSegment = getSegmentAtZ(ship.z);
+
+        if (currentSegment) {
+            // Determine lane index (0 to 10) and solid support under ship hull
+            const laneIndex = Math.floor((ship.x + TRACK_WIDTH / 2) / LANE_WIDTH);
+            let tileType = getSupportTile(currentSegment, ship.x);
+
+            // Al aterrizar desde un salto (prevY > 0 -> y <= 0), verificar también el morro (+4 en Z)
+            // para que no traspase el borde frontal de la plataforma de aterrizaje.
+            if (tileType === 0 && !ship.isFalling && prevY > 0 && ship.y <= 0) {
+                const noseSeg = getSegmentAtZ(ship.z + 4);
+                const noseTile = getSupportTile(noseSeg, ship.x);
+                if (noseTile !== 0) {
+                    tileType = noseTile;
+                }
+            }
+
+            // Check if reached Finish Wormhole Gate
+            if (currentSegment.isFinish || tileType === 9) {
+                nextStage();
                 return;
             }
-            // Si continúa cayendo en el vacío y supera el umbral visible bajo la pista:
-            if (ship.y < -12) {
-                handleShipCrash('¡CAÍSTE AL VACÍO!');
-                return;
-            }
-        } else if (ship.y <= 0) {
-            if (tileType === 0) {
-                // Entró a un HUECO / ABISMO sin saltar o cayó en él: caída irreversible
-                ship.onGround = false;
-                ship.isFalling = true;
-                ship.vy = Math.min(ship.vy, -120); // Impulso vertical hacia abajo
-            } else {
-                // ATERRIZAJE EN PISTA SÓLIDA (sólo si no estaba cayendo previamente)
-                if (ship.y < -3) {
-                    // Venía demasiado bajo para superar el bordillo frontal de la plataforma
+
+            // Check if falling through gap, colliding with platform walls, or safe landing
+            if (ship.isFalling) {
+                // Ya está cayendo al abismo: la caída es irreversible
+                // Si la nave avanza hacia un segmento con plataforma sólida o vira hacia una pista:
+                if (tileType !== 0 && ship.y < -1) {
                     handleShipCrash('¡IMPACTO CON PLATAFORMA!');
                     return;
                 }
-                const wasAirborne = !ship.onGround && ship.vy < -50;
-                ship.y = 0;
-                ship.vy = 0;
-                ship.onGround = true;
-                ship.isFalling = false;
+                // Si continúa cayendo en el vacío y supera el umbral visible bajo la pista:
+                if (ship.y < -12) {
+                    handleShipCrash('¡CAÍSTE AL VACÍO!');
+                    return;
+                }
+            } else if (ship.y <= 0) {
+                if (tileType === 0) {
+                    // Entró a un HUECO / ABISMO sin saltar o cayó en él: caída irreversible
+                    ship.onGround = false;
+                    ship.isFalling = true;
+                    ship.vy = Math.min(ship.vy, -120); // Impulso vertical hacia abajo
+                } else {
+                    // ATERRIZAJE EN PISTA SÓLIDA:
+                    // Si en el instante anterior venía por encima del nivel de pista (prevY >= -2.5),
+                    // aterriza limpiamente en y = 0 sin traspasar jamás la plataforma.
+                    if (prevY < -2.5) {
+                        handleShipCrash('¡IMPACTO CON PLATAFORMA!');
+                        return;
+                    }
+                    const wasAirborne = !ship.onGround && ship.vy < -50;
+                    ship.y = 0;
+                    ship.vy = 0;
+                    ship.onGround = true;
+                    ship.isFalling = false;
 
-                if (wasAirborne) {
-                    ship.squash = 0.80; // Landing squash impact
-                    audio.playLand();
-                    createLandingSparks();
-                    // Al aterrizar, devolver suavemente la velocidad para dar tiempo y control al piloto
-                    const cfg = getStageConfig(GameState.stage);
-                    if (ship.boostTimer <= 0.2) {
-                        ship.targetSpeed = cfg.baseSpeed;
+                    if (wasAirborne) {
+                        ship.squash = 0.80; // Landing squash impact
+                        audio.playLand();
+                        createLandingSparks();
+                        // Al aterrizar, devolver suavemente la velocidad para dar tiempo y control al piloto
+                        if (ship.boostTimer <= 0.2) {
+                            ship.targetSpeed = cfg.baseSpeed;
+                        }
+                    }
+
+                    // Interactive Pads: Plataforma de Salto (Tile 3) y Acelerador (Tile 2)
+                    if (tileType === 2 || tileType === 3) {
+                        ship.vy = 188; // Impulso vertical equilibrado: cruza el aro sin salir disparada al infinito
+                        ship.y = 0.5;  // Despegue limpio sobre el nivel de pista
+                        ship.onGround = false;
+                        ship.squash = 1.35;
+                        const jumpSpeed = Math.min(cfg.baseSpeed + 18, cfg.turboSpeed);
+                        ship.speed = jumpSpeed; // Impulso frontal exacto para aterrizar con holgura
+                        ship.targetSpeed = jumpSpeed;
+                        ship.boostTimer = 0.85; // Se disipa al aterrizar en la nueva plataforma
+                        audio.playJump();
+                        broadcastSFX('boost');
+                        addPopup('¡SALTO!', '#00f5d4');
+                        createJumpPadSparks(getTrackCenterAtZ(ship.z) + ship.x, ship.y, ship.z);
                     }
                 }
+            }
 
-                // Interactive Pads: Plataforma de Salto (Tile 3) y Acelerador (Tile 2)
-                if (tileType === 2 || tileType === 3) {
-                    const cfg = getStageConfig(GameState.stage);
-                    ship.vy = 188; // Impulso vertical equilibrado: cruza el aro sin salir disparada al infinito
-                    ship.onGround = false;
-                    ship.squash = 1.35;
-                    const jumpSpeed = Math.min(cfg.baseSpeed + 18, cfg.turboSpeed);
-                    ship.speed = jumpSpeed; // Impulso frontal exacto para aterrizar con holgura
-                    ship.targetSpeed = jumpSpeed;
-                    ship.boostTimer = 0.85; // Se disipa al aterrizar en la nueva plataforma
-                    audio.playJump();
-                    broadcastSFX('boost');
-                    addPopup('¡SALTO!', '#00f5d4');
-                    createJumpPadSparks(getTrackCenterAtZ(ship.z) + ship.x, ship.y, ship.z);
+            // Check Obstacle Cube Collision
+            if (currentSegment.obstacle && currentSegment.obstacle.lane === laneIndex) {
+                if (ship.y < 12) {
+                    handleShipCrash('¡IMPACTO CON BLOQUE!');
+                    return;
                 }
             }
-        }
-
-        // Check Obstacle Cube Collision
-        if (currentSegment.obstacle && currentSegment.obstacle.lane === laneIndex) {
-            if (ship.y < 12) {
-                handleShipCrash('¡IMPACTO CON BLOQUE!');
+        } else if (ship.z > GameState.totalTrackLength) {
+            nextStage();
+            return;
+        } else if (ship.y <= 0) {
+            // Fuera de pista / límites del circuito
+            ship.isFalling = true;
+            if (ship.y < -12) {
+                handleShipCrash('¡FUERA DE PISTA!');
                 return;
             }
         }
-    } else if (ship.z > GameState.totalTrackLength) {
-        nextStage();
-        return;
-    } else if (ship.y <= 0) {
-        // Fuera de pista / límites del circuito
-        ship.isFalling = true;
-        if (ship.y < -12) {
-            handleShipCrash('¡FUERA DE PISTA!');
-            return;
-        }
     }
+
+    // Engine sound modulation (once per rendered frame)
+    audio.updateEngineSpeed(ship.speed / 220);
 
     // Check and animate Floating Score Rings
     for (let i = 0; i < GameState.track.length; i++) {
@@ -1838,8 +1891,16 @@ function render() {
     visibleSegments.sort((a, b) => b.z - a.z); // Back to front
 
     const SLAB_DEPTH = -6; // Thickness of the floating 3D platform slab
+    const shipBelowTrack = ship.isFalling && ship.y < -0.5;
+    let shipDrawnBelow = false;
 
     visibleSegments.forEach(seg => {
+        if (shipBelowTrack && !shipDrawnBelow && seg.z <= ship.z) {
+            if (!ship.isCrashing) {
+                drawSpaceship(ship, cam);
+            }
+            shipDrawnBelow = true;
+        }
         const zNear = seg.z;
         const zFar = seg.z + seg.length;
         const xNearCenter = seg.xNear !== undefined ? seg.xNear : (seg.x || 0);
@@ -1969,7 +2030,7 @@ function render() {
     drawShipShadow(ship, cam);
 
     // 6. Draw Spaceship (Delta Interceptor with dynamic roll, fins & thrusters)
-    if (!ship.isCrashing) {
+    if (!ship.isCrashing && !shipDrawnBelow) {
         drawSpaceship(ship, cam);
     }
 
