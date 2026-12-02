@@ -304,18 +304,37 @@ class CyberAudio {
 const audio = new CyberAudio();
 
 // ==============================================================================
-// MODELADO PROCEDURAL DEL CAÑÓN (ELEVACIÓN DINÁMICA 3D Y CURVAS)
+// MODELADO PROCEDURAL DEL CAÑÓN (CURVAS EN S, PROFUNDIDAD Y ESTRATOS ORGÁNICOS)
 // ==============================================================================
 
+const CANYON_NUM_TIERS = 13;
+const CANYON_TIERS = [];
+for (let t = 0; t < CANYON_NUM_TIERS; t++) {
+    const u = t / (CANYON_NUM_TIERS - 1); // 0 = fosa inferior, 1 = cresta superior
+    const signed = (u - 0.5) * 2;         // -1 abajo .. +1 arriba
+    CANYON_TIERS.push({
+        u,
+        signed,
+        // Ancho proporcionado al aspecto 400x320: las líneas barren limpiamente de borde izquierdo/derecho hacia la garganta central
+        xExpand: 0.72 + 0.24 * Math.pow(Math.abs(signed), 1.4),
+        // Altura balanceada (-0.64..+0.64) para cubrir toda la altura lateral sin escaparse por arriba/abajo
+        yFactor: 0.64 - u * 1.28,
+        // Desfase muy sutil para relieve esculpido paralelo (cero cruces)
+        phase: t * 0.05
+    });
+}
+
 function getCanyonAt(z) {
-    // Curvas horizontales del cañón (giros y meandros de la fosa)
-    const cX = 75 * Math.sin(z * 0.0022) + 25 * Math.sin(z * 0.0048);
-    // Elevación dinámica del cañón (el fondo sube en colinas y baja en valles pronunciados)
-    // En coordenadas de pantalla: negativo = hacia el cielo (colina elevada), positivo = hacia el suelo (valle profundo)
-    const cY = -48 * Math.sin(z * 0.0028) - 22 * Math.sin(z * 0.0062);
-    const halfWidth = 85; // Ancho de vuelo
-    const wallHeight = 140; // Altura de las paredes verticales
-    return { cX, cY, halfWidth, wallHeight };
+    // Curvas horizontales en S elegantes, siempre visibles al frente sin doblarse sobre sí mismas
+    const cX = 64 * Math.sin(z * 0.0032) + 24 * Math.sin(z * 0.0066 + 0.7);
+    // Ondulación vertical suave (colinas y valles del cañón)
+    const cY = -16 * Math.sin(z * 0.0032) - 7 * Math.sin(z * 0.0068);
+    // Relieve orgánico suave en acantilados (sin bucles ni inversiones de dirección)
+    const leftBulge = 9 * Math.sin(z * 0.011) + 4 * Math.sin(z * 0.021 + 0.5);
+    const rightBulge = 9 * Math.sin(z * 0.011 + 1.1) + 4 * Math.sin(z * 0.021 + 1.6);
+    const halfWidth = 88;   // Ancho jugable seguro
+    const wallHeight = 148; // Altura de paredes proporcionada al encuadre
+    return { cX, cY, halfWidth, wallHeight, leftBulge, rightBulge };
 }
 
 // Compuertas / Anillos de datos cibernéticos
@@ -1117,9 +1136,9 @@ function stopAttractMode() {
 }
 
 function updateDemoAI(dt) {
-    const canyonAhead = getCanyonAt(Player.z + 45);
-    let targetX = canyonAhead.cX + Math.sin(Player.z * 0.012) * 18;
-    let targetY = canyonAhead.cY + Math.cos(Player.z * 0.01) * 10;
+    const canyonAhead = getCanyonAt(Player.z + 28);
+    let targetX = canyonAhead.cX + Math.sin(Player.z * 0.014) * 16;
+    let targetY = canyonAhead.cY + Math.cos(Player.z * 0.011) * 9;
 
     // 1. Alinear hacia el próximo anillo cibernético si está cerca
     for (const gate of GATES) {
@@ -1268,18 +1287,18 @@ function update(dt) {
     Player.x += Player.vx * dt;
     Player.y += Player.vy * dt;
 
-    // Alabeo reactivo (Roll): La cabina se inclina en los giros laterales
-    Player.targetRoll = (Player.vx / Player.speed) * 0.40;
-    Player.roll += (Player.targetRoll - Player.roll) * 8.0 * dt;
+    // Alabeo reactivo controlado (Roll): mantiene las paredes del cañón monumentales y legibles
+    Player.targetRoll = (Player.vx / Player.speed) * 0.22;
+    Player.roll += (Player.targetRoll - Player.roll) * 7.5 * dt;
 
     // Cabeceo de vuelo (Pitch): Inclinación reactiva del morro al subir/bajar (arriba=cielo, abajo=suelo)
-    const targetPitch = (Player.vy / Player.speed) * 0.16;
-    Player.pitch += (targetPitch - Player.pitch) * 8.0 * dt;
+    const targetPitch = (Player.vy / Player.speed) * 0.12;
+    Player.pitch += (targetPitch - Player.pitch) * 7.5 * dt;
 
-    // Orientación predictiva suave hacia las curvas (mantiene el cañón centrado en la vista)
+    // Orientación predictiva suave (0.78) hacia las curvas para ver la garganta doblar al frente
     const currentCanyon = getCanyonAt(Player.z);
-    const aheadCanyon = getCanyonAt(Player.z + 55);
-    const targetYaw = (aheadCanyon.cX - currentCanyon.cX) / 55;
+    const aheadCanyon = getCanyonAt(Player.z + 65);
+    const targetYaw = ((aheadCanyon.cX - currentCanyon.cX) / 65) * 0.78;
     Player.yaw += (targetYaw - Player.yaw) * 4.5 * dt;
 
     // Posición del jugador relativa a la fosa en el punto actual
@@ -1595,11 +1614,22 @@ function update(dt) {
 }
 
 // ==============================================================================
-// RENDERIZADOR 3D: LÍNEAS VERTICALES EN PAREDES Y HORIZONTE ESTABLE
+// RENDERIZADOR 3D: CAÑÓN PROFUNDO CON CURVAS EN S Y ESTRATOS NEÓN TERRAZADOS
 // ==============================================================================
 
+function traceSmoothCurve(pointsX, pointsY, startIdx, endIdx) {
+    if (endIdx - startIdx < 1) return;
+    ctx.moveTo(pointsX[startIdx], pointsY[startIdx]);
+    for (let i = startIdx + 1; i < endIdx; i++) {
+        const mx = (pointsX[i] + pointsX[i + 1]) * 0.5;
+        const my = (pointsY[i] + pointsY[i + 1]) * 0.5;
+        ctx.quadraticCurveTo(pointsX[i], pointsY[i], mx, my);
+    }
+    ctx.lineTo(pointsX[endIdx], pointsY[endIdx]);
+}
+
 function draw() {
-    ctx.fillStyle = '#060a08';
+    ctx.fillStyle = '#020403';
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     const centerX = CANVAS_WIDTH / 2;
@@ -1619,22 +1649,24 @@ function draw() {
     ctx.rotate(-Player.roll);
     ctx.translate(-centerX, -centerY);
 
-    // Rebanadas del cañón proyectadas en profundidad Z
-    const numSlices = 30;
-    const sliceSpacing = 12;
+    // Rebanadas profundas del cañón proyectadas de lejos hacia cerca
+    const numSlices = 36;
+    const sliceSpacing = 13;
     const maxZ = numSlices * sliceSpacing;
     const offsetZ = Player.z % sliceSpacing;
 
-    const currentCanyon = getCanyonAt(Player.z);
     const projectedSlices = [];
+    // Arreglos por estrato (10 izquierda + 10 derecha) para trazado curvo continuo por lotes
+    const leftStrataX = Array.from({ length: CANYON_NUM_TIERS }, () => []);
+    const rightStrataX = Array.from({ length: CANYON_NUM_TIERS }, () => []);
+    const strataY = Array.from({ length: CANYON_NUM_TIERS }, () => []);
 
     for (let i = numSlices; i >= 1; i--) {
         const relZ = (i * sliceSpacing) - offsetZ;
-        if (relZ <= 5) continue;
+        if (relZ <= 6) continue;
 
         const worldZ = Player.z + relZ;
         const canyon = getCanyonAt(worldZ);
-        // Posición relativa a la cámara del piloto (con compensación de yaw y pitch)
         const relCamX = (canyon.cX - Player.x) - Player.yaw * relZ;
         const relCamY = (canyon.cY - Player.y) - Player.pitch * relZ;
 
@@ -1644,16 +1676,35 @@ function draw() {
 
         const hw = canyon.halfWidth * scale;
         const wh = canyon.wallHeight * scale;
+        const depthT = Math.max(0, Math.min(1, 1.0 - relZ / maxZ)); // 0 = muy lejos, 1 = frente a cámara
+        const alpha = Math.max(0.08, Math.pow(depthT, 1.45));
 
-        const alpha = Math.max(0.12, Math.min(1.0, 1.0 - Math.pow(relZ / maxZ, 1.3)));
+        const waveBase = worldZ * 0.011;
+        const floorY = py + wh * 0.44;
+        const rimY = py - wh * 0.64;
+        const floorLeftX = px - (canyon.halfWidth * 0.70 - canyon.leftBulge * 0.65) * scale;
+        const floorRightX = px + (canyon.halfWidth * 0.70 - canyon.rightBulge * 0.65) * scale;
 
-        const floorY = py + wh * 0.35;
-        const rimY = py - wh * 0.65;
-        const leftX = px - hw;
-        const rightX = px + hw;
+        for (let t = 0; t < CANYON_NUM_TIERS; t++) {
+            const tier = CANYON_TIERS[t];
+            // Relieve orgánico suave compartido por toda la pared (curvas limpias estilo cañón esculpido)
+            const subtleRippleL = Math.sin(waveBase + tier.phase) * 2.2;
+            const subtleRippleR = Math.sin(waveBase + tier.phase + 1.1) * 2.2;
+            const shelfWaveL = canyon.leftBulge * 0.75 + subtleRippleL;
+            const shelfWaveR = canyon.rightBulge * 0.75 + subtleRippleR;
+
+            const lx = px - (canyon.halfWidth * tier.xExpand - shelfWaveL) * scale;
+            const rx = px + (canyon.halfWidth * tier.xExpand - shelfWaveR) * scale;
+            const ty = py + (canyon.wallHeight * tier.yFactor) * scale;
+
+            leftStrataX[t].push(lx);
+            rightStrataX[t].push(rx);
+            strataY[t].push(ty);
+        }
 
         projectedSlices.push({
             worldZ,
+            relZ,
             scale,
             px,
             py,
@@ -1661,67 +1712,103 @@ function draw() {
             wh,
             floorY,
             rimY,
-            leftX,
-            rightX,
+            floorLeftX,
+            floorRightX,
+            depthT,
             alpha
         });
     }
 
-    ctx.lineWidth = 1.6;
+    const totalPts = projectedSlices.length;
 
-    // 1. DIBUJAR CORTES DEL CAÑÓN: UN SOLO PATH POR REBANADA (suelo + pared izq + pared der)
-    for (let s = 0; s < projectedSlices.length; s++) {
-        const slice = projectedSlices[s];
-        ctx.strokeStyle = `rgba(61, 255, 138, ${slice.alpha.toFixed(2)})`;
-        ctx.beginPath();
-        // Suelo transversal + pared izquierda + pared derecha agrupados
-        ctx.moveTo(slice.leftX, slice.rimY);
-        ctx.lineTo(slice.leftX, slice.floorY);
-        ctx.lineTo(slice.rightX, slice.floorY);
-        ctx.lineTo(slice.rightX, slice.rimY);
-        ctx.stroke();
-    }
+    // 1. GARGANTA CENTRAL PROFUNDA: PELDAÑOS HORIZONTALES QUE SE PIERDEN EN LA OSCURIDAD
+    if (totalPts > 2) {
+        // Banda lejana de peldaños del suelo (fósforo muy tenue en la profundidad)
+        const midSplit = Math.floor(totalPts * 0.42);
+        const nearSplit = Math.floor(totalPts * 0.74);
 
-    // 2. LÍNEAS LONGITUDINALES AGRUPADAS POR COLOR (Horizonte, lecho y crestas)
-    if (projectedSlices.length > 2) {
-        // Bordes exteriores del lecho del cañón
-        ctx.strokeStyle = 'rgba(61, 255, 138, 0.60)';
-        ctx.beginPath();
-        for (let d = -1; d <= 1; d += 2) {
-            for (let i = 0; i < projectedSlices.length; i++) {
-                const sl = projectedSlices[i];
-                const x = sl.px + (sl.hw * d);
-                if (i === 0) ctx.moveTo(x, sl.floorY);
-                else ctx.lineTo(x, sl.floorY);
+        const drawFloorRungs = (fromIdx, toIdx, strokeStyle, lineWidth) => {
+            ctx.strokeStyle = strokeStyle;
+            ctx.lineWidth = lineWidth;
+            ctx.beginPath();
+            for (let s = fromIdx; s < toIdx; s++) {
+                const sl = projectedSlices[s];
+                // Escalones luminosos verticales en la garganta central (efecto túnel abismal)
+                ctx.moveTo(sl.floorLeftX, sl.floorY);
+                ctx.lineTo(sl.floorRightX, sl.floorY);
+                // Rungs tenues a media altura y techo lejano del desfiladero central (como en la referencia)
+                const midGorgeY = sl.py + (sl.wh * 0.08);
+                const highGorgeY = sl.py - (sl.wh * 0.28);
+                const wInset = (sl.floorRightX - sl.floorLeftX) * 0.08;
+                ctx.moveTo(sl.floorLeftX + wInset, midGorgeY);
+                ctx.lineTo(sl.floorRightX - wInset, midGorgeY);
+                ctx.moveTo(sl.floorLeftX + wInset, highGorgeY);
+                ctx.lineTo(sl.floorRightX - wInset, highGorgeY);
             }
-        }
-        ctx.stroke();
+            ctx.stroke();
+        };
 
-        // Carriles interiores del lecho del cañón
-        ctx.strokeStyle = 'rgba(61, 255, 138, 0.22)';
-        ctx.beginPath();
-        for (let r = -0.5; r <= 0.5; r += 0.5) {
-            for (let i = 0; i < projectedSlices.length; i++) {
-                const sl = projectedSlices[i];
-                const x = sl.px + (sl.hw * r);
-                if (i === 0) ctx.moveTo(x, sl.floorY);
-                else ctx.lineTo(x, sl.floorY);
-            }
-        }
-        ctx.stroke();
+        drawFloorRungs(0, midSplit, 'rgba(42, 195, 105, 0.20)', 1.0);
+        drawFloorRungs(midSplit, nearSplit, 'rgba(55, 225, 125, 0.30)', 1.2);
+        drawFloorRungs(nearSplit, totalPts, 'rgba(72, 255, 148, 0.42)', 1.4);
 
-        // Líneas longitudinales en la cresta superior de las paredes
-        ctx.strokeStyle = 'rgba(61, 255, 138, 0.50)';
+        // 2. SILUETA OPACA DE ROCA EN LAS PAREDES (oclusión real de curvas lejanas)
+        ctx.fillStyle = '#020503';
+        // Masa rocosa izquierda
         ctx.beginPath();
-        for (let dir = -1; dir <= 1; dir += 2) {
-            for (let i = 0; i < projectedSlices.length; i++) {
-                const sl = projectedSlices[i];
-                const x = sl.px + (sl.hw * dir);
-                if (i === 0) ctx.moveTo(x, sl.rimY);
-                else ctx.lineTo(x, sl.rimY);
-            }
+        ctx.moveTo(-140, -140);
+        ctx.lineTo(projectedSlices[0].floorLeftX, -140);
+        for (let i = 0; i < totalPts; i++) {
+            ctx.lineTo(projectedSlices[i].floorLeftX, projectedSlices[i].floorY);
         }
-        ctx.stroke();
+        ctx.lineTo(-140, CANVAS_HEIGHT + 140);
+        ctx.closePath();
+        ctx.fill();
+
+        // Masa rocosa derecha
+        ctx.beginPath();
+        ctx.moveTo(CANVAS_WIDTH + 140, -140);
+        ctx.lineTo(projectedSlices[0].floorRightX, -140);
+        for (let i = 0; i < totalPts; i++) {
+            ctx.lineTo(projectedSlices[i].floorRightX, projectedSlices[i].floorY);
+        }
+        ctx.lineTo(CANVAS_WIDTH + 140, CANVAS_HEIGHT + 140);
+        ctx.closePath();
+        ctx.fill();
+
+        // 3. ESTRATOS TOPOGRÁFICOS NEÓN CURVOS EN PAREDES IZQUIERDA Y DERECHA (3 bandas de profundidad + brillo sin shadowBlur)
+        const strokeBand = (startIdx, endIdx, strokeStyle, lineWidth) => {
+            if (endIdx <= startIdx) return;
+            ctx.strokeStyle = strokeStyle;
+            ctx.lineWidth = lineWidth;
+            ctx.beginPath();
+            for (let t = 0; t < CANYON_NUM_TIERS; t++) {
+                traceSmoothCurve(leftStrataX[t], strataY[t], startIdx, endIdx);
+                traceSmoothCurve(rightStrataX[t], strataY[t], startIdx, endIdx);
+            }
+            ctx.stroke();
+        };
+
+        const b1End = Math.min(totalPts - 1, midSplit);
+        const b2Start = Math.max(0, midSplit - 1);
+        const b2End = Math.min(totalPts - 1, nearSplit);
+        const b3Start = Math.max(0, nearSplit - 1);
+        const b3End = totalPts - 1;
+
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // Banda lejana (profundidad oscura)
+        strokeBand(0, b1End, 'rgba(34, 175, 92, 0.28)', 1.0);
+
+        // Banda media (bloom suave + neón fósforo)
+        strokeBand(b2Start, b2End, 'rgba(42, 225, 115, 0.22)', 3.6);
+        strokeBand(b2Start, b2End, 'rgba(61, 255, 138, 0.72)', 1.5);
+
+        // Banda cercana (bloom amplio + fósforo intenso + núcleo brillante blanco-verde)
+        strokeBand(b3Start, b3End, 'rgba(45, 255, 130, 0.26)', 6.0);
+        strokeBand(b3Start, b3End, 'rgba(72, 255, 148, 0.96)', 2.2);
+        strokeBand(b3Start, b3End, 'rgba(215, 255, 232, 0.85)', 0.9);
     }
 
     // 3. ANILLOS / COMPUERTAS CIBERNÉTICAS
