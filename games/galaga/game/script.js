@@ -672,10 +672,10 @@ function updateDemoAI(dt) {
     let dodgeDir = 0;
 
     // 1. Evaluar amenazas inminentes: rayos tractores, balas enemigas y aliens en picada
-    if (GameState.tractorBeam) {
+    if (GameState.tractorBeam && GameState.tractorBeam.state !== 'charging') {
         const tb = GameState.tractorBeam;
         const distBeam = shipCenterX - tb.x;
-        if (Math.abs(distBeam) < tb.maxWidth + 16) {
+        if (Math.abs(distBeam) < tb.maxWidth + 14) {
             dodgeDir = distBeam >= 0 ? 1 : -1;
             if (shipCenterX > CANVAS_WIDTH - 24) dodgeDir = -1;
             if (shipCenterX < 24) dodgeDir = 1;
@@ -1085,15 +1085,20 @@ function fireAlienBullet(alien) {
 // ==========================================
 function startTractorBeam(boss) {
     boss.state = 'beaming';
+    boss.canBeam = false; // Evita que el Boss reabra el rayo en bucle infinito al terminar
     GameState.tractorBeam = {
         boss: boss,
         x: boss.x + boss.width / 2,
         y: boss.y + boss.height,
         bottomY: CANVAS_HEIGHT,
         width: 0,
-        maxWidth: 28,
-        timer: 3.5,
-        state: 'opening'
+        maxWidth: 16,          // Cono justo (32px en la base en lugar de 56px)
+        openProgress: 0,       // Desciende y se abre progresivamente (0 -> 1)
+        chargeTimer: 1.2,      // 1.2s de aviso/carga antes de bajar el rayo
+        chargeDuration: 1.2,
+        timer: 2.2,            // Duración del rayo abierto
+        captureContactTimer: 0, // Gracia de 0.22s para permitir esquivar o disparar al borde
+        state: 'charging'      // 'charging' -> 'opening' -> 'holding' -> 'closing'
     };
     audio.playTractorBeam();
 }
@@ -1115,30 +1120,46 @@ function updateTractorBeam(dt) {
     tb.x = tb.boss.x + tb.boss.width / 2;
     tb.y = tb.boss.y + tb.boss.height;
 
-    if (tb.state === 'opening') {
-        tb.width += 40 * dt;
-        if (tb.width >= tb.maxWidth) {
+    if (tb.state === 'charging') {
+        tb.chargeTimer -= dt;
+        tb.openProgress = 0;
+        tb.width = 0;
+        if (tb.chargeTimer <= 0) {
+            tb.state = 'opening';
+            audio.playTractorBeam();
+        }
+    } else if (tb.state === 'opening') {
+        // Apertura lenta y progresiva de arriba hacia abajo (~1.6s) para dar tiempo a dispararle
+        tb.openProgress = Math.min(1, tb.openProgress + dt / 1.6);
+        tb.width = tb.maxWidth * tb.openProgress;
+        if (tb.openProgress >= 1) {
+            tb.openProgress = 1;
             tb.width = tb.maxWidth;
             tb.state = 'holding';
         }
     } else if (tb.state === 'holding') {
         tb.timer -= dt;
-        // Check if player is caught in the beam cone
+        // Solo captura en el núcleo interno del rayo (72% del ancho) y tras 0.22s de contacto continuo
         const pX = GameState.player.x + PLAYER_WIDTH / 2;
         const pY = GameState.player.y;
         if (!GameState.player.isCaptured && GameState.player.invulnerableTimer <= 0) {
-            const beamLeftAtPlayer = tb.x - (tb.width * ((pY - tb.y) / (CANVAS_HEIGHT - tb.y)));
-            const beamRightAtPlayer = tb.x + (tb.width * ((pY - tb.y) / (CANVAS_HEIGHT - tb.y)));
-            if (pX >= beamLeftAtPlayer && pX <= beamRightAtPlayer) {
-                capturePlayer(tb.boss);
+            const captureHalfW = (tb.width * 0.72) * ((pY - tb.y) / (CANVAS_HEIGHT - tb.y));
+            if (pX >= tb.x - captureHalfW && pX <= tb.x + captureHalfW) {
+                tb.captureContactTimer += dt;
+                if (tb.captureContactTimer >= 0.22) {
+                    capturePlayer(tb.boss);
+                }
+            } else {
+                tb.captureContactTimer = Math.max(0, tb.captureContactTimer - dt * 2);
             }
         }
         if (tb.timer <= 0) {
             tb.state = 'closing';
         }
     } else if (tb.state === 'closing') {
-        tb.width -= 50 * dt;
-        if (tb.width <= 0) {
+        tb.openProgress = Math.max(0, tb.openProgress - dt / 0.6);
+        tb.width = tb.maxWidth * tb.openProgress;
+        if (tb.openProgress <= 0) {
             tb.boss.state = 'diving';
             GameState.tractorBeam = null;
         }
@@ -1184,8 +1205,9 @@ function checkBulletAlienCollisions() {
 
         for (let ai = GameState.aliens.length - 1; ai >= 0; ai--) {
             const alien = GameState.aliens[ai];
+            const hitPadX = alien.state === 'beaming' ? 2 : 0;
 
-            if (b.x + b.w > alien.x && b.x < alien.x + alien.width &&
+            if (b.x + b.w > alien.x - hitPadX && b.x < alien.x + alien.width + hitPadX &&
                 b.y + b.h > alien.y && b.y < alien.y + alien.height) {
                 
                 bulletRemoved = true;
@@ -1510,13 +1532,39 @@ let cachedTractorBeamTopY = null;
 function drawTractorBeamFX(tb) {
     ctx.save();
     const topY = tb.y;
-    const botY = tb.bottomY;
+    const fullBotY = tb.bottomY;
+
+    // Fase de carga/aviso: anillos pulsantes bajo el Boss antes de abrir el rayo
+    if (tb.state === 'charging') {
+        const chargeRatio = 1 - Math.max(0, (tb.chargeTimer || 0) / (tb.chargeDuration || 1.2));
+        const pulse = 0.5 + Math.sin(performance.now() * 0.025) * 0.5;
+        const rX = 4 + chargeRatio * 7;
+
+        ctx.strokeStyle = pulse > 0.5 ? '#ffea00' : '#00f3ff';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(tb.x, topY + 3, rX, 2.2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Pequeño halo de aviso apuntando hacia abajo (no captura aún)
+        ctx.fillStyle = `rgba(0, 243, 255, ${0.12 + pulse * 0.14})`;
+        ctx.fillRect(Math.floor(tb.x - 2), Math.floor(topY), 4, Math.floor(10 + chargeRatio * 14));
+        ctx.restore();
+        return;
+    }
+
+    const progressLen = Math.max(0, Math.min(1, tb.openProgress != null ? tb.openProgress : 1));
+    const botY = topY + (fullBotY - topY) * progressLen;
     const halfW = tb.width;
+    if (botY <= topY + 1 || halfW <= 0.5) {
+        ctx.restore();
+        return;
+    }
 
     // Volumetric gradient cone (cacheado mientras el Boss mantiene su altura)
     const roundedTopY = Math.round(topY);
     if (!cachedTractorBeamGrad || cachedTractorBeamTopY !== roundedTopY) {
-        cachedTractorBeamGrad = ctx.createLinearGradient(0, roundedTopY, 0, botY);
+        cachedTractorBeamGrad = ctx.createLinearGradient(0, roundedTopY, 0, fullBotY);
         cachedTractorBeamGrad.addColorStop(0, 'rgba(0, 243, 255, 0.35)');
         cachedTractorBeamGrad.addColorStop(0.5, 'rgba(61, 255, 138, 0.22)');
         cachedTractorBeamGrad.addColorStop(1, 'rgba(0, 180, 216, 0.12)');
@@ -1546,8 +1594,8 @@ function drawTractorBeamFX(tb) {
     const ringSpacing = 12;
     const scrollOffset = (performance.now() * 0.04) % ringSpacing;
     for (let ry = topY + 6 + scrollOffset; ry < botY; ry += ringSpacing) {
-        const progress = (ry - topY) / (botY - topY);
-        const w = Math.max(4, halfW * progress);
+        const progress = (ry - topY) / Math.max(1, botY - topY);
+        const w = Math.max(3, halfW * progress);
         ctx.beginPath();
         ctx.ellipse(tb.x, ry, w, 2.5, 0, 0, Math.PI * 2);
         ctx.strokeStyle = `rgba(0, 255, 200, ${0.45 + Math.sin(ry * 0.1) * 0.3})`;
@@ -1555,10 +1603,11 @@ function drawTractorBeamFX(tb) {
     }
 
     // Upward rising quantum tractor dust particles
+    const beamSpan = Math.max(4, botY - topY);
     const particleTime = performance.now() * 0.05;
     for (let i = 0; i < 6; i++) {
-        const py = botY - ((particleTime + i * 22) % (botY - topY));
-        const progress = (py - topY) / (botY - topY);
+        const py = botY - ((particleTime + i * 22) % beamSpan);
+        const progress = (py - topY) / beamSpan;
         const px = tb.x + Math.sin(py * 0.2 + i) * (halfW * progress * 0.6);
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(Math.floor(px), Math.floor(py), 1.5, 1.5);
