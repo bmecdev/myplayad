@@ -2699,6 +2699,10 @@ function handleControllerDisconnect(playerId, force = false) {
     peerConnections.delete(playerId);
     dataChannels.delete(playerId);
 
+    // Preservar la transición de GAME OVER / Victoria hasta que termine su temporizador (3s)
+    if (GameState.gameOver || GameState.victory) {
+        return;
+    }
     if (peerConnections.size === 0 && !GameState.isDemo) {
         // Cancelar cualquier publicidad pre-juego en curso y restaurar estado inicial con nuevo QR
         if (typeof window._abortCurrentAd === 'function') {
@@ -2738,7 +2742,7 @@ function handleControllerDisconnect(playerId, force = false) {
 
 // Watchdog de desconexión silenciosa (si el celular cierra/pierde señal sin avisar)
 setInterval(() => {
-    if (peerConnections.size === 0 || GameState.isDemo) return;
+    if (peerConnections.size === 0 || GameState.isDemo || GameState.gameOver || GameState.victory) return;
     const now = Date.now();
     for (const [playerId, dc] of Array.from(dataChannels.entries())) {
         if (!dc || dc.readyState === 'closed' || dc.readyState === 'closing') {

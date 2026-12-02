@@ -541,3 +541,18 @@ body {
     color: var(--text-dim, #7fae94);
 }
 
+/* Transición suave de Game Over antes de volver al gameplay demo (optimizada para RPi 5) */
+@keyframes gameOverFadeIn {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+}
+@keyframes gameOverPopIn {
+    0% { opacity: 0; transform: scale(0.92); }
+    100% { opacity: 1; transform: scale(1); }
+}
+#game-over-overlay:not(.hidden) {
+    animation: gameOverFadeIn 0.35s ease-out forwards;
+}
+#game-over-overlay:not(.hidden) .overlay-content {
+    animation: gameOverPopIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
