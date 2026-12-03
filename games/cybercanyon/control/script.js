@@ -113,6 +113,145 @@ function haptic(pattern) {
     }
 }
 
+// ==============================================================================
+// 🔊 Audio Móvil Sintetizado (CyberCanyon SFX)
+// ==============================================================================
+class CyberMobileAudio {
+    constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this._unlocked = false;
+    }
+
+    init() {
+        if (!this.ctx) {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                this.ctx = new AudioCtx();
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.setValueAtTime(0.55, this.ctx.currentTime);
+                this.masterGain.connect(this.ctx.destination);
+            } catch (_) {}
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+        }
+        if (this.ctx && !this._unlocked) {
+            try {
+                const buf = this.ctx.createBuffer(1, 1, 22050);
+                const src = this.ctx.createBufferSource();
+                src.buffer = buf;
+                src.connect(this.ctx.destination);
+                src.start(0);
+                this._unlocked = true;
+            } catch (_) {}
+        }
+    }
+
+    play(sound) {
+        if (isAdPlaying) return;
+        this.init();
+        if (!this.ctx || !this.masterGain) return;
+        const t = this.ctx.currentTime;
+        try {
+            if (sound === 'player_laser') {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(1450, t);
+                osc.frequency.exponentialRampToValueAtTime(240, t + 0.11);
+                gain.gain.setValueAtTime(0.30, t);
+                gain.gain.exponentialRampToValueAtTime(0.005, t + 0.12);
+                osc.connect(gain); gain.connect(this.masterGain);
+                osc.start(t); osc.stop(t + 0.12);
+            } else if (sound === 'laser') {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(880, t);
+                osc.frequency.exponentialRampToValueAtTime(160, t + 0.15);
+                gain.gain.setValueAtTime(0.24, t);
+                gain.gain.exponentialRampToValueAtTime(0.005, t + 0.16);
+                osc.connect(gain); gain.connect(this.masterGain);
+                osc.start(t); osc.stop(t + 0.16);
+            } else if (sound === 'gate') {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(520, t);
+                osc.frequency.exponentialRampToValueAtTime(1240, t + 0.16);
+                gain.gain.setValueAtTime(0.30, t);
+                gain.gain.exponentialRampToValueAtTime(0.005, t + 0.18);
+                osc.connect(gain); gain.connect(this.masterGain);
+                osc.start(t); osc.stop(t + 0.18);
+            } else if (sound === 'explosion') {
+                const dur = 0.30;
+                const bufSize = Math.floor(this.ctx.sampleRate * dur);
+                const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buf;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(750, t);
+                filter.frequency.exponentialRampToValueAtTime(70, t + dur);
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.42, t);
+                gain.gain.exponentialRampToValueAtTime(0.008, t + dur);
+                noise.connect(filter); filter.connect(gain); gain.connect(this.masterGain);
+                noise.start(t);
+            } else if (sound === 'hit') {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, t);
+                osc.frequency.linearRampToValueAtTime(42, t + 0.18);
+                gain.gain.setValueAtTime(0.38, t);
+                gain.gain.exponentialRampToValueAtTime(0.005, t + 0.21);
+                osc.connect(gain); gain.connect(this.masterGain);
+                osc.start(t); osc.stop(t + 0.21);
+            } else if (sound === 'crash') {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(220, t);
+                osc.frequency.exponentialRampToValueAtTime(28, t + 0.50);
+                gain.gain.setValueAtTime(0.42, t);
+                gain.gain.exponentialRampToValueAtTime(0.005, t + 0.54);
+                osc.connect(gain); gain.connect(this.masterGain);
+                osc.start(t); osc.stop(t + 0.54);
+            } else if (sound === 'boost') {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(240, t);
+                osc.frequency.exponentialRampToValueAtTime(760, t + 0.20);
+                gain.gain.setValueAtTime(0.24, t);
+                gain.gain.exponentialRampToValueAtTime(0.005, t + 0.22);
+                osc.connect(gain); gain.connect(this.masterGain);
+                osc.start(t); osc.stop(t + 0.22);
+            } else if (sound === 'start') {
+                [330, 440, 660].forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, t + i * 0.08);
+                    gain.gain.setValueAtTime(0.25, t + i * 0.08);
+                    gain.gain.exponentialRampToValueAtTime(0.005, t + i * 0.08 + 0.12);
+                    osc.connect(gain); gain.connect(this.masterGain);
+                    osc.start(t + i * 0.08); osc.stop(t + i * 0.08 + 0.13);
+                });
+            }
+        } catch (_) {}
+    }
+}
+const mobileAudio = new CyberMobileAudio();
+['touchstart', 'touchend', 'pointerdown', 'click'].forEach(evt => {
+    window.addEventListener(evt, () => mobileAudio.init(), { passive: true });
+});
+
 // Detección automática del código de sala en URL (?room=XXXX)
 const urlParams = new URLSearchParams(window.location.search);
 const roomParam = urlParams.get('room');
@@ -278,14 +417,17 @@ async function initPeerConnection() {
                 if (adWaitingScreen) adWaitingScreen.style.display = 'none';
                 roomSelection.style.display = 'none';
                 if (container) container.style.display = 'flex';
+                mobileAudio.play('start');
                 haptic([40, 60, 40]);
             } else if (data.type === 'game_over') {
                 isAdPlaying = false;
                 showThanks(data.score || 0);
             } else if (data.type === 'sfx') {
                 if (isAdPlaying) return;
+                mobileAudio.play(data.sound);
                 if (data.sound === 'hit') haptic([60, 40, 80]);
                 else if (data.sound === 'laser') haptic([30, 25, 30]);
+                else if (data.sound === 'explosion') haptic([35, 25, 35]);
                 else if (data.sound === 'gate') haptic(35);
                 else if (data.sound === 'crash') haptic(250);
             }
@@ -453,6 +595,7 @@ boostBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     flightState.boost = true;
     boostBtn.classList.add('active');
+    mobileAudio.play('boost');
     sendFlightInput(true);
     haptic(40);
 });

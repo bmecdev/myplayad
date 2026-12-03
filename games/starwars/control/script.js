@@ -113,6 +113,188 @@ function getIceConfig() {
 }
 
 // ==========================================
+// 🔊 Audio Móvil Sintetizado (Star Wars SFX)
+// ==========================================
+class StarWarsMobileAudio {
+    constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this._unlocked = false;
+    }
+
+    init() {
+        if (!this.ctx) {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                this.ctx = new AudioCtx();
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.setValueAtTime(0.55, this.ctx.currentTime);
+                this.masterGain.connect(this.ctx.destination);
+            } catch (_) {}
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+        }
+        if (this.ctx && !this._unlocked) {
+            try {
+                const buf = this.ctx.createBuffer(1, 1, 22050);
+                const src = this.ctx.createBufferSource();
+                src.buffer = buf;
+                src.connect(this.ctx.destination);
+                src.start(0);
+                this._unlocked = true;
+            } catch (_) {}
+        }
+    }
+
+    play(sound) {
+        if (isAdPlaying) return;
+        this.init();
+        if (!this.ctx || !this.masterGain) return;
+        const now = this.ctx.currentTime;
+        try {
+            if (sound === 'laser') {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(1750, now);
+                osc.frequency.exponentialRampToValueAtTime(170, now + 0.10);
+                gain.gain.setValueAtTime(0.32, now);
+                gain.gain.exponentialRampToValueAtTime(0.005, now + 0.10);
+                osc.connect(gain); gain.connect(this.masterGain);
+                osc.start(now); osc.stop(now + 0.10);
+            } else if (sound === 'tie_laser') {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(1050, now);
+                osc.frequency.exponentialRampToValueAtTime(120, now + 0.13);
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.005, now + 0.13);
+                osc.connect(gain); gain.connect(this.masterGain);
+                osc.start(now); osc.stop(now + 0.13);
+            } else if (sound === 'tie_roar') {
+                const osc1 = this.ctx.createOscillator();
+                const osc2 = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc1.type = 'sawtooth'; osc2.type = 'sawtooth';
+                osc1.frequency.setValueAtTime(340, now);
+                osc1.frequency.exponentialRampToValueAtTime(210, now + 0.34);
+                osc2.frequency.setValueAtTime(348, now);
+                osc2.frequency.exponentialRampToValueAtTime(214, now + 0.34);
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.008, now + 0.34);
+                osc1.connect(gain); osc2.connect(gain); gain.connect(this.masterGain);
+                osc1.start(now); osc2.start(now + 0.02);
+                osc1.stop(now + 0.34); osc2.stop(now + 0.34);
+            } else if (sound === 'explosion' || sound === 'big_explosion') {
+                const isBig = sound === 'big_explosion';
+                const dur = isBig ? 0.45 : 0.26;
+                const bufSize = Math.floor(this.ctx.sampleRate * dur);
+                const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buf;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(isBig ? 650 : 900, now);
+                filter.frequency.exponentialRampToValueAtTime(65, now + dur);
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(isBig ? 0.50 : 0.36, now);
+                gain.gain.exponentialRampToValueAtTime(0.008, now + dur);
+                noise.connect(filter); filter.connect(gain); gain.connect(this.masterGain);
+                noise.start(now);
+            } else if (sound === 'shield_hit') {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(290, now);
+                osc.frequency.exponentialRampToValueAtTime(75, now + 0.22);
+                gain.gain.setValueAtTime(0.36, now);
+                gain.gain.exponentialRampToValueAtTime(0.008, now + 0.22);
+                osc.connect(gain); gain.connect(this.masterGain);
+                osc.start(now); osc.stop(now + 0.22);
+            } else if (sound === 'powerup') {
+                [320, 480, 640, 860].forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.05);
+                    gain.gain.setValueAtTime(0.24, now + i * 0.05);
+                    gain.gain.exponentialRampToValueAtTime(0.008, now + i * 0.05 + 0.08);
+                    osc.connect(gain); gain.connect(this.masterGain);
+                    osc.start(now + i * 0.05); osc.stop(now + i * 0.05 + 0.08);
+                });
+            } else if (sound === 'boost') {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(980, now + 0.24);
+                gain.gain.setValueAtTime(0.28, now);
+                gain.gain.exponentialRampToValueAtTime(0.008, now + 0.26);
+                osc.connect(gain); gain.connect(this.masterGain);
+                osc.start(now); osc.stop(now + 0.26);
+            } else if (sound === 'intro') {
+                const notes = [{ f: 293.66, d: 0.14 }, { f: 293.66, d: 0.14 }, { f: 392.00, d: 0.36 }, { f: 587.33, d: 0.40 }];
+                let off = 0;
+                notes.forEach(n => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(n.f, now + off);
+                    gain.gain.setValueAtTime(0.28, now + off);
+                    gain.gain.exponentialRampToValueAtTime(0.008, now + off + n.d);
+                    osc.connect(gain); gain.connect(this.masterGain);
+                    osc.start(now + off); osc.stop(now + off + n.d);
+                    off += n.d + 0.02;
+                });
+            } else if (sound === 'boss_alert') {
+                for (let i = 0; i < 4; i++) {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(i % 2 === 0 ? 680 : 490, now + i * 0.18);
+                    gain.gain.setValueAtTime(0.28, now + i * 0.18);
+                    gain.gain.exponentialRampToValueAtTime(0.008, now + i * 0.18 + 0.15);
+                    osc.connect(gain); gain.connect(this.masterGain);
+                    osc.start(now + i * 0.18); osc.stop(now + i * 0.18 + 0.15);
+                }
+            } else if (sound === 'victory') {
+                const notes = [293.66, 392.0, 493.88, 587.33, 493.88, 587.33];
+                notes.forEach((f, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(f, now + i * 0.16);
+                    gain.gain.setValueAtTime(0.30, now + i * 0.16);
+                    gain.gain.exponentialRampToValueAtTime(0.008, now + i * 0.16 + 0.22);
+                    osc.connect(gain); gain.connect(this.masterGain);
+                    osc.start(now + i * 0.16); osc.stop(now + i * 0.16 + 0.24);
+                });
+            } else if (sound === 'gameover') {
+                [330, 277, 220, 146].forEach((f, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(f, now + i * 0.14);
+                    gain.gain.setValueAtTime(0.28, now + i * 0.14);
+                    gain.gain.exponentialRampToValueAtTime(0.008, now + i * 0.14 + 0.18);
+                    osc.connect(gain); gain.connect(this.masterGain);
+                    osc.start(now + i * 0.14); osc.stop(now + i * 0.14 + 0.2);
+                });
+            }
+        } catch (_) {}
+    }
+}
+const mobileAudio = new StarWarsMobileAudio();
+['touchstart', 'touchend', 'pointerdown', 'click'].forEach(evt => {
+    window.addEventListener(evt, () => mobileAudio.init(), { passive: true });
+});
+
+// ==========================================
 // 🔄 Control de Orientación Horizontal (Landscape)
 // ==========================================
 function isPortraitMode() {
@@ -374,9 +556,18 @@ async function setupWebRTC() {
                     if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
                 } else if (data.type === 'game_over') {
                     isAdPlaying = false;
+                    if (!data.victory) mobileAudio.play('gameover');
                     handleGameOver(data.score);
                 } else if (data.type === 'sfx') {
                     if (isAdPlaying) return;
+                    mobileAudio.play(data.sound);
+                    if (data.sound === 'shield_hit') {
+                        if (navigator.vibrate) navigator.vibrate([50, 30, 50]);
+                    } else if (data.sound === 'big_explosion') {
+                        if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
+                    } else if (data.sound === 'explosion' || data.sound === 'powerup') {
+                        if (navigator.vibrate) navigator.vibrate(25);
+                    }
                 }
             } catch (_) {}
         };
@@ -569,6 +760,7 @@ if (fireBtn) {
 function triggerBoost() {
     if (!boostBtn) return;
     boostBtn.classList.add('active');
+    mobileAudio.play('boost');
     if (navigator.vibrate) navigator.vibrate(45);
     setTimeout(() => boostBtn.classList.remove('active'), 250);
 

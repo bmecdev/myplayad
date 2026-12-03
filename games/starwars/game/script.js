@@ -302,6 +302,7 @@ class StarWarsAudio {
 
     playLaser() {
         if (this.adMuted || GameState.adPlaying || GameState.isDemo) return;
+        broadcastSFX('laser');
         if (!this.ctx) return;
         try {
             const now = this.ctx.currentTime;
@@ -325,6 +326,7 @@ class StarWarsAudio {
 
     playTieLaser() {
         if (this.adMuted || GameState.adPlaying || GameState.isDemo) return;
+        broadcastSFX('tie_laser');
         if (!this.ctx) return;
         try {
             const now = this.ctx.currentTime;
@@ -348,6 +350,7 @@ class StarWarsAudio {
 
     playTieRoar() {
         if (this.adMuted || GameState.adPlaying || GameState.isDemo) return;
+        broadcastSFX('tie_roar');
         if (!this.ctx) return;
         try {
             const now = this.ctx.currentTime;
@@ -380,6 +383,7 @@ class StarWarsAudio {
 
     playExplosion(isBig = false) {
         if (this.adMuted || GameState.adPlaying || GameState.isDemo) return;
+        broadcastSFX(isBig ? 'big_explosion' : 'explosion');
         if (!this.ctx) return;
         try {
             const now = this.ctx.currentTime;
@@ -413,6 +417,7 @@ class StarWarsAudio {
 
     playShieldHit() {
         if (this.adMuted || GameState.adPlaying || GameState.isDemo) return;
+        broadcastSFX('shield_hit');
         if (!this.ctx) return;
         try {
             const now = this.ctx.currentTime;
@@ -436,6 +441,7 @@ class StarWarsAudio {
 
     playPowerup() {
         if (this.adMuted || GameState.adPlaying || GameState.isDemo) return;
+        broadcastSFX('powerup');
         if (!this.ctx) return;
         try {
             const now = this.ctx.currentTime;
@@ -457,6 +463,7 @@ class StarWarsAudio {
 
     playIntroFanfare() {
         if (this.adMuted || GameState.adPlaying || GameState.isDemo) return;
+        broadcastSFX('intro');
         if (!this.ctx) return;
         try {
             const now = this.ctx.currentTime;
@@ -486,6 +493,7 @@ class StarWarsAudio {
 
     playBossAlert() {
         if (this.adMuted || GameState.adPlaying || GameState.isDemo) return;
+        broadcastSFX('boss_alert');
         if (!this.ctx) return;
         try {
             const now = this.ctx.currentTime;
@@ -507,6 +515,7 @@ class StarWarsAudio {
 
     playVictoryFanfare() {
         if (this.adMuted || GameState.adPlaying || GameState.isDemo) return;
+        broadcastSFX('victory');
         if (!this.ctx) return;
         try {
             const now = this.ctx.currentTime;
@@ -537,6 +546,17 @@ class StarWarsAudio {
 }
 
 const audio = new StarWarsAudio();
+
+function broadcastSFX(sound) {
+    if (typeof GameState !== 'undefined' && (GameState.adPlaying || GameState.isDemo)) return;
+    if (typeof dataChannels === 'undefined') return;
+    const payload = JSON.stringify({ type: 'sfx', sound });
+    dataChannels.forEach(dc => {
+        if (dc && dc.readyState === 'open') {
+            try { dc.send(payload); } catch (_) {}
+        }
+    });
+}
 
 // ==============================================================================
 // ENTIDADES Y SISTEMAS DEL MUNDO 3D
