@@ -6,7 +6,7 @@
     <title>Skyroads Clon Mobile Controller</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20">
+    <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
     <div id="status">INGRESA TU NICKNAME</div>
@@ -121,26 +121,32 @@
             </button>
         </div>
 
-        <!-- Panel de Dirección: Joystick Analógico -->
+        <!-- Panel de Dirección: Slider Horizontal Táctil -->
         <div class="steering-panel">
-            <div class="joystick-wrapper">
-                <div class="joystick-base" id="joystick-base">
-                    <div class="joystick-guide-ring"></div>
-                    <div class="joystick-axis-x"></div>
-                    <div class="joystick-axis-y"></div>
-                    <span class="joystick-dir-arrow dir-l">◀</span>
-                    <span class="joystick-dir-arrow dir-r">▶</span>
-                    <div class="joystick-knob" id="joystick-knob">
-                        <div class="knob-cap"></div>
+            <div class="slider-wrapper">
+                <div class="slider-header">
+                    <span>◀ DESLIZA PARA DIRIGIR ▶</span>
+                </div>
+                <div class="slider-container" id="slider-container">
+                    <div class="slider-track">
+                        <div class="slider-center-mark"></div>
+                        <div class="slider-fill" id="slider-fill"></div>
+                        <div class="slider-thumb" id="slider-thumb">
+                            <div class="thumb-grip"></div>
+                        </div>
                     </div>
                 </div>
-                <span class="joystick-label">🕹️ DIRECCIÓN</span>
+                <div class="slider-axis-labels">
+                    <span>◀ IZQ</span>
+                    <span>CENTRO</span>
+                    <span>DER ▶</span>
+                </div>
             </div>
         </div>
     </div>
 
     <script src="config.js?v=2"></script>
     <script src="reward.js"></script>
-    <script src="script.js?v=23"></script>
+    <script src="script.js?v=24"></script>
 </body>
 </html>

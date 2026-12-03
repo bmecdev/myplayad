@@ -14,8 +14,9 @@ const adPilotBadge = document.getElementById('ad-pilot-badge');
 const btnJump = document.getElementById('btn-jump');
 const btnTurbo = document.getElementById('btn-turbo');
 const btnBrake = document.getElementById('btn-brake');
-const joystickBase = document.getElementById('joystick-base');
-const joystickKnob = document.getElementById('joystick-knob');
+const sliderContainer = document.getElementById('slider-container');
+const sliderThumb = document.getElementById('slider-thumb');
+const sliderFill = document.getElementById('slider-fill');
 
 container.style.touchAction = 'none';
 
@@ -628,86 +629,94 @@ if (btnBrake) {
     btnBrake.addEventListener('pointercancel', releaseBrakeBtn);
 }
 
-// 4. Joystick Analógico Virtual (Dirección Suave)
-if (joystickBase && joystickKnob) {
-    const MAX_RADIUS = 52; // Límite de desplazamiento del pomo en px
+// 4. Slider Horizontal Táctil (Dirección Suave Izquierda / Derecha)
+if (sliderContainer && sliderThumb) {
     let activePointerId = null;
 
-    function handleJoystickMove(clientX, clientY) {
-        const rect = joystickBase.getBoundingClientRect();
-        const centerX = rect.left + rect.width / 2;
-        const centerY = rect.top + rect.height / 2;
+    function updateSliderVisual(normalizedPos) {
+        const pct = normalizedPos * 100;
+        sliderThumb.style.left = `${pct}%`;
 
-        const dx = clientX - centerX;
-        const dy = clientY - centerY;
-        const distance = Math.hypot(dx, dy);
-
-        let knobX = 0;
-        let knobY = 0;
-
-        if (distance > 0) {
-            const clampedDist = Math.min(distance, MAX_RADIUS);
-            const angle = Math.atan2(dy, dx);
-            knobX = Math.cos(angle) * clampedDist;
-            knobY = Math.sin(angle) * clampedDist;
+        if (sliderFill) {
+            const deltaPct = pct - 50;
+            if (deltaPct >= 0) {
+                sliderFill.style.left = '50%';
+                sliderFill.style.width = `${deltaPct}%`;
+            } else {
+                sliderFill.style.left = `${pct}%`;
+                sliderFill.style.width = `${Math.abs(deltaPct)}%`;
+            }
         }
+    }
 
-        joystickKnob.style.transform = `translate(${knobX}px, ${knobY}px)`;
+    function handleSliderMove(clientX, force = false) {
+        const rect = sliderContainer.getBoundingClientRect();
+        const pad = 26;
+        const usableWidth = Math.max(1, rect.width - pad * 2);
+        const relX = clientX - (rect.left + pad);
+        const normalizedPos = Math.max(0, Math.min(1, relX / usableWidth));
 
-        // Normalizar X entre -1.0 y +1.0
-        let normX = knobX / MAX_RADIUS;
-        // Deadzone suave en el centro para vuelo recto sin vibración
-        if (Math.abs(normX) < 0.08) {
+        updateSliderVisual(normalizedPos);
+
+        // Normalizar X entre -1.0 (izquierda) y +1.0 (derecha)
+        let normX = (normalizedPos - 0.5) * 2;
+        // Deadzone suave en el centro para volar recto sin vibración
+        if (Math.abs(normX) < 0.05) {
             normX = 0;
         }
 
-        sendSteer(normX);
+        sendSteer(normX, force);
     }
 
-    function resetJoystick() {
+    function resetSlider() {
         activePointerId = null;
-        joystickBase.classList.remove('active');
-        joystickKnob.style.transform = 'translate(0px, 0px)';
+        sliderContainer.classList.remove('active');
+        updateSliderVisual(0.5);
         sendSteer(0, true);
     }
 
-    joystickBase.addEventListener('pointerdown', (e) => {
+    sliderContainer.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         activePointerId = e.pointerId;
         try {
-            if (joystickBase.setPointerCapture) {
-                joystickBase.setPointerCapture(e.pointerId);
+            if (sliderContainer.setPointerCapture) {
+                sliderContainer.setPointerCapture(e.pointerId);
             }
         } catch (_) {}
-        joystickBase.classList.add('active');
+        sliderContainer.classList.add('active');
         if (navigator.vibrate) navigator.vibrate(10);
-        handleJoystickMove(e.clientX, e.clientY);
+        handleSliderMove(e.clientX, true);
     });
 
-    joystickBase.addEventListener('pointermove', (e) => {
+    sliderContainer.addEventListener('pointermove', (e) => {
         if (activePointerId !== e.pointerId) return;
-        handleJoystickMove(e.clientX, e.clientY);
+        handleSliderMove(e.clientX, false);
     });
 
-    const endJoystick = (e) => {
+    const endSlider = (e) => {
         if (activePointerId !== e.pointerId) return;
         try {
-            if (e && joystickBase.hasPointerCapture && joystickBase.hasPointerCapture(e.pointerId)) {
-                joystickBase.releasePointerCapture(e.pointerId);
+            if (e && sliderContainer.hasPointerCapture && sliderContainer.hasPointerCapture(e.pointerId)) {
+                sliderContainer.releasePointerCapture(e.pointerId);
             }
         } catch (_) {}
-        resetJoystick();
+        resetSlider();
     };
 
-    joystickBase.addEventListener('pointerup', endJoystick);
-    joystickBase.addEventListener('pointercancel', endJoystick);
+    sliderContainer.addEventListener('pointerup', endSlider);
+    sliderContainer.addEventListener('pointercancel', endSlider);
 }
 
-// 6. Gesto de Deslizar hacia Arriba (Swipe Up = Salto)
+// 6. Gesto de Deslizar hacia Arriba (Swipe Up = Salto, ignorando el slider y botones)
 let touchStartY = null;
 let touchStartX = null;
 
 window.addEventListener('touchstart', (e) => {
+    if (e.target && e.target.closest && (e.target.closest('#slider-container') || e.target.closest('button'))) {
+        touchStartY = null;
+        touchStartX = null;
+        return;
+    }
     if (e.touches.length === 1) {
         touchStartY = e.touches[0].clientY;
         touchStartX = e.touches[0].clientX;
