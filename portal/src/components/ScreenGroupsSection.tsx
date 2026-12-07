@@ -445,25 +445,15 @@ export default function ScreenGroupsSection({
                     type="button"
                     disabled={group.screens.length === 0}
                     onClick={() => openActionModal(group, 'GAME')}
-                    className="flex-1 min-w-[90px] px-2.5 py-2 rounded-xl bg-green-500/15 hover:bg-green-500/25 text-green-300 border border-green-500/25 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
+                    className="flex-1 min-w-[110px] px-3 py-2 rounded-xl bg-green-500/15 hover:bg-green-500/25 text-green-300 border border-green-500/25 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
                   >
-                    <Gamepad2 className="w-3.5 h-3.5" /> Juego
+                    <Gamepad2 className="w-3.5 h-3.5" /> {groupAllowsRewards ? 'Juego y Premio' : 'Juego'}
                   </button>
-                  {groupAllowsRewards && (
-                    <button
-                      type="button"
-                      disabled={group.screens.length === 0}
-                      onClick={() => openActionModal(group, 'REWARD')}
-                      className="flex-1 min-w-[90px] px-2.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/25 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
-                    >
-                      <Gift className="w-3.5 h-3.5" /> Premio
-                    </button>
-                  )}
                   <button
                     type="button"
                     disabled={group.screens.length === 0}
                     onClick={() => openActionModal(group, 'VIDEOS')}
-                    className="flex-1 min-w-[90px] px-2.5 py-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/25 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
+                    className="flex-1 min-w-[110px] px-3 py-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/25 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
                   >
                     <Film className="w-3.5 h-3.5" /> Videos
                   </button>
