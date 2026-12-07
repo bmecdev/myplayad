@@ -15,7 +15,8 @@ import {
   Gamepad2, 
   Sparkles,
   RefreshCw,
-  Filter
+  Filter,
+  Edit2
 } from 'lucide-react';
 
 type RewardLead = {
@@ -60,6 +61,50 @@ export default function RewardsPage() {
   const [verifying, setVerifying] = useState(false);
   const [foundLead, setFoundLead] = useState<RewardLead | null>(null);
   const [claimResult, setClaimResult] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  // Editar datos de un lead
+  const [editingLead, setEditingLead] = useState<RewardLead | null>(null);
+  const [editForm, setEditForm] = useState({ name: '', email: '', whatsapp: '' });
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const openEditLead = (lead: RewardLead) => {
+    setEditingLead(lead);
+    setEditForm({
+      name: lead.name,
+      email: lead.email,
+      whatsapp: lead.whatsapp,
+    });
+    setEditError(null);
+  };
+
+  const handleSaveLeadEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingLead) return;
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      const res = await fetch(`/api/rewards/leads/${editingLead.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editForm),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setEditError(data.error || 'Error al actualizar los datos');
+        return;
+      }
+      if (foundLead && foundLead.id === editingLead.id) {
+        setFoundLead(data.lead);
+      }
+      setEditingLead(null);
+      fetchLeads();
+    } catch (err: any) {
+      setEditError(err.message || 'Error de conexión');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   useEffect(() => {
     const fetchUserAndClients = async () => {
@@ -415,6 +460,7 @@ export default function RewardsPage() {
                   <th className="px-4 py-3">Premio</th>
                   <th className="px-4 py-3">Estado</th>
                   <th className="px-4 py-3">Fecha</th>
+                  <th className="px-4 py-3 text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/50">
@@ -452,6 +498,16 @@ export default function RewardsPage() {
                     <td className="px-4 py-3 text-xs text-slate-400">
                       {new Date(lead.createdAt).toLocaleDateString()} {new Date(lead.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openEditLead(lead)}
+                        className="p-2 rounded-lg bg-white/5 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 transition-colors cursor-pointer"
+                        title="Editar datos del jugador"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -459,6 +515,85 @@ export default function RewardsPage() {
           </div>
         )}
       </div>
+      {/* Modal Editar Datos del Jugador (Lead) */}
+      {editingLead && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="glass rounded-2xl w-full max-w-md p-6 shadow-2xl border border-amber-500/20">
+            <h3 className="text-xl font-bold text-white flex items-center gap-2 mb-1">
+              <Edit2 className="w-5 h-5 text-amber-400" />
+              Editar Datos del Jugador
+            </h3>
+            <p className="text-xs text-muted-foreground mb-4">
+              Código: <strong className="font-mono text-amber-400">{editingLead.code}</strong> · {editingLead.rewardTitle}
+            </p>
+
+            {editError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs">
+                {editError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveLeadEdit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium uppercase text-slate-300 mb-1">
+                  Nombre Completo
+                </label>
+                <input
+                  required
+                  type="text"
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  className="w-full bg-black/40 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium uppercase text-slate-300 mb-1">
+                  Correo Electrónico
+                </label>
+                <input
+                  required
+                  type="email"
+                  value={editForm.email}
+                  onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                  className="w-full bg-black/40 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium uppercase text-slate-300 mb-1">
+                  WhatsApp / Teléfono
+                </label>
+                <input
+                  required
+                  type="tel"
+                  value={editForm.whatsapp}
+                  onChange={(e) => setEditForm({ ...editForm, whatsapp: e.target.value })}
+                  className="w-full bg-black/40 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2 border-t border-white/5">
+                <button
+                  type="button"
+                  disabled={savingEdit}
+                  onClick={() => setEditingLead(null)}
+                  className="px-4 py-2 rounded-xl hover:bg-white/5 text-sm"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-xl text-sm disabled:opacity-50 cursor-pointer"
+                >
+                  {savingEdit ? 'Guardando...' : 'Guardar Cambios'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
