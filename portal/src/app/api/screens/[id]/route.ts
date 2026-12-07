@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
 import { publishOrientationCommand } from '@/lib/mqttPublisher';
+import { syncUserScreenGames } from '@/lib/gameQuota';
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -21,11 +22,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             id: true,
             name: true,
             username: true,
+            role: true,
+            selectedGames: {
+              select: {
+                id: true,
+              },
+            },
             plan: {
               select: {
                 id: true,
                 name: true,
                 slug: true,
+                maxGames: true,
               },
             },
           },
@@ -58,18 +66,44 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       .map(s => s.video)
       .filter((v, i, self) => i === self.findIndex((t) => t?.id === v?.id));
 
-    // Juego activo actual
+    // Validar qué juegos tiene permitidos el cliente dueño de esta pantalla
+    let allowedGameIds: Set<string> | null = null; // null = todos permitidos
+    if (screen.user && screen.user.role === 'CLIENT') {
+      if (!screen.user.plan) {
+        allowedGameIds = new Set();
+      } else if (screen.user.plan.maxGames !== null) {
+        allowedGameIds = new Set((screen.user.selectedGames || []).map((g) => g.id));
+      }
+    }
+
+    const isGameAllowed = (gameId?: string | null) => {
+      if (!gameId) return false;
+      if (allowedGameIds === null) return true;
+      return allowedGameIds.has(gameId);
+    };
+
+    // Si existe algún schedule activo en BD con un juego ya no permitido, auto-limpiarlo y notificar MQTT
+    const hasDisallowedActive =
+      allowedGameIds !== null &&
+      screen.schedules.some((s) => s.gameId && s.isActive && !isGameAllowed(s.gameId));
+    if (hasDisallowedActive && screen.userId) {
+      await syncUserScreenGames(screen.userId);
+    }
+
+    // Juego activo actual (solo si está permitido para el cliente)
     const activeGameSchedule = screen.schedules.find(s => 
       s.gameId && 
       s.isActive && 
+      isGameAllowed(s.gameId) &&
       (!s.endDate || s.endDate > now) &&
       s.startDate <= now
     );
 
-    // Próximos juegos programados
+    // Próximos juegos programados (solo si están permitidos para el cliente)
     const upcomingSchedules = screen.schedules.filter(s =>
       s.gameId &&
       s.isActive &&
+      isGameAllowed(s.gameId) &&
       s.startDate > now
     ).sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
 
