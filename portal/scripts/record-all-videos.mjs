@@ -16,6 +16,8 @@ const VIDEOS = [
   { id: 7, file: 'record-07-roles.mjs', name: '07-roles-admin-vs-cliente.webm', desc: 'Diferencia de Roles: Super Admin vs Cliente' },
   { id: 8, file: 'record-08-mantenimiento.mjs', name: '08-mantenimiento-y-bajas.webm', desc: 'Desasignación y Eliminación de Recursos' },
   { id: 9, file: 'record-09-kiosco-virtual.mjs', name: '09-kiosco-virtual-pc-smart-tv.webm', desc: 'Kiosco Virtual: Consola en Navegador para PC y Smart TV' },
+  { id: 10, file: 'record-10-premios-y-leads.mjs', name: '10-premios-por-puntaje-y-leads.webm', desc: 'Premios por Puntaje, Puntajes Sugeridos y Gestión de Leads' },
+  { id: 11, file: 'record-11-grupos-y-cupo-juegos.mjs', name: '11-grupos-pantallas-y-cupo-juegos.webm', desc: 'Grupos de Pantallas y Cupo Libre de Juegos por Plan' },
 ];
 
 const OUT_DIR = path.resolve(__dirname, '../../docs/videos');

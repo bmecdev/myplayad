@@ -67,15 +67,16 @@ async function run() {
   await setBanner(page, 'Descripción del Servicio', 'Detallando beneficios y alcance para centros comerciales.');
   const descInput = page.locator('textarea').first();
   if (await descInput.isVisible()) {
-    await humanType(page, descInput, 'Paquete comercial con 5 spots publicitarios y acceso al catálogo completo de minijuegos retro.', 30);
+    await humanType(page, descInput, 'Paquete comercial con 5 spots publicitarios, premios por puntaje y 4 juegos a elección del cliente.', 30);
   }
 
-  // 8. Seleccionar Juegos Arcade
-  await setBanner(page, 'Selección de Minijuegos Incluidos', 'Habilitando juegos interactivos para los tótems del cliente.');
-  const selectAllBtn = page.locator('button:has-text("Seleccionar Todos")');
-  if (await selectAllBtn.isVisible()) {
-    await humanClick(page, selectAllBtn, { pauseAfter: 1000 });
+  // 8. Configurar Cupo de Juegos y Permiso de Premios
+  await setBanner(page, 'Cupo de Juegos y Premios & Leads', 'Definiendo cuántos juegos puede elegir el cliente del catálogo y habilitando Premios & Leads.');
+  const maxGamesInput = page.locator('input[type="number"]').nth(1);
+  if (await maxGamesInput.isVisible()) {
+    await humanType(page, maxGamesInput, '4', 60);
   }
+  await page.waitForTimeout(800);
 
   // 9. Guardar Plan
   await setBanner(page, 'Guardando Plan Comercial', 'Registrando el plan en la plataforma MyPlayAd.');
@@ -83,8 +84,19 @@ async function run() {
   await humanClick(page, submitBtn, { pauseAfter: 1500 });
 
   // 10. Resaltar el nuevo plan en la grilla
-  await setBanner(page, '¡Plan Creado Exitosamente!', 'Listo para ser asignado a clientes y contratos comerciales.');
+  await setBanner(page, '¡Plan Creado Exitosamente!', 'Incluye cuota de videos, cupo libre de juegos y módulo de Premios & Leads.');
   await page.waitForTimeout(2000);
+
+  // Limpiar plan temporal creado en el demo para no dejar basura en Staging
+  const createdCard = page.locator('div.glass-card', { hasText: 'Plan Mall Platinum Arcade' }).first();
+  if (await createdCard.isVisible()) {
+    page.once('dialog', (dialog) => dialog.accept());
+    const delBtn = createdCard.locator('button[title="Eliminar Plan"]').first();
+    if (await delBtn.isVisible()) {
+      await delBtn.click();
+      await page.waitForTimeout(600);
+    }
+  }
 
   // Finalizar
   await finalizeVideo(page, context, OUTPUT_FILE);

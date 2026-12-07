@@ -58,6 +58,9 @@ El módulo de pantallas es el corazón operativo del sistema, permitiendo monito
 * **Configuración de Orientación de Pantalla (Vertical 9:16 Tótem vs Horizontal 16:9 TV):** Permite definir la orientación física tanto al crear la pantalla como desde su panel de detalle (`/screens/:id`). Al cambiar la orientación, el Portal actualiza la base de datos y transmite de inmediato una orden MQTT (`SET_ORIENTATION`) a la Raspberry Pi. La consola ejecuta en caliente la transformación de video en Wayland (`wlr-randr`), actualiza el perfil persistente en `~/.config/kanshi/config` y fija `SCREEN_ROTATE` en `/boot/firmware/config.txt`. El reproductor adapta en tiempo real su distribución dual: en modo **Vertical (9:16)** el juego arcade se ubica en la parte superior y los videos abajo; en modo **Horizontal (16:9)** el juego se posiciona a la izquierda y los videos a la derecha en proporción simétrica.
 * **Horario Programado de Energía (Auto Power):** Cada tarjeta muestra el horario diario de encendido y apagado (ej. `08:00 a 22:00` o `Desactivado (24h)`). Al ingresar al detalle de la pantalla (`/screens/:id`), es posible activar o pausar el horario y ajustar las horas de encendido y reposo diario. El sistema envía automáticamente las órdenes HDMI-CEC a la Raspberry Pi para apagar el televisor durante la noche y encenderlo en la mañana.
 * **Vinculación de Consola Hardware (Raspberry Pi):** Badge interactivo con el usuario/ID de la Raspberry Pi física (ej. `consola1`, `consola2`). El Super Admin puede hacer clic en el botón de edición para vincular o actualizar la consola física asignada.
+* **Grupos de Pantallas Multi-tenant (`ScreenGroup`):** Sección dedicada encima del listado de pantallas donde cada cliente puede crear grupos (ej. *"Sede Norte"*, *"Barra Principal"*, *"Todas"*) y asociar una o varias pantallas. Desde cada tarjeta de grupo dispone de dos acciones masivas con sincronización MQTT instantánea:
+  * **🎮 Juego y Premio:** Asigna el mismo juego (y opcionalmente su premio con puntajes sugeridos Fácil/Medio/Difícil) o quita el juego a todas las pantallas del grupo en un solo paso.
+  * **🎬 Videos:** Asigna videos de la biblioteca del cliente en modo *Agregar a los actuales* o *Reemplazar playlist*, validando la cuota `maxVideosPerScreen` en cada pantalla.
 * **Copiado Rápido de SCREEN_ID:** Botón de un solo clic junto al ID de la pantalla que copia el UUID directamente al portapapeles con confirmación visual, facilitando pegarlo en `/boot/firmware/config.txt` al configurar una nueva consola.
 
 ---
@@ -130,10 +133,10 @@ El módulo de planes define las condiciones comerciales y técnicas del servicio
 ![Catálogo de Planes de Suscripción](img/07-plans-catalog.png)
 
 ### Elementos de cada Plan:
-* **Nombre y Slug:** Identificador comercial único (ej. *Plan Básico*, *Plan Pro*, *Plan Enterprise*).
-* **Badge de Videos por Pantalla (`maxVideosPerScreen`):** Cuota estricta y 100% editable de anuncios simultáneos en rotación que cada pantalla vinculada a este plan puede reproducir en su bucle (ej. `3 videos por pantalla`, `7 videos por pantalla` o `15 videos por pantalla`). El sistema no impone mínimos forzados ni límites predeterminados arbitrarios.
-* **Precio Mensual:** Tarifa periódica de suscripción por pantalla o cliente.
-* **Juegos Incluidos:** Catálogo de minijuegos retro habilitados exclusivamente para las pantallas y el Kiosco Virtual de los clientes suscritos a este plan.
+* **Nombre y Slug:** Identificador comercial único (ej. *Plan Básico*, *Plan Arcade Pro*, *Plan VIP Todo Incluido*).
+* **Badge de Videos por Pantalla (`maxVideosPerScreen`):** Cuota estricta y 100% editable de anuncios simultáneos en rotación que cada pantalla vinculada a este plan puede reproducir en su bucle (ej. `5 videos por pantalla`, `15 videos por pantalla` o `25 videos por pantalla`).
+* **Cupo Libre de Juegos (`maxGames`):** Define cuántos juegos puede elegir libremente el cliente desde el catálogo completo (ej. *Hasta 2 juegos a elección*, *Hasta 5 juegos a elección* o *Juegos Ilimitados*). El cliente puede activar y cambiar sus juegos cuando quiera respetando su cupo.
+* **Permiso de Premios & Leads (`allowRewards`):** Controla si los clientes de este plan tienen habilitado el módulo de Premios por Puntaje y Captación de Leads (`Premios & Leads: Sí / No`).
 
 ---
 
@@ -144,10 +147,10 @@ Al pulsar en **Nuevo Plan** o en el botón de edición de un plan existente:
 ![Modal de Creación y Edición de Planes](img/08-plans-new-modal.png)
 
 ### Campos a Configurar:
-1. **Nombre del Plan:** Nombre descriptivo visible para los clientes comerciales.
-2. **Máximo de Videos por Pantalla:** Parámetro numérico clave que regula la cuota de rotación en el reproductor. Es completamente personalizable y persistente en la base de datos para cualquier número entero positivo (sin forzar reajustes a 15).
-3. **Precio ($):** Valor en moneda local o USD.
-4. **Minijuegos Permitidos:** Selección individual o masiva de los minijuegos arcade que se desbloquearán en las pantallas físicas y en el Kiosco Virtual de los clientes vinculados a este plan.
+1. **Nombre del Plan y Slug:** Nombre comercial e identificador único.
+2. **Máximo de Videos por Pantalla (`maxVideosPerScreen`):** Parámetro numérico clave que regula la cuota de rotación en el reproductor.
+3. **Habilitar Premios & Captación de Leads (`allowRewards`):** Interruptor que activa o restringe el módulo `/rewards` y los premios en pantalla para los clientes de este plan.
+4. **Cupo de Juegos del Plan (`maxGames`):** Checkbox **Juegos Ilimitados (Todo el catálogo)** o campo numérico con la cantidad máxima de juegos a elección del cliente. Si se reduce el cupo de un plan, el sistema recorta automáticamente excedentes y desactiva en las pantallas los juegos que ya no estén habilitados.
 
 ---
 
@@ -207,6 +210,7 @@ El catálogo de juegos interactivos muestra la biblioteca completa de experienci
 ![Modal del Minijuego Arcade Jugable](img/11-game-play-modal.png)
 
 * **Juegos Clásicos y Nuevos:** Arkanoid, Circus Charlie, Cyber Canyon, Duck Hunt, Galaga, Space Invaders, Mega Man, OutRun, Pacman, Pinball, Skyroads, Snake Retro y Star Wars Falcon.
+* **Selección Libre por Cupo de Plan (Clientes):** En el encabezado se muestra el contador en vivo (`X / Y juegos activos` o `Juegos Ilimitados`). El cliente puede pulsar **+ Activar en mi Plan** en cualquier juego del catálogo hasta llenar su cupo y **Quitar de mi plan** cuando desee intercambiarlo por otro. Al quitar un juego, se desactiva automáticamente de cualquier pantalla que lo tuviera asignado (con notificación MQTT inmediata).
 * **Compatibilidad Móvil:** Cada juego cuenta con sus controladores web optimizados (joystick analógico, pad direccional de 4 vías o botones de acción hápticos) y su respectiva integración WebRTC de latencia cero.
 
 ---
@@ -223,7 +227,7 @@ El módulo **Kiosco Virtual** (accesible desde la barra lateral o mediante el bo
 ### 12.1. Segmentación Inteligente por Rol de Usuario
 
 * **Para Clientes Comerciales (`ROLE_CLIENT`):**
-  * **Filtrado Estricto de Minijuegos:** El selector de juegos solo muestra los títulos arcade incluidos en el plan de suscripción contratado (`currentUser.plan.games`), impidiendo el acceso a juegos no contratados.
+  * **Filtrado Estricto de Minijuegos:** El selector de juegos muestra exactamente los títulos arcade activados por el cliente en **Juegos de mi Plan** (`selectedGames`) o el catálogo completo si su plan es ilimitado (`maxGames = null`).
   * **Asociación Automática de Pantallas y Videos:** Carga automáticamente las pantallas registradas por el cliente y reproduce exclusivamente la lista de videos publicitarios aprobados y asignados a esa pantalla.
 * **Para Super Administradores (`SUPER_ADMIN`):**
   * **Acceso Total al Catálogo:** Acceso ilimitado a los 13 minijuegos retro del sistema.
@@ -248,11 +252,28 @@ El módulo **Kiosco Virtual** (accesible desde la barra lateral o mediante el bo
 
 El módulo de **Premios y Leads** convierte las pantallas arcade de MyPlayAd en potentes herramientas de captación de clientes en el punto de venta (restaurantes, cafés, bares, ferias y locales comerciales). Permite al cliente premiar a los jugadores que superen una meta de puntaje a cambio de sus datos de contacto (Nombre, Correo, WhatsApp) y autorización para recibir promociones.
 
-### 13.1. Configuración del Premio por Pantalla
-Desde el panel de detalle de una pantalla (`/screens/:id`), al cambiar o programar un juego:
-1. Activa la casilla **🎁 Premio por Puntaje**.
+### 13.1. Configuración del Premio por Pantalla o por Grupo
+Desde el panel de detalle de una pantalla (`/screens/:id`) —pulsando el botón directo **🎁 Configurar Premio** (o dentro de **Cambiar Juego / Programar Juego**)—, o de forma masiva desde un **Grupo de Pantallas** (`/screens` → **🎮 Juego y Premio**):
+1. Activa la casilla **🎁 Habilitar Premio / Premio por Puntaje** (disponible si el plan tiene `allowRewards` activo).
 2. **Título del Premio:** Escribe el beneficio que entregarás al cliente (ej: *"1 Café Americano Gratis"*, *"15% de Descuento en la Cuenta"* o *"1 Porción de Papas"*).
-3. **Puntaje Mínimo:** Define el reto que el jugador debe alcanzar o superar en el juego arcade (ej: 100 puntos).
+3. **Puntaje Mínimo y Botones de Referencia Sugerida:** Puedes escribir el puntaje manualmente o hacer clic en uno de los 3 botones sugeridos calibrados para cada juego (**🟢 Fácil**, **🟡 Medio**, **🔴 Difícil**):
+
+| Juego | 🟢 Fácil | 🟡 Medio | 🔴 Difícil |
+| :--- | :---: | :---: | :---: |
+| **Snake** | 80 | 200 | 450 |
+| **Arkanoid** | 250 | 750 | 1,800 |
+| **Space Invaders** | 300 | 900 | 2,200 |
+| **Pac-Man** | 1,000 | 3,500 | 8,000 |
+| **Star Wars: Falcon** | 1,000 | 3,000 | 7,500 |
+| **Circus Charlie** | 1,500 | 5,000 | 12,000 |
+| **Mega Man** | 1,500 | 4,500 | 10,000 |
+| **SkyRoads** | 1,500 | 4,500 | 10,000 |
+| **Cyber Canyon** | 2,000 | 6,000 | 15,000 |
+| **Pinball** | 2,000 | 6,000 | 15,000 |
+| **Galaga** | 2,500 | 7,500 | 18,000 |
+| **Duck Hunt** | 3,500 | 10,000 | 22,000 |
+| **OutRun** | 5,000 | 15,000 | 35,000 |
+
 4. **Minutos para Canjear:** Ventana de tiempo estricta para redimir el premio en caja (por defecto 15 minutos, máximo 120 min).
 
 ### 13.2. Experiencia del Jugador en su Móvil
@@ -278,26 +299,28 @@ En el menú lateral del Portal, tanto el cliente como sus cajeros tienen acceso 
    * **Expirado (`EXPIRED`):** Advierte si el tiempo límite del reloj regresivo concluyó.
 3. Al hacer clic en canjear, el código queda "quemado" de forma irreversible en la base de datos.
 
-### 13.4. Aislamiento Multi-tenant y Descarga de Base de Datos
-* **Privacidad Estricta Multi-tenant:** Cada cliente (`User`) es dueño exclusivo de sus pantallas y sus jugadores. Ningún cliente puede ver, buscar ni validar los leads o premios de otro establecimiento.
+### 13.4. Aislamiento Multi-tenant, Edición de Datos y Descarga de Base de Datos
+* **Privacidad Estricta Multi-tenant:** Cada cliente (`User`) es dueño exclusivo de sus pantallas y sus jugadores. Ningún cliente puede ver, buscar, editar ni validar los leads o premios de otro establecimiento.
+* **Vista Global para Super Admin:** El Super Administrador cuenta con un **filtro desplegable por Cliente**, un buscador en tabla y la columna **Cliente** (visible en la tabla, en la ficha de canje y en el CSV exportado).
+* **Corrección de Datos del Jugador (`✏️`):** Si el jugador digitó mal su nombre, correo electrónico o número de WhatsApp en el celular, el cliente puede corregirlo desde el botón de edición de cada fila sin alterar el código ni la constancia legal de aceptación de términos.
 * **Descarga en Excel / CSV:** La tabla de jugadores incluye el botón **"Descargar Leads (Excel / CSV)"**. El cliente puede descargar en un solo clic su base de datos completa con nombres, emails, números de WhatsApp y fechas para realizar campañas de fidelización o difusión por sus propios medios (WhatsApp Business, Mailchimp, etc.).
 
 ---
 
 ## 14. Videotutoriales Interactivos y Flujos de Negocio Paso a Paso
 
-Para facilitar la capacitación de nuevos administradores y la inducción de clientes comerciales, el portal cuenta con una **suite completa de 9 cápsulas de video tutorial** grabadas en alta resolución (1440x900). 
+Para facilitar la capacitación de nuevos administradores y la inducción de clientes comerciales, el portal cuenta con una **suite completa de 11 cápsulas de video tutorial** grabadas en alta resolución.
 
 Cada video incluye:
 * **Cursor interactivo animado:** Muestra desplazamientos fluidos y ondas de clic (*ripple*) sobre los controles clave.
 * **Banners informativos en tiempo real:** Subtítulos al pie de la pantalla que explican la lógica de negocio y las validaciones de cada paso.
 * **Pausas pedagógicas:** Tiempos de lectura calibrados para asimilar las respuestas del sistema.
 
-### 13.1. Catálogo de Videotutoriales
+### 14.1. Catálogo de Videotutoriales
 
 | # | Cápsula / Archivo | Tamaño | Duración | Descripción y Flujo Cubierto |
 |---|---|---|---|---|
-| **01** | `videos/01-creacion-planes-comerciales.webm` | 2.19 MB | ~33s | **Creación y Configuración de Planes Comerciales:** Cimiento del negocio. Muestra cómo crear un paquete comercial, fijar la cuota estricta `maxVideosPerScreen` (5 videos) y seleccionar los juegos arcade autorizados. |
+| **01** | `videos/01-creacion-planes-comerciales.webm` | 2.41 MB | ~34s | **Creación y Configuración de Planes Comerciales:** Configuración de `maxVideosPerScreen`, cupo libre de juegos (`maxGames` o Ilimitados) y permiso de Premios & Leads (`allowRewards`). |
 | **02** | `videos/02-alta-pantalla-kiosco.webm` | 2.76 MB | ~40s | **Alta y Configuración de Pantalla (Kiosco Físico):** Registro del tótem comercial, vinculación de la consola Raspberry Pi 5 (`consoleId`), horarios diarios HDMI-CEC (08:00 a 22:00) y copia de `SCREEN_ID`. |
 | **03** | `videos/03-alta-cliente-y-asignacion.webm` | 2.12 MB | ~30s | **Alta de Cliente Comercial y Asignación de Recursos:** Creación de cuenta de anunciante (`cliente_titan`), vinculación de su plan comercial, vigencia del contrato mediante el atajo `+1 Año` y asignación de la pantalla creada. |
 | **04** | `videos/04-subida-videos-y-cuotas.webm` | 1.64 MB | ~25s | **Subida de Videos Publicitarios y Validación de Cuotas:** Carga de spot en MP4, selección del cliente y pantalla propietaria, y demostración del indicador de cuota (`X / 5 videos usados`) para evitar sobrecupos. |
@@ -305,9 +328,11 @@ Cada video incluye:
 | **06** | `videos/06-control-remoto-hdmi-ota.webm` | 2.04 MB | ~30s | **Control Remoto HDMI-CEC y Actualizaciones OTA:** Envío de órdenes masivas MQTT de encendido y apagado (*Encender Todas* / *Apagar Todas*) y despliegue remoto de software a las consolas sin visitas técnicas. |
 | **07** | `videos/07-roles-admin-vs-cliente.webm` | 2.16 MB | ~30s | **Diferencia de Roles (Super Admin vs. Cliente):** Demostración del acceso irrestricto del Super Admin frente a la vista limpia, privada y aislada del Cliente (que solo ve sus pantallas y cuota disponible). |
 | **08** | `videos/08-mantenimiento-y-bajas.webm` | 2.45 MB | ~31s | **Desasignación y Eliminación de Recursos:** Ciclo completo de bajas. Retiro de video de rotación (liberando cuota), borrado definitivo de spot, cancelación de programación arcade, baja de pantalla física y cierre de cuenta de cliente y plan. |
-| **09** | `videos/09-kiosco-virtual-pc-smart-tv.webm` | 2.99 MB | ~26s | **Kiosco Virtual en Navegador (PC y Smart TV):** Demostración de la consola digital signage dual sin hardware Raspberry Pi, conmutador de orientaciones (16:9 y 9:16 Tótem), filtrado de juegos por plan y rotación comercial activa. |
+| **09** | `videos/09-kiosco-virtual-pc-smart-tv.webm` | 2.99 MB | ~26s | **Kiosco Virtual en Navegador (PC y Smart TV):** Demostración de la consola digital signage dual sin hardware Raspberry Pi, conmutador de orientaciones (16:9 y 9:16 Tótem), filtrado de juegos seleccionados por el cliente y rotación comercial activa. |
+| **10** | `videos/10-premios-por-puntaje-y-leads.webm` | 2.82 MB | ~35s | **Premios por Puntaje, Puntajes Sugeridos y Leads (`/rewards`):** Botón directo *Configurar Premio* con botones sugeridos Fácil/Medio/Difícil, validación en mostrador por código o email, filtro Super Admin por cliente, edición de datos de leads y exportación CSV. |
+| **11** | `videos/11-grupos-pantallas-y-cupo-juegos.webm` | 2.85 MB | ~34s | **Grupos de Pantallas y Cupo Libre de Juegos:** Selección libre del cliente en `/games` respetando su cupo, creación de un Grupo de Pantallas en `/screens` y asignación masiva de *Juego y Premio* y *Videos*. |
 
-### 13.2. Automatización y Regeneración con Playwright
+### 14.2. Automatización y Regeneración con Playwright
 
 Las grabaciones y capturas de pantalla son 100% reproducibles mediante scripts automatizados con Playwright:
 
@@ -318,22 +343,12 @@ cd portal && PORTAL_URL=https://portal.myplayad.com npx playwright test tests/fr
 # Compilar la documentación Markdown a Word (.docx) con formato ejecutivo:
 python3 docs/scripts/md_to_docx.py
 
-# Grabar la serie completa de los 9 videotutoriales en secuencia:
+# Grabar la serie completa de los 11 videotutoriales en secuencia:
 cd portal && node scripts/record-all-videos.mjs
 
 # Grabar una cápsula específica individualmente:
-cd portal && node scripts/record-09-kiosco-virtual.mjs
-```
-
-# Grabar una cápsula específica individualmente:
-cd portal && node scripts/record-01-planes.mjs
-cd portal && node scripts/record-02-pantalla.mjs
-cd portal && node scripts/record-03-cliente.mjs
-cd portal && node scripts/record-04-videos.mjs
-cd portal && node scripts/record-05-juegos.mjs
-cd portal && node scripts/record-06-control-remoto.mjs
-cd portal && node scripts/record-07-roles.mjs
-cd portal && node scripts/record-08-mantenimiento.mjs
+cd portal && node scripts/record-10-premios-y-leads.mjs
+cd portal && node scripts/record-11-grupos-y-cupo-juegos.mjs
 ```
 
 Los videos generados se guardan automáticamente en la carpeta `docs/videos/` listos para ser reproducidos en navegadores web modernos o integrados en plataformas de capacitación y marketing.

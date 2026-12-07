@@ -359,16 +359,24 @@ Para salvaguardar la privacidad comercial y evitar que videos de un cliente se r
 
 MyPlayAd incorpora un motor integral de gamificación y generación de prospectos comerciales que premia a los usuarios que superan récords de puntuación en las pantallas físicas:
 
-1. **Configuración Dinámica:**
-   * Cada pantalla permite configurar incentivos por juego: título del premio (ej: *"1 Café Gratis"*), puntuación mínima requerida y minutos de vigencia para canje inmediato.
+1. **Configuración Dinámica y Puntajes Sugeridos:**
+   * Cada pantalla (o **Grupo de Pantallas**) permite configurar incentivos por juego: título del premio (ej: *"1 Café Gratis"*), puntuación mínima requerida (con referencias calibradas **Fácil / Medio / Difícil** para los 13 juegos) y minutos de vigencia para canje inmediato.
+   * El Super Administrador controla por Plan (`allowRewards`) qué niveles de suscripción tienen habilitado este módulo.
 2. **Captación de Datos y Consentimiento Legal:**
    * Tras superar el récord, el smartphone del jugador presenta un formulario protegido contra zoom donde captura Nombre, Email, WhatsApp y aceptación obligatoria de la política de tratamiento de datos personales y recepción de promociones.
-3. **Validación Antifraude en Punto de Venta:**
+3. **Validación Antifraude en Punto de Venta y Edición de Leads:**
    * El sistema emite un código alfanumérico único (ej: `WIN-8392`) con temporizador regresivo visible en el móvil.
-   * El comerciante busca y valida el código o correo desde el Portal (`/rewards`), quemando el código para evitar reutilizaciones posteriores o capturas de pantalla de otros días.
+   * El comerciante busca y valida el código o correo desde el Portal (`/rewards`), quemando el código para evitar reutilizaciones posteriores o capturas de pantalla de otros días. También puede corregir nombre, correo o WhatsApp si el jugador cometió un error de digitación.
 4. **Exportación y Aislamiento:**
-   * Arquitectura multi-tenant absoluta: cada cliente solo puede consultar, validar y exportar los prospectos generados en sus propios kioscos.
+   * Arquitectura multi-tenant absoluta: cada cliente solo puede consultar, validar, editar y exportar los prospectos generados en sus propios kioscos. El Super Admin dispone de filtro global por cliente.
    * Botón de descarga en formato CSV / Excel listo para campañas de difusión externa.
+
+---
+
+## 11. Cupo Libre de Juegos por Plan y Grupos de Pantallas
+
+* **Selección Libre de Juegos (`maxGames`):** Cada plan define la cantidad máxima de juegos simultáneos que el cliente puede activar del catálogo completo (o acceso ilimitado en planes VIP). El cliente activa o cambia sus juegos libremente desde `/games` y el sistema sincroniza sus pantallas y Kiosco Virtual al instante, desactivando automáticamente cualquier juego que deje de estar habilitado.
+* **Grupos de Pantallas (`ScreenGroup`):** Los clientes con múltiples sedes o televisores pueden agrupar sus pantallas y aplicar masivamente **Juego y Premio** o **Videos** (en modo agregar o reemplazar) con sincronización MQTT en tiempo real, conservando la libertad de ajustar cualquier pantalla individualmente.
 
 
 
