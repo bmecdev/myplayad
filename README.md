@@ -74,6 +74,16 @@ El repositorio cuenta con un ciclo de despliegue continuo (CI/CD) automatizado c
 | **Staging** (Pruebas) | `staging`, `feat/**`, `fix/**`, `game/**` | Push a la rama (`deploy-staging.yml`) | `/var/www/myplayad-staging/`<br>`/opt/myplayad-staging/` | 🖥️ Pantallas: `https://dev.myplayad.com/<slug>/`<br>📱 Controles: `https://dev-controllers.myplayad.com/<slug>/`<br>🎛️ Portal: `https://dev-portal.myplayad.com`<br>🎬 Videos: `https://dev-videos.myplayad.com` |
 | **Producción** | `main` | Push o Merge a `main` (`deploy.yml`) | `/var/www/myplayad/` (frontend)<br>`/opt/myplayad/` (backend) | 🖥️ Pantallas: `https://myplayad.com`<br>📱 Controles: `https://controllers.myplayad.com/<slug>/`<br>🎛️ Portal: `https://portal.myplayad.com`<br>🎬 Videos: `https://videos.myplayad.com` |
 
+### 🧪 Usuarios de Prueba en Staging (`https://dev-portal.myplayad.com`)
+
+| Usuario | Contraseña | Rol | Nombre / Negocio | Plan en Staging | Pantallas |
+| :--- | :--- | :--- | :--- | :--- | :---: |
+| `cliente_cafe` | `prueba123` | `CLIENT` | Café Retro Arcade | Plan Básico | 1 |
+| `cliente_mall` | `prueba123` | `CLIENT` | Centro Comercial Andino | Plan VIP Todo Incluido | 2 |
+| `cliente_terraza` | `prueba123` | `CLIENT` | Restaurante La Terraza | Plan Arcade Pro | 2 |
+
+> *(Las credenciales de `SUPER_ADMIN` se gestionan mediante variables de entorno del servidor.)*
+
 ### 🔄 Diagrama del Ciclo de Vida
 
 ```mermaid
