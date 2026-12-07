@@ -14,6 +14,8 @@ import {
   Smartphone,
   Sparkles,
   Keyboard,
+  Plus,
+  MinusCircle,
 } from 'lucide-react';
 import { ARCADE_GAMES_CATALOG, getGameUrl, getControllerUrl, CatalogGame } from '@/lib/gamesCatalog';
 
@@ -22,13 +24,17 @@ type UserSession = {
   role: 'SUPER_ADMIN' | 'CLIENT';
   plan?: {
     name: string;
+    maxGames?: number | null;
   } | null;
+  selectedGames?: { id: string; slug: string; name: string }[];
 };
 
 export default function GamesPage() {
   const [games, setGames] = useState<CatalogGame[]>([]);
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
   const [loading, setLoading] = useState(true);
+  const [togglingGameId, setTogglingGameId] = useState<string | null>(null);
+  const [selectionError, setSelectionError] = useState<string | null>(null);
   const [activeGame, setActiveGame] = useState<CatalogGame | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isIframeLoading, setIsIframeLoading] = useState(true);
@@ -136,6 +142,33 @@ export default function GamesPage() {
   };
 
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
+  const hasPlan = Boolean(currentUser?.plan);
+  const isUnlimitedPlan = hasPlan && currentUser?.plan?.maxGames === null;
+  const maxGames = currentUser?.plan?.maxGames ?? 0;
+  const selectedCount = games.filter((g) => g.isIncluded).length;
+
+  const handleToggleGame = async (game: CatalogGame, action: 'ADD' | 'REMOVE') => {
+    if (!game.id) return;
+    setTogglingGameId(game.id);
+    setSelectionError(null);
+    try {
+      const res = await fetch('/api/games/selection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gameId: game.id, action }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSelectionError(data.error || 'No se pudo actualizar tu selección de juegos.');
+        return;
+      }
+      await fetchData();
+    } catch (err: any) {
+      setSelectionError(err.message || 'Error de conexión');
+    } finally {
+      setTogglingGameId(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -144,29 +177,62 @@ export default function GamesPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
             <Gamepad2 className="w-8 h-8 text-green-500" />
-            {isSuperAdmin ? 'Catálogo de Juegos' : 'Juegos de tu Plan'}
+            {isSuperAdmin ? 'Catálogo de Juegos' : 'Juegos de mi Plan'}
           </h1>
           <p className="text-muted-foreground mt-2">
             {isSuperAdmin
               ? 'Haz clic en cualquier juego para abrirlo y probarlo en vivo con teclado o móvil.'
-              : `Catálogo de juegos según tu suscripción (${currentUser?.plan?.name || 'Sin Plan'}).`}
+              : isUnlimitedPlan
+              ? `Tu plan (${currentUser?.plan?.name}) incluye acceso ilimitado a todos los juegos del catálogo.`
+              : hasPlan
+              ? `Elige hasta ${maxGames} juego(s) del catálogo para usar en tus pantallas. Puedes cambiarlos cuando quieras.`
+              : 'No tienes un plan asignado aún. Contacta al administrador.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {isSuperAdmin ? (
             <div className="bg-green-500/10 text-green-400 px-4 py-2 rounded-xl flex items-center gap-2 border border-green-500/20 text-sm font-medium">
-              <Database className="w-4 h-4" /> 13 Juegos Arcade Disponibles
+              <Database className="w-4 h-4" /> {games.length} Juegos Arcade Disponibles
             </div>
           ) : (
             currentUser?.plan && (
-              <div className="bg-emerald-500/10 text-emerald-400 px-4 py-2 rounded-xl flex items-center gap-2 border border-emerald-500/20 text-sm font-medium">
-                <CheckCircle2 className="w-4 h-4" /> {currentUser.plan.name}
-              </div>
+              <>
+                <div className="bg-emerald-500/10 text-emerald-400 px-4 py-2 rounded-xl flex items-center gap-2 border border-emerald-500/20 text-sm font-medium">
+                  <CheckCircle2 className="w-4 h-4" /> {currentUser.plan.name}
+                </div>
+                <div
+                  className={`px-4 py-2 rounded-xl flex items-center gap-2 border text-sm font-bold ${
+                    isUnlimitedPlan
+                      ? 'bg-cyan-500/10 text-cyan-300 border-cyan-500/20'
+                      : selectedCount >= maxGames
+                      ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                      : 'bg-green-500/10 text-green-300 border-green-500/20'
+                  }`}
+                >
+                  <Gamepad2 className="w-4 h-4" />
+                  {isUnlimitedPlan
+                    ? 'Juegos Ilimitados'
+                    : `${selectedCount} / ${maxGames} juegos activos`}
+                </div>
+              </>
             )
           )}
         </div>
       </div>
+
+      {selectionError && (
+        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-center justify-between gap-3">
+          <span>{selectionError}</span>
+          <button
+            type="button"
+            onClick={() => setSelectionError(null)}
+            className="text-xs underline hover:text-white cursor-pointer"
+          >
+            Cerrar
+          </button>
+        </div>
+      )}
 
       {/* Grid de Juegos */}
       {loading ? (
@@ -178,6 +244,8 @@ export default function GamesPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {games.map((game) => {
             const hasAccess = isSuperAdmin || game.isIncluded;
+            const canSelectMore = !isSuperAdmin && hasPlan && !isUnlimitedPlan && !game.isIncluded && selectedCount < maxGames;
+            const isBusy = togglingGameId === game.id;
 
             return (
               <div
@@ -191,7 +259,9 @@ export default function GamesPage() {
                 className={`glass-card rounded-2xl p-6 relative group border transition-all flex flex-col justify-between ${
                   hasAccess
                     ? 'border-green-500/20 hover:border-green-500/60 hover:shadow-[0_0_30px_rgba(34,197,94,0.15)] hover:-translate-y-1 cursor-pointer bg-gradient-to-br from-white/[0.03] to-transparent'
-                    : 'border-white/5 opacity-50 bg-black/40 cursor-not-allowed'
+                    : canSelectMore
+                    ? 'border-white/10 hover:border-emerald-500/40 bg-black/30'
+                    : 'border-white/5 opacity-60 bg-black/40'
                 }`}
               >
                 <div>
@@ -206,7 +276,7 @@ export default function GamesPage() {
                           className={`text-xl font-bold tracking-tight transition-colors ${
                             hasAccess
                               ? 'text-white group-hover:text-green-400'
-                              : 'text-slate-400'
+                              : 'text-slate-300'
                           }`}
                         >
                           {game.name}
@@ -223,13 +293,13 @@ export default function GamesPage() {
                     </div>
 
                     {!hasAccess ? (
-                      <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                        <Lock className="w-3.5 h-3.5" /> Bloqueado
+                      <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-white/10">
+                        {canSelectMore ? 'Disponible' : <><Lock className="w-3.5 h-3.5 text-amber-400" /> Cupo lleno</>}
                       </span>
                     ) : (
                       !isSuperAdmin && (
                         <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Habilitado
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Activo
                         </span>
                       )
                     )}
@@ -250,23 +320,54 @@ export default function GamesPage() {
                 </div>
 
                 {/* Botón de Acción */}
-                <div className="mt-5 pt-4 border-t border-white/5">
+                <div className="mt-5 pt-4 border-t border-white/5 flex flex-col gap-2">
                   {hasAccess ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setIsIframeLoading(true);
+                          setActiveGame(game);
+                        }}
+                        className="w-full py-2.5 px-4 rounded-xl bg-green-500/15 hover:bg-green-500 text-green-400 hover:text-black font-semibold text-sm border border-green-500/30 flex items-center justify-center gap-2 transition-all duration-200 group-hover:bg-green-500 group-hover:text-black shadow-sm cursor-pointer"
+                      >
+                        <Play className="w-4 h-4 fill-current" />
+                        Jugar Ahora
+                      </button>
+                      {!isSuperAdmin && hasPlan && !isUnlimitedPlan && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleGame(game, 'REMOVE');
+                          }}
+                          className="w-full py-2 px-3 rounded-xl bg-white/[0.03] hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 text-xs font-medium border border-white/10 hover:border-rose-500/30 flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <MinusCircle className="w-3.5 h-3.5" />
+                          {isBusy ? 'Actualizando...' : 'Quitar de mi plan'}
+                        </button>
+                      )}
+                    </>
+                  ) : canSelectMore ? (
                     <button
                       type="button"
+                      disabled={isBusy}
                       onClick={(e) => {
                         e.stopPropagation();
-                        setIsIframeLoading(true);
-                        setActiveGame(game);
+                        handleToggleGame(game, 'ADD');
                       }}
-                      className="w-full py-2.5 px-4 rounded-xl bg-green-500/15 hover:bg-green-500 text-green-400 hover:text-black font-semibold text-sm border border-green-500/30 flex items-center justify-center gap-2 transition-all duration-200 group-hover:bg-green-500 group-hover:text-black shadow-sm cursor-pointer"
+                      className="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 shadow-lg shadow-emerald-500/20"
                     >
-                      <Play className="w-4 h-4 fill-current" />
-                      Jugar Ahora
+                      <Plus className="w-4 h-4" />
+                      {isBusy ? 'Activando...' : 'Activar en mi Plan'}
                     </button>
                   ) : (
                     <div className="text-center text-xs text-muted-foreground py-2 font-medium">
-                      Disponible al actualizar de plan
+                      {hasPlan
+                        ? `Cupo lleno (${selectedCount}/${maxGames}). Quita otro juego para activar este.`
+                        : 'Sin plan asignado'}
                     </div>
                   )}
                 </div>

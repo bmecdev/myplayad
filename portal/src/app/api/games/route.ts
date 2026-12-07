@@ -39,21 +39,25 @@ export async function GET(request: Request) {
     });
 
     const isClient = currentUser.role === 'CLIENT';
-    const allowedGameIds = new Set(currentUser.plan?.games?.map(g => g.id) || []);
+    const hasPlan = Boolean(currentUser.plan);
+    const isUnlimitedPlan = hasPlan && currentUser.plan?.maxGames === null;
+    const selectedGameIds = new Set((currentUser.selectedGames || []).map(g => g.id));
 
     const url = new URL(request.url);
     const showAll = url.searchParams.get('all') === 'true';
 
-    // Si es CLIENT y no solicita catálogo completo para visualización, devolver sólo sus juegos permitidos
+    // Si es CLIENT y no solicita catálogo completo para visualización, devolver sólo sus juegos activos
     if (isClient && !showAll) {
-      const permittedGames = allGames.filter(g => allowedGameIds.has(g.id));
+      if (!hasPlan) return NextResponse.json([]);
+      if (isUnlimitedPlan) return NextResponse.json(allGames);
+      const permittedGames = allGames.filter(g => selectedGameIds.has(g.id));
       return NextResponse.json(permittedGames);
     }
 
     // Si solicita catálogo completo o es SUPER_ADMIN
     const responseGames = allGames.map(g => ({
       ...g,
-      isIncluded: !isClient || allowedGameIds.has(g.id),
+      isIncluded: !isClient || (hasPlan && (isUnlimitedPlan || selectedGameIds.has(g.id))),
     }));
 
     return NextResponse.json(responseGames);

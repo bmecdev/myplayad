@@ -43,17 +43,24 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       );
     }
 
-    // 3. Si es CLIENT, validar que el juego esté permitido en su plan
+    // 3. Si es CLIENT, validar que tenga plan y que el juego esté en su selección (o plan ilimitado)
     if (currentUser.role === 'CLIENT') {
-      const allowedGameIds = currentUser.plan?.games?.map(g => g.id) || [];
-      if (!allowedGameIds.includes(gameId)) {
+      if (!currentUser.plan) {
         return NextResponse.json(
-          {
-            error:
-              'Este juego no está disponible en tu plan actual. Contacta al administrador para subir de plan.',
-          },
+          { error: 'No tienes un plan asignado. Contacta al administrador.' },
           { status: 403 }
         );
+      }
+      if (currentUser.plan.maxGames !== null) {
+        const selectedGameIds = (currentUser.selectedGames || []).map(g => g.id);
+        if (!selectedGameIds.includes(gameId)) {
+          return NextResponse.json(
+            {
+              error: `Este juego no está activado en tu selección. Actívalo primero en "Juegos de mi Plan" (límite: ${currentUser.plan.maxGames} juegos).`,
+            },
+            { status: 403 }
+          );
+        }
       }
       if (Boolean(rewardEnabled) && !currentUser.plan?.allowRewards) {
         return NextResponse.json(

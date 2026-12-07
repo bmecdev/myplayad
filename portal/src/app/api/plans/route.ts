@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { name, slug, description, maxVideosPerScreen, allowRewards, gameIds } = body;
+    const { name, slug, description, maxVideosPerScreen, maxGames, allowRewards, gameIds } = body;
 
     if (!name) {
       return NextResponse.json({ error: 'El nombre del plan es obligatorio' }, { status: 400 });
@@ -70,6 +70,12 @@ export async function POST(request: Request) {
         slug: cleanSlug,
         description: description ? String(description).trim() : null,
         maxVideosPerScreen: Number(maxVideosPerScreen) > 0 ? Math.floor(Number(maxVideosPerScreen)) : 15,
+        maxGames:
+          maxGames === null || maxGames === ''
+            ? null
+            : Number(maxGames) > 0
+            ? Math.floor(Number(maxGames))
+            : 3,
         allowRewards: allowRewards !== undefined ? Boolean(allowRewards) : true,
         games: Array.isArray(gameIds) && gameIds.length > 0
           ? {

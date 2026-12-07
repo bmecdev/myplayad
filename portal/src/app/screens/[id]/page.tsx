@@ -1093,8 +1093,14 @@ export default function ScreenDetailPage() {
               <div>
                 <label className="block text-sm font-medium mb-1">Seleccionar Juego</label>
                 {games.length === 0 ? (
-                  <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-300 text-xs">
-                    No tienes juegos habilitados en tu plan actual. Contacta al administrador para activar juegos.
+                  <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-300 text-xs space-y-2">
+                    <p>No tienes juegos activados aún en tu selección.</p>
+                    <Link
+                      href="/games"
+                      className="inline-block underline font-semibold text-amber-200 hover:text-white"
+                    >
+                      Ir a Juegos de mi Plan para elegir tus juegos →
+                    </Link>
                   </div>
                 ) : (
                   <select 
@@ -1226,8 +1232,14 @@ export default function ScreenDetailPage() {
               <div>
                 <label className="block text-sm font-medium mb-1">Seleccionar Juego</label>
                 {games.length === 0 ? (
-                  <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-300 text-xs">
-                    No tienes juegos habilitados en tu plan actual. Contacta al administrador para activar juegos.
+                  <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-300 text-xs space-y-2">
+                    <p>No tienes juegos activados aún en tu selección.</p>
+                    <Link
+                      href="/games"
+                      className="inline-block underline font-semibold text-amber-200 hover:text-white"
+                    >
+                      Ir a Juegos de mi Plan para elegir tus juegos →
+                    </Link>
                   </div>
                 ) : (
                   <select 

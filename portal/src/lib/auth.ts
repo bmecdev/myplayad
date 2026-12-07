@@ -122,35 +122,38 @@ export async function ensureSuperAdminAndDefaultPlans() {
         data: {
           name: 'Plan Básico',
           slug: 'basic',
-          description: 'Acceso a juegos arcade esenciales (Snake y Arkanoid).',
+          description: 'Permite elegir hasta 2 juegos del catálogo arcade.',
           maxVideosPerScreen: 15,
+          maxGames: 2,
           games: {
             connect: basicGames.map(g => ({ id: g.id }))
           }
         }
       });
 
-      // Plan Pro: Básico + Invaders y Galaga
+      // Plan Pro: Hasta 5 juegos a elección
       const proGames = [snakeGame, arkanoidGame, invadersGame, galagaGame].filter(Boolean) as { id: string }[];
       await prisma.plan.create({
         data: {
           name: 'Plan Arcade Pro',
           slug: 'pro',
-          description: 'Acceso al catálogo arcade ampliado (Snake, Arkanoid, Invaders, Galaga).',
+          description: 'Permite elegir hasta 5 juegos del catálogo arcade.',
           maxVideosPerScreen: 8,
+          maxGames: 5,
           games: {
             connect: proGames.map(g => ({ id: g.id }))
           }
         }
       });
 
-      // Plan VIP / Enterprise: Todos los juegos disponibles
+      // Plan VIP / Enterprise: Juegos ilimitados
       await prisma.plan.create({
         data: {
           name: 'Plan VIP Todo Incluido',
           slug: 'vip',
           description: 'Acceso ilimitado a todos los juegos arcade presentes y futuros de MyPlayAd.',
           maxVideosPerScreen: 25,
+          maxGames: null,
           games: {
             connect: allGames.map(g => ({ id: g.id }))
           }
@@ -177,6 +180,7 @@ export async function getCurrentUser() {
     const user = await prisma.user.findUnique({
       where: { id: payload.userId },
       include: {
+        selectedGames: true,
         plan: {
           include: {
             games: true
@@ -203,6 +207,7 @@ export async function getUserFromApiRequest(req: { cookies: Partial<{ [key: stri
     const user = await prisma.user.findUnique({
       where: { id: payload.userId },
       include: {
+        selectedGames: true,
         plan: {
           include: {
             games: true

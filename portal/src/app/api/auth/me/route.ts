@@ -22,6 +22,7 @@ export async function GET() {
               slug: user.plan.slug,
               description: user.plan.description,
               maxVideosPerScreen: user.plan.maxVideosPerScreen,
+              maxGames: user.plan.maxGames,
               allowRewards: user.plan.allowRewards,
               games: user.plan.games.map(g => ({
                 id: g.id,
@@ -30,6 +31,11 @@ export async function GET() {
               })),
             }
           : null,
+        selectedGames: (user.selectedGames || []).map(g => ({
+          id: g.id,
+          name: g.name,
+          slug: g.slug,
+        })),
       },
     });
   } catch (error) {

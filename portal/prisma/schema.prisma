@@ -33,6 +33,7 @@ model User {
   videos          Video[]
   updateSchedules UpdateSchedule[]
   rewardLeads     RewardLead[]
+  selectedGames   Game[]
   
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -44,6 +45,7 @@ model Plan {
   slug                String   @unique
   description         String?
   maxVideosPerScreen  Int      @default(15)
+  maxGames            Int?     @default(3) // null = ilimitados (todos los juegos del catálogo)
   allowRewards        Boolean  @default(true)
   
   games       Game[]
@@ -78,16 +80,17 @@ model Screen {
 }
 
 model Game {
-  id          String      @id @default(uuid())
-  name        String      // e.g. "Snake", "Invaders"
-  slug        String      @unique // e.g. "snake"
-  description String?
+  id              String      @id @default(uuid())
+  name            String      // e.g. "Snake", "Invaders"
+  slug            String      @unique // e.g. "snake"
+  description     String?
   
-  plans       Plan[]
-  schedules   Schedule[]
+  plans           Plan[]
+  selectedByUsers User[]
+  schedules       Schedule[]
   
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
 }
 
 model Video {

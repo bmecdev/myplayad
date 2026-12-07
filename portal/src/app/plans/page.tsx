@@ -15,6 +15,7 @@ type PlanItem = {
   slug: string;
   description?: string | null;
   maxVideosPerScreen?: number;
+  maxGames?: number | null;
   allowRewards?: boolean;
   games: Game[];
   _count?: {
@@ -24,7 +25,6 @@ type PlanItem = {
 
 export default function PlansPage() {
   const [plans, setPlans] = useState<PlanItem[]>([]);
-  const [allGames, setAllGames] = useState<Game[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Modal State
@@ -35,29 +35,23 @@ export default function PlansPage() {
     slug: '',
     description: '',
     maxVideosPerScreen: 15,
+    unlimitedGames: false,
+    maxGames: 3,
     allowRewards: true,
-    gameIds: [] as string[],
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fetchData = async () => {
     try {
-      const [plansRes, gamesRes] = await Promise.all([
-        fetch('/api/plans'),
-        fetch('/api/games?all=true'),
-      ]);
+      const plansRes = await fetch('/api/plans');
 
       if (plansRes.ok) {
         const plansData = await plansRes.json();
         setPlans(plansData);
       }
-      if (gamesRes.ok) {
-        const gamesData = await gamesRes.json();
-        setAllGames(gamesData);
-      }
     } catch (err) {
-      console.error('Error fetching plans/games:', err);
+      console.error('Error fetching plans:', err);
     } finally {
       setLoading(false);
     }
@@ -74,8 +68,9 @@ export default function PlansPage() {
       slug: '',
       description: '',
       maxVideosPerScreen: 15,
+      unlimitedGames: false,
+      maxGames: 3,
       allowRewards: true,
-      gameIds: [],
     });
     setError(null);
     setIsModalOpen(true);
@@ -88,37 +83,12 @@ export default function PlansPage() {
       slug: plan.slug,
       description: plan.description || '',
       maxVideosPerScreen: plan.maxVideosPerScreen ?? 15,
+      unlimitedGames: plan.maxGames === null,
+      maxGames: plan.maxGames ?? 3,
       allowRewards: plan.allowRewards ?? true,
-      gameIds: plan.games.map((g) => g.id),
     });
     setError(null);
     setIsModalOpen(true);
-  };
-
-  const toggleGameSelection = (gameId: string) => {
-    setFormData((prev) => {
-      const exists = prev.gameIds.includes(gameId);
-      return {
-        ...prev,
-        gameIds: exists
-          ? prev.gameIds.filter((id) => id !== gameId)
-          : [...prev.gameIds, gameId],
-      };
-    });
-  };
-
-  const selectAllGames = () => {
-    setFormData((prev) => ({
-      ...prev,
-      gameIds: allGames.map((g) => g.id),
-    }));
-  };
-
-  const clearAllGames = () => {
-    setFormData((prev) => ({
-      ...prev,
-      gameIds: [],
-    }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -131,8 +101,12 @@ export default function PlansPage() {
       const method = editingPlan ? 'PUT' : 'POST';
 
       const payload = {
-        ...formData,
+        name: formData.name,
+        slug: formData.slug,
+        description: formData.description,
         maxVideosPerScreen: Math.max(1, formData.maxVideosPerScreen || 1),
+        maxGames: formData.unlimitedGames ? null : Math.max(1, formData.maxGames || 1),
+        allowRewards: formData.allowRewards,
       };
 
       const res = await fetch(url, {
@@ -183,7 +157,7 @@ export default function PlansPage() {
             <Award className="w-8 h-8 text-emerald-400" /> Planes de Suscripción
           </h1>
           <p className="text-muted-foreground mt-2">
-            Configura qué juegos arcade tiene habilitados cada cliente según el plan contratado.
+            Define la cantidad de juegos que puede elegir cada cliente del catálogo, el límite de videos y el módulo de premios por plan.
           </p>
         </div>
         <button
@@ -245,23 +219,19 @@ export default function PlansPage() {
                   </span>
                 </div>
 
-                <div className="space-y-2 mb-6">
-                  <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                    <Gamepad2 className="w-4 h-4 text-emerald-400" />
-                    Juegos Incluidos ({plan.games.length}):
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
-                    {plan.games.map((g) => (
-                      <span
-                        key={g.id}
-                        className="text-xs px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 font-medium"
-                      >
-                        {g.name}
-                      </span>
-                    ))}
-                    {plan.games.length === 0 && (
-                      <span className="text-xs text-amber-400/80 italic">Ningún juego asignado aún.</span>
-                    )}
+                <div className="mb-6 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-3">
+                  <Gamepad2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <div>
+                    <div className="text-sm font-bold text-emerald-300">
+                      {plan.maxGames === null
+                        ? 'Juegos Ilimitados (Catálogo completo)'
+                        : `Hasta ${plan.maxGames ?? 3} juego${(plan.maxGames ?? 3) === 1 ? '' : 's'} a elección`}
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      {plan.maxGames === null
+                        ? 'El cliente tiene acceso libre a todos los juegos disponibles.'
+                        : 'El cliente elige y cambia sus juegos libremente desde el catálogo.'}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -382,50 +352,48 @@ export default function PlansPage() {
                 />
               </div>
 
-              {/* Selección de Juegos Incluidos */}
-              <div>
-                <div className="flex justify-between items-center mb-2">
-                  <label className="block text-xs font-medium uppercase tracking-wider text-slate-300">
-                    Juegos Habilitados ({formData.gameIds.length}/{allGames.length})
-                  </label>
-                  <div className="flex gap-2 text-xs">
-                    <button
-                      type="button"
-                      onClick={selectAllGames}
-                      className="text-emerald-400 hover:underline"
-                    >
-                      Todos
-                    </button>
-                    <span>•</span>
-                    <button
-                      type="button"
-                      onClick={clearAllGames}
-                      className="text-muted-foreground hover:underline"
-                    >
-                      Ninguno
-                    </button>
+              {/* Cupo de Juegos del Plan */}
+              <div className="p-3.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-sm font-semibold text-emerald-300 flex items-center gap-1.5">
+                      <Gamepad2 className="w-4 h-4" /> Juegos Ilimitados (Todo el catálogo)
+                    </span>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Activa esto para dar acceso a todos los juegos presentes y futuros sin límite.
+                    </p>
                   </div>
+                  <input
+                    type="checkbox"
+                    checked={formData.unlimitedGames}
+                    onChange={(e) => setFormData({ ...formData, unlimitedGames: e.target.checked })}
+                    className="w-5 h-5 rounded accent-emerald-500 cursor-pointer shrink-0"
+                  />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-black/30 rounded-xl border border-white/5">
-                  {allGames.map((game) => {
-                    const isSelected = formData.gameIds.includes(game.id);
-                    return (
-                      <div
-                        key={game.id}
-                        onClick={() => toggleGameSelection(game.id)}
-                        className={`p-2.5 rounded-xl border cursor-pointer transition-all flex items-center justify-between text-xs font-medium ${
-                          isSelected
-                            ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
-                            : 'bg-white/[0.02] border-white/5 text-slate-400 hover:bg-white/5'
-                        }`}
-                      >
-                        <span className="truncate">{game.name}</span>
-                        {isSelected && <Check className="w-4 h-4 text-emerald-400 flex-shrink-0" />}
-                      </div>
-                    );
-                  })}
-                </div>
+                {!formData.unlimitedGames && (
+                  <div className="pt-2 border-t border-emerald-500/20">
+                    <label className="block text-xs font-medium uppercase tracking-wider text-slate-300 mb-1">
+                      Cantidad Máxima de Juegos a Elección
+                    </label>
+                    <input
+                      required
+                      type="number"
+                      min="1"
+                      max="100"
+                      placeholder="3"
+                      value={formData.maxGames === 0 ? '' : formData.maxGames}
+                      onChange={(e) => {
+                        const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
+                        setFormData({ ...formData, maxGames: isNaN(val) ? 0 : val });
+                      }}
+                      className="w-full bg-black/40 border border-emerald-500/30 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                    />
+                    <p className="text-[11px] text-muted-foreground mt-1">
+                      El cliente podrá elegir hasta esta cantidad de juegos desde el catálogo y cambiarlos cuando quiera.
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="flex gap-3 justify-end pt-4 border-t border-white/5">

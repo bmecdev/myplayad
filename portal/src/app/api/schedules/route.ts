@@ -64,17 +64,24 @@ export async function POST(request: Request) {
       );
     }
 
-    // Si programa un juego, verificar que su plan lo permita
+    // Si programa un juego, verificar que su plan lo permita (ilimitado o en su selección)
     if (currentUser.role === 'CLIENT' && gameId) {
-      const allowedGameIds = currentUser.plan?.games?.map(g => g.id) || [];
-      if (!allowedGameIds.includes(gameId)) {
+      if (!currentUser.plan) {
         return NextResponse.json(
-          {
-            error:
-              'Este juego no está disponible en tu plan actual. Contacta al administrador para subir de plan.',
-          },
+          { error: 'No tienes un plan asignado. Contacta al administrador.' },
           { status: 403 }
         );
+      }
+      if (currentUser.plan.maxGames !== null) {
+        const selectedGameIds = (currentUser.selectedGames || []).map(g => g.id);
+        if (!selectedGameIds.includes(gameId)) {
+          return NextResponse.json(
+            {
+              error: `Este juego no está activado en tu selección. Actívalo primero en "Juegos de mi Plan" (límite: ${currentUser.plan.maxGames} juegos).`,
+            },
+            { status: 403 }
+          );
+        }
       }
       if (Boolean(rewardEnabled) && !currentUser.plan?.allowRewards) {
         return NextResponse.json(
