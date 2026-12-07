@@ -47,7 +47,11 @@ export async function POST(request: Request) {
     const screen = await prisma.screen.findUnique({
       where: { id: screenId },
       include: {
-        user: true,
+        user: {
+          include: {
+            plan: true,
+          },
+        },
       },
     });
 
@@ -56,6 +60,15 @@ export async function POST(request: Request) {
         NextResponse.json(
           { error: 'Pantalla no válida o no tiene cliente asignado' },
           { status: 404 }
+        )
+      );
+    }
+
+    if (screen.user?.plan && !screen.user.plan.allowRewards) {
+      return setCorsHeaders(
+        NextResponse.json(
+          { error: 'Los premios no están habilitados para este establecimiento.' },
+          { status: 403 }
         )
       );
     }

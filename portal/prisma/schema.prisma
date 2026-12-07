@@ -44,6 +44,7 @@ model Plan {
   slug                String   @unique
   description         String?
   maxVideosPerScreen  Int      @default(15)
+  allowRewards        Boolean  @default(true)
   
   games       Game[]
   users       User[]

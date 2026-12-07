@@ -55,6 +55,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           { status: 403 }
         );
       }
+      if (Boolean(rewardEnabled) && !currentUser.plan?.allowRewards) {
+        return NextResponse.json(
+          {
+            error:
+              'Tu plan actual no incluye el módulo de Premios y Leads. Contacta al administrador para habilitarlo.',
+          },
+          { status: 403 }
+        );
+      }
     }
 
     const now = new Date();
@@ -145,6 +154,91 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error removing game:', error);
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const currentUser = await getCurrentUser();
+    if (!currentUser) {
+      return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    }
+
+    const { id: screenId } = await params;
+    const body = await request.json();
+    const { rewardEnabled, rewardMinScore, rewardTitle, rewardExpireMinutes } = body;
+
+    const screen = await prisma.screen.findUnique({
+      where: { id: screenId },
+    });
+
+    if (!screen) {
+      return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+    }
+
+    if (currentUser.role === 'CLIENT' && screen.userId !== currentUser.id) {
+      return NextResponse.json(
+        { error: 'Acceso denegado. No tienes permisos para gestionar esta pantalla.' },
+        { status: 403 }
+      );
+    }
+
+    if (currentUser.role === 'CLIENT' && Boolean(rewardEnabled) && !currentUser.plan?.allowRewards) {
+      return NextResponse.json(
+        {
+          error:
+            'Tu plan actual no incluye el módulo de Premios y Leads. Contacta al administrador para habilitarlo.',
+        },
+        { status: 403 }
+      );
+    }
+
+    const now = new Date();
+    const activeSchedule = await prisma.schedule.findFirst({
+      where: {
+        screenId,
+        gameId: { not: null },
+        isActive: true,
+        startDate: { lte: now },
+        OR: [{ endDate: null }, { endDate: { gt: now } }],
+      },
+      orderBy: { startDate: 'desc' },
+    });
+
+    if (!activeSchedule) {
+      return NextResponse.json(
+        { error: 'No hay ningún juego activo en esta pantalla para configurar un premio.' },
+        { status: 404 }
+      );
+    }
+
+    if (Boolean(rewardEnabled) && (!rewardTitle || !String(rewardTitle).trim())) {
+      return NextResponse.json(
+        { error: 'Debes indicar el título o descripción del premio.' },
+        { status: 400 }
+      );
+    }
+
+    const parsedMinScore = Math.max(1, parseInt(String(rewardMinScore ?? 100), 10) || 100);
+    const parsedExpireMinutes = Math.min(120, Math.max(1, parseInt(String(rewardExpireMinutes ?? 15), 10) || 15));
+
+    const updated = await prisma.schedule.update({
+      where: { id: activeSchedule.id },
+      data: {
+        rewardEnabled: Boolean(rewardEnabled),
+        rewardMinScore: parsedMinScore,
+        rewardTitle: rewardTitle ? String(rewardTitle).trim() : null,
+        rewardExpireMinutes: parsedExpireMinutes,
+      },
+      include: { game: true },
+    });
+
+    await publishSyncEvent(screenId);
+
+    return NextResponse.json({ success: true, schedule: updated });
+  } catch (error) {
+    console.error('Error updating reward config:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

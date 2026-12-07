@@ -38,7 +38,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
     const { id } = await params;
     const body = await request.json();
-    const { name, slug, description, maxVideosPerScreen, gameIds } = body;
+    const { name, slug, description, maxVideosPerScreen, allowRewards, gameIds } = body;
 
     const existingPlan = await prisma.plan.findUnique({ where: { id } });
     if (!existingPlan) {
@@ -51,6 +51,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (maxVideosPerScreen !== undefined) {
       const parsedMax = Number(maxVideosPerScreen);
       if (parsedMax > 0) updateData.maxVideosPerScreen = Math.floor(parsedMax);
+    }
+    if (allowRewards !== undefined) {
+      updateData.allowRewards = Boolean(allowRewards);
     }
     if (slug) {
       const cleanSlug = String(slug).trim();

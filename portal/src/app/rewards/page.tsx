@@ -48,6 +48,12 @@ export default function RewardsPage() {
   const [loading, setLoading] = useState(true);
   const [searchFilter, setSearchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [clientFilter, setClientFilter] = useState('all');
+  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [clients, setClients] = useState<{ id: string; name: string; username: string }[]>([]);
+
+  const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
+  const planAllowsRewards = isSuperAdmin || (currentUser?.plan ? currentUser.plan.allowRewards !== false : true);
 
   // Redimir / Buscar en caja
   const [claimInput, setClaimInput] = useState('');
@@ -55,12 +61,35 @@ export default function RewardsPage() {
   const [foundLead, setFoundLead] = useState<RewardLead | null>(null);
   const [claimResult, setClaimResult] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  useEffect(() => {
+    const fetchUserAndClients = async () => {
+      try {
+        const meRes = await fetch('/api/auth/me');
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          setCurrentUser(meData.user);
+          if (meData.user?.role === 'SUPER_ADMIN') {
+            const usersRes = await fetch('/api/users');
+            if (usersRes.ok) {
+              const usersData = await usersRes.json();
+              setClients(usersData.filter((u: any) => u.role === 'CLIENT'));
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Error loading user session:', err);
+      }
+    };
+    fetchUserAndClients();
+  }, []);
+
   const fetchLeads = async () => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
-      if (searchFilter) params.append('search', searchFilter);
+      if (searchFilter.trim()) params.append('search', searchFilter.trim());
       if (statusFilter !== 'all') params.append('status', statusFilter);
+      if (isSuperAdmin && clientFilter !== 'all') params.append('clientId', clientFilter);
 
       const res = await fetch(`/api/rewards/leads?${params.toString()}`);
       if (res.ok) {
@@ -76,7 +105,7 @@ export default function RewardsPage() {
 
   useEffect(() => {
     fetchLeads();
-  }, [statusFilter]);
+  }, [statusFilter, clientFilter, isSuperAdmin]);
 
   const handleSearchClaim = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,19 +164,26 @@ export default function RewardsPage() {
   const exportToCSV = () => {
     if (leads.length === 0) return;
 
-    const headers = ['Nombre', 'Email', 'WhatsApp', 'Juego', 'Puntaje', 'Premio', 'Estado', 'Fecha Registro', 'Fecha Canje', 'Pantalla'];
-    const rows = leads.map(l => [
-      `"${l.name}"`,
-      `"${l.email}"`,
-      `"${l.whatsapp}"`,
-      `"${l.gameSlug}"`,
-      l.score,
-      `"${l.rewardTitle}"`,
-      l.status,
-      `"${new Date(l.createdAt).toLocaleString()}"`,
-      l.redeemedAt ? `"${new Date(l.redeemedAt).toLocaleString()}"` : '""',
-      `"${l.screen?.name || ''}"`
-    ]);
+    const headers = isSuperAdmin
+      ? ['Cliente', 'Código', 'Nombre', 'Email', 'WhatsApp', 'Juego', 'Puntaje', 'Premio', 'Estado', 'Fecha Registro', 'Fecha Canje', 'Pantalla']
+      : ['Código', 'Nombre', 'Email', 'WhatsApp', 'Juego', 'Puntaje', 'Premio', 'Estado', 'Fecha Registro', 'Fecha Canje', 'Pantalla'];
+
+    const rows = leads.map(l => {
+      const base = [
+        `"${l.code}"`,
+        `"${l.name}"`,
+        `"${l.email}"`,
+        `"${l.whatsapp}"`,
+        `"${l.gameSlug}"`,
+        l.score,
+        `"${l.rewardTitle}"`,
+        l.status,
+        `"${new Date(l.createdAt).toLocaleString()}"`,
+        l.redeemedAt ? `"${new Date(l.redeemedAt).toLocaleString()}"` : '""',
+        `"${l.screen?.name || ''}"`
+      ];
+      return isSuperAdmin ? [`"${l.user?.name || ''}"`, ...base] : base;
+    });
 
     const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
@@ -182,6 +218,16 @@ export default function RewardsPage() {
           Descargar Leads (Excel / CSV)
         </button>
       </div>
+
+        {/* Aviso si el plan del cliente no incluye Premios */}
+        {!planAllowsRewards && (
+          <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-sm flex items-center gap-3">
+            <AlertCircle className="w-5 h-5 shrink-0" />
+            <span>
+              Tu plan actual (<strong>{currentUser?.plan?.name}</strong>) no tiene habilitado el módulo de <strong>Premios por Puntaje</strong>. Contacta al administrador para activarlo en tu plan.
+            </span>
+          </div>
+        )}
 
       {/* Módulo de Validación Rápida en Caja / Mostrador */}
       <div className="glass-card rounded-2xl p-6 border border-amber-500/20 bg-gradient-to-br from-amber-500/5 to-transparent">
@@ -250,6 +296,9 @@ export default function RewardsPage() {
               <div>
                 <span className="text-xs text-muted-foreground block">Premio a Entregar:</span>
                 <span className="font-bold text-amber-300 text-base">{foundLead.rewardTitle}</span>
+                {isSuperAdmin && foundLead.user?.name && (
+                  <div className="text-xs text-cyan-400 mt-1">Cliente: {foundLead.user.name}</div>
+                )}
               </div>
               <div>
                 <span className="text-xs text-muted-foreground block">Jugador:</span>
@@ -289,7 +338,41 @@ export default function RewardsPage() {
             Base de Datos de Jugadores ({leads.length})
           </h2>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+            {/* Buscador en la tabla */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                fetchLeads();
+              }}
+              className="relative flex-1 sm:flex-initial"
+            >
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Filtrar nombre, email, código..."
+                value={searchFilter}
+                onChange={(e) => setSearchFilter(e.target.value)}
+                className="w-full sm:w-56 bg-slate-900 border border-slate-700 rounded-xl pl-8 pr-3 py-2 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+              />
+            </form>
+
+            {/* Filtro por Cliente (Solo Super Admin) */}
+            {isSuperAdmin && (
+              <select
+                value={clientFilter}
+                onChange={(e) => setClientFilter(e.target.value)}
+                className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-cyan-400"
+              >
+                <option value="all">Todos los clientes</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.username})
+                  </option>
+                ))}
+              </select>
+            )}
+
             {/* Filtro de Estado */}
             <select
               value={statusFilter}
@@ -325,6 +408,7 @@ export default function RewardsPage() {
               <thead className="text-xs uppercase bg-slate-900/60 text-slate-400 border-b border-slate-800">
                 <tr>
                   <th className="px-4 py-3">Código</th>
+                  {isSuperAdmin && <th className="px-4 py-3">Cliente</th>}
                   <th className="px-4 py-3">Jugador</th>
                   <th className="px-4 py-3">WhatsApp / Tel</th>
                   <th className="px-4 py-3">Juego / Pts</th>
@@ -337,6 +421,13 @@ export default function RewardsPage() {
                 {leads.map((lead) => (
                   <tr key={lead.id} className="hover:bg-slate-900/30 transition-colors">
                     <td className="px-4 py-3 font-mono font-bold text-amber-400">{lead.code}</td>
+                    {isSuperAdmin && (
+                      <td className="px-4 py-3">
+                        <span className="text-xs px-2 py-0.5 rounded-md bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 font-medium">
+                          {lead.user?.name || 'Sin cliente'}
+                        </span>
+                      </td>
+                    )}
                     <td className="px-4 py-3">
                       <div className="font-medium text-white">{lead.name}</div>
                       <div className="text-xs text-slate-400">{lead.email}</div>

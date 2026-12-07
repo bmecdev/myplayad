@@ -28,6 +28,7 @@ type UserSession = {
   plan?: {
     id: string;
     name: string;
+    allowRewards?: boolean;
   } | null;
 };
 
@@ -61,6 +62,7 @@ export default function Sidebar() {
   };
 
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
+  const canUseRewards = isSuperAdmin || (currentUser?.plan ? currentUser.plan.allowRewards !== false : true);
 
   const menuItems = [
     { name: 'Dashboard', href: '/', icon: LayoutDashboard },
@@ -72,7 +74,7 @@ export default function Sidebar() {
         ]
       : []),
     { name: isSuperAdmin ? 'Juegos' : 'Juegos de mi Plan', href: '/games', icon: Gamepad2 },
-    { name: 'Premios & Leads', href: '/rewards', icon: Gift },
+    ...(canUseRewards ? [{ name: 'Premios & Leads', href: '/rewards', icon: Gift }] : []),
     { name: 'Videos', href: '/videos', icon: Film },
     { name: 'Kiosco Virtual', href: '/demo', icon: Tv },
   ];

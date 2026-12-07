@@ -21,6 +21,8 @@ export async function GET() {
               name: user.plan.name,
               slug: user.plan.slug,
               description: user.plan.description,
+              maxVideosPerScreen: user.plan.maxVideosPerScreen,
+              allowRewards: user.plan.allowRewards,
               games: user.plan.games.map(g => ({
                 id: g.id,
                 name: g.name,

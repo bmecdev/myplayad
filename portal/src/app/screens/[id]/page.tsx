@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Monitor, ArrowLeft, Film, Gamepad2, Trash2, Upload, Loader2, CheckCircle2, AlertCircle, Calendar, RefreshCw, Power, RotateCw, Cpu, Copy, Check, Clock, Sun, Moon, Save, Unlink, Smartphone, Tv } from 'lucide-react';
+import { Monitor, ArrowLeft, Film, Gamepad2, Trash2, Upload, Loader2, CheckCircle2, AlertCircle, Calendar, RefreshCw, Power, RotateCw, Cpu, Copy, Check, Clock, Sun, Moon, Save, Unlink, Smartphone, Tv, Gift } from 'lucide-react';
 import Link from 'next/link';
 import UpdateModal from '@/components/UpdateModal';
 
@@ -77,6 +77,13 @@ export default function ScreenDetailPage() {
   const [rewardMinScore, setRewardMinScore] = useState(100);
   const [rewardTitle, setRewardTitle] = useState('');
   const [rewardExpireMinutes, setRewardExpireMinutes] = useState(15);
+  const [isRewardModalOpen, setIsRewardModalOpen] = useState(false);
+  const [savingReward, setSavingReward] = useState(false);
+  const [rewardError, setRewardError] = useState<string | null>(null);
+
+  const canUseRewards =
+    currentUser?.role === 'SUPER_ADMIN' ||
+    (currentUser?.plan ? currentUser.plan.allowRewards !== false : true);
 
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   
@@ -241,7 +248,7 @@ export default function ScreenDetailPage() {
         gameId: selectedGameId,
         startDate: assignStartDate ? new Date(assignStartDate).toISOString() : undefined,
         endDate: assignEndDate ? new Date(assignEndDate).toISOString() : undefined,
-        rewardEnabled,
+        rewardEnabled: canUseRewards ? rewardEnabled : false,
         rewardMinScore,
         rewardTitle,
         rewardExpireMinutes,
@@ -265,7 +272,7 @@ export default function ScreenDetailPage() {
         startDate: new Date(scheduleStartDate).toISOString(),
         endDate: scheduleEndDate ? new Date(scheduleEndDate).toISOString() : undefined,
         isActive: true,
-        rewardEnabled,
+        rewardEnabled: canUseRewards ? rewardEnabled : false,
         rewardMinScore,
         rewardTitle,
         rewardExpireMinutes,
@@ -274,6 +281,35 @@ export default function ScreenDetailPage() {
     
     setIsScheduleModalOpen(false);
     fetchScreenData();
+  };
+
+  const handleSaveReward = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingReward(true);
+    setRewardError(null);
+    try {
+      const res = await fetch(`/api/screens/${screenId}/game`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rewardEnabled,
+          rewardMinScore,
+          rewardTitle,
+          rewardExpireMinutes,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setRewardError(data.error || 'Error al guardar la configuración del premio');
+        return;
+      }
+      setIsRewardModalOpen(false);
+      fetchScreenData();
+    } catch (err: any) {
+      setRewardError(err.message || 'Error de conexión');
+    } finally {
+      setSavingReward(false);
+    }
   };
 
   const handleTogglePower = async () => {
@@ -665,11 +701,16 @@ export default function ScreenDetailPage() {
                           Finaliza: {new Date(activeGameSchedule.endDate).toLocaleString()}
                         </p>
                       )}
-                      {(activeGameSchedule as any).rewardEnabled && (activeGameSchedule as any).rewardTitle && (
-                        <div className="mt-2 inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-medium">
+                      {(activeGameSchedule as any).rewardEnabled && (activeGameSchedule as any).rewardTitle ? (
+                        <div className="mt-2 inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-medium">
                           <span>🎁 Premio activo:</span>
                           <strong>{(activeGameSchedule as any).rewardTitle}</strong>
-                          <span className="text-slate-400">({(activeGameSchedule as any).rewardMinScore}+ pts)</span>
+                          <span className="text-slate-300">({(activeGameSchedule as any).rewardMinScore}+ pts • {(activeGameSchedule as any).rewardExpireMinutes ?? 15} min)</span>
+                        </div>
+                      ) : (
+                        <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/60 border border-white/5 text-slate-400 text-xs">
+                          <Gift className="w-3.5 h-3.5 text-slate-500" />
+                          <span>Sin premio por puntaje configurado</span>
                         </div>
                       )}
                     </div>
@@ -678,7 +719,19 @@ export default function ScreenDetailPage() {
                 <p className="text-sm text-gray-400">
                   Esta pantalla mostrará este juego. Si hay videos, se mostrarán en la parte inferior o cuando el usuario no esté jugando.
                 </p>
-                <div className="pt-4 border-t border-white/5 flex gap-3">
+                <div className="pt-4 border-t border-white/5 flex flex-wrap gap-3">
+                  {canUseRewards && (
+                    <button
+                      onClick={() => {
+                        setRewardError(null);
+                        setIsRewardModalOpen(true);
+                      }}
+                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2 rounded-xl transition-colors font-bold text-sm inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Gift className="w-4 h-4" />
+                      Configurar Premio
+                    </button>
+                  )}
                   <button 
                     onClick={() => setIsGameModalOpen(true)}
                     className="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-xl transition-colors font-medium text-sm"
@@ -1087,13 +1140,20 @@ export default function ScreenDetailPage() {
                   <input
                     type="checkbox"
                     id="rewardToggleGame"
-                    checked={rewardEnabled}
+                    disabled={!canUseRewards}
+                    checked={canUseRewards && rewardEnabled}
                     onChange={(e) => setRewardEnabled(e.target.checked)}
-                    className="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 cursor-pointer"
+                    className="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   />
                 </div>
 
-                {rewardEnabled && (
+                {!canUseRewards && (
+                  <p className="text-[11px] text-amber-300/80 pt-1">
+                    Tu plan actual no incluye Premios por Puntaje. Contacta al administrador para habilitarlo.
+                  </p>
+                )}
+
+                {canUseRewards && rewardEnabled && (
                   <div className="space-y-3 pt-2 border-t border-amber-500/20 text-xs">
                     <div>
                       <label className="block text-slate-300 font-medium mb-1">Título / Descripción del Premio</label>
@@ -1214,13 +1274,20 @@ export default function ScreenDetailPage() {
                   <input
                     type="checkbox"
                     id="rewardToggleSchedule"
-                    checked={rewardEnabled}
+                    disabled={!canUseRewards}
+                    checked={canUseRewards && rewardEnabled}
                     onChange={(e) => setRewardEnabled(e.target.checked)}
-                    className="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 cursor-pointer"
+                    className="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   />
                 </div>
 
-                {rewardEnabled && (
+                {!canUseRewards && (
+                  <p className="text-[11px] text-amber-300/80 pt-1">
+                    Tu plan actual no incluye Premios por Puntaje. Contacta al administrador para habilitarlo.
+                  </p>
+                )}
+
+                {canUseRewards && rewardEnabled && (
                   <div className="space-y-3 pt-2 border-t border-amber-500/20 text-xs">
                     <div>
                       <label className="block text-slate-300 font-medium mb-1">Título / Descripción del Premio</label>
@@ -1588,6 +1655,108 @@ export default function ScreenDetailPage() {
                   className="bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-xl transition-colors font-medium text-sm shadow-lg shadow-purple-500/20"
                 >
                   {consoleSubmitting ? 'Guardando...' : 'Guardar Consola'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Directo de Configuración de Premio por Puntaje */}
+      {isRewardModalOpen && activeGameSchedule && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="glass rounded-2xl w-full max-w-md p-6 shadow-2xl border border-amber-500/20">
+            <h2 className="text-xl font-bold mb-1 flex items-center gap-2 text-amber-400">
+              <Gift className="w-5 h-5" /> Configurar Premio por Puntaje
+            </h2>
+            <p className="text-xs text-muted-foreground mb-4">
+              Juego activo: <strong className="text-white">{activeGameSchedule.game?.name}</strong>
+            </p>
+
+            {rewardError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs">
+                {rewardError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveReward} className="space-y-4">
+              <div className="p-4 rounded-xl border border-amber-500/20 bg-amber-500/5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-sm font-bold text-amber-400 block">Habilitar Premio</span>
+                    <span className="text-xs text-muted-foreground">
+                      Al superar los puntos, el jugador registra sus datos y recibe un código único.
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    id="rewardToggleDirect"
+                    checked={rewardEnabled}
+                    onChange={(e) => setRewardEnabled(e.target.checked)}
+                    className="w-5 h-5 rounded text-amber-500 focus:ring-amber-400 cursor-pointer"
+                  />
+                </div>
+
+                {rewardEnabled && (
+                  <div className="space-y-3 pt-3 border-t border-amber-500/20 text-xs">
+                    <div>
+                      <label className="block text-slate-300 font-medium mb-1">Título / Descripción del Premio</label>
+                      <input
+                        type="text"
+                        placeholder="Ej: 1 Café Gratis o 15% de Descuento"
+                        value={rewardTitle}
+                        onChange={(e) => setRewardTitle(e.target.value)}
+                        required={rewardEnabled}
+                        className="w-full bg-black/50 border border-amber-500/30 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-slate-300 font-medium mb-1">Puntaje Mínimo</label>
+                        <input
+                          type="number"
+                          min={1}
+                          required={rewardEnabled}
+                          value={rewardMinScore}
+                          onChange={(e) => setRewardMinScore(parseInt(e.target.value, 10) || 1)}
+                          className="w-full bg-black/50 border border-amber-500/30 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-300 font-medium mb-1">Minutos para Canjear</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={120}
+                          required={rewardEnabled}
+                          value={rewardExpireMinutes}
+                          onChange={(e) => setRewardExpireMinutes(parseInt(e.target.value, 10) || 15)}
+                          className="w-full bg-black/50 border border-amber-500/30 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-400"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-400 italic">
+                      * El código generado (ej. WIN-7K42) expira automáticamente tras el tiempo configurado y solo puede canjearse una vez en el módulo Premios &amp; Leads.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex gap-3 justify-end pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsRewardModalOpen(false)}
+                  disabled={savingReward}
+                  className="px-4 py-2 rounded-xl hover:bg-white/5 transition-colors text-sm"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingReward}
+                  className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-xl transition-colors text-sm disabled:opacity-50 cursor-pointer"
+                >
+                  {savingReward ? 'Guardando...' : 'Guardar Premio'}
                 </button>
               </div>
             </form>

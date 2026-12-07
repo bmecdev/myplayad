@@ -30,6 +30,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             isActive: true,
             planStartsAt: true,
             planEndsAt: true,
+            plan: {
+              select: {
+                allowRewards: true,
+              },
+            },
           },
         },
       },
@@ -215,7 +220,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         const gamesBase = isDevEnv ? 'https://dev.myplayad.com' : 'https://games.myplayad.com';
         responseData.type = 'game';
         responseData.url = `${gamesBase}/${currentSchedule.game.slug}/?screenId=${screenId}&v=44`;
-        if (currentSchedule.rewardEnabled && currentSchedule.rewardTitle) {
+        const planAllowsRewards = screen?.user?.plan ? screen.user.plan.allowRewards : true;
+        if (planAllowsRewards && currentSchedule.rewardEnabled && currentSchedule.rewardTitle) {
           responseData.reward = {
             enabled: true,
             minScore: currentSchedule.rewardMinScore,

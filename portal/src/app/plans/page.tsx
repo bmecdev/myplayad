@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Award, Plus, Trash2, Edit2, Gamepad2, Users, Check, Film } from 'lucide-react';
+import { Award, Plus, Trash2, Edit2, Gamepad2, Users, Check, Film, Gift } from 'lucide-react';
 
 type Game = {
   id: string;
@@ -15,6 +15,7 @@ type PlanItem = {
   slug: string;
   description?: string | null;
   maxVideosPerScreen?: number;
+  allowRewards?: boolean;
   games: Game[];
   _count?: {
     users: number;
@@ -34,6 +35,7 @@ export default function PlansPage() {
     slug: '',
     description: '',
     maxVideosPerScreen: 15,
+    allowRewards: true,
     gameIds: [] as string[],
   });
   const [submitting, setSubmitting] = useState(false);
@@ -72,6 +74,7 @@ export default function PlansPage() {
       slug: '',
       description: '',
       maxVideosPerScreen: 15,
+      allowRewards: true,
       gameIds: [],
     });
     setError(null);
@@ -85,6 +88,7 @@ export default function PlansPage() {
       slug: plan.slug,
       description: plan.description || '',
       maxVideosPerScreen: plan.maxVideosPerScreen ?? 15,
+      allowRewards: plan.allowRewards ?? true,
       gameIds: plan.games.map((g) => g.id),
     });
     setError(null);
@@ -224,10 +228,20 @@ export default function PlansPage() {
                   {plan.description || 'Sin descripción.'}
                 </p>
 
-                <div className="flex items-center gap-2 mb-4">
+                <div className="flex flex-wrap items-center gap-2 mb-4">
                   <span className="text-xs px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-300 border border-blue-500/20 font-medium flex items-center gap-1.5">
                     <Film className="w-3.5 h-3.5 text-blue-400" />
                     {plan.maxVideosPerScreen ?? 15} videos por pantalla
+                  </span>
+                  <span
+                    className={`text-xs px-2.5 py-1 rounded-lg border font-medium flex items-center gap-1.5 ${
+                      plan.allowRewards !== false
+                        ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+                        : 'bg-slate-800/60 text-slate-400 border-white/5'
+                    }`}
+                  >
+                    <Gift className="w-3.5 h-3.5" />
+                    {plan.allowRewards !== false ? 'Premios & Leads: Sí' : 'Premios & Leads: No'}
                   </span>
                 </div>
 
@@ -347,6 +361,24 @@ export default function PlansPage() {
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   className="w-full bg-black/40 border border-slate-700/80 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 min-h-[70px]"
+                />
+              </div>
+
+              {/* Permiso de Premios y Leads */}
+              <div className="p-3.5 rounded-xl border border-amber-500/20 bg-amber-500/5 flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-sm font-semibold text-amber-300 flex items-center gap-1.5">
+                    <Gift className="w-4 h-4" /> Habilitar Premios &amp; Captación de Leads
+                  </span>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    Permite a los clientes de este plan configurar premios por puntaje, generar códigos de canje y descargar sus leads.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={formData.allowRewards}
+                  onChange={(e) => setFormData({ ...formData, allowRewards: e.target.checked })}
+                  className="w-5 h-5 rounded accent-amber-500 cursor-pointer shrink-0"
                 />
               </div>
 

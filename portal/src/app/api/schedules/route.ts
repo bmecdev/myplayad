@@ -76,6 +76,15 @@ export async function POST(request: Request) {
           { status: 403 }
         );
       }
+      if (Boolean(rewardEnabled) && !currentUser.plan?.allowRewards) {
+        return NextResponse.json(
+          {
+            error:
+              'Tu plan actual no incluye el módulo de Premios y Leads. Contacta al administrador para habilitarlo.',
+          },
+          { status: 403 }
+        );
+      }
     }
 
     // Si programa un video, verificar límites del plan y segmentación estricta por cliente
