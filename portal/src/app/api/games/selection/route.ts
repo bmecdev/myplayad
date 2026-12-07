@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
+import { syncUserScreenGames } from '@/lib/gameQuota';
 
 // POST /api/games/selection -> Activar o desactivar un juego en el cupo del cliente
 export async function POST(request: Request) {
@@ -84,7 +85,7 @@ export async function POST(request: Request) {
         selectedGameIds: updated.selectedGames.map((g) => g.id),
       });
     } else {
-      // REMOVE: desconectar juego de la selección del cliente
+      // REMOVE: desconectar juego de la selección del cliente y desactivarlo de sus pantallas
       const updated = await prisma.user.update({
         where: { id: currentUser.id },
         data: {
@@ -95,9 +96,13 @@ export async function POST(request: Request) {
         include: { selectedGames: true },
       });
 
+      const syncResult = await syncUserScreenGames(currentUser.id);
+
       return NextResponse.json({
         success: true,
         selectedGameIds: updated.selectedGames.map((g) => g.id),
+        disabledSchedules: syncResult.disabledSchedules,
+        affectedScreens: syncResult.affectedScreens,
       });
     }
   } catch (error) {

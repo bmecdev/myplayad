@@ -27,11 +27,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           select: {
             id: true,
             name: true,
+            role: true,
             isActive: true,
             planStartsAt: true,
             planEndsAt: true,
+            selectedGames: {
+              select: {
+                id: true,
+              },
+            },
             plan: {
               select: {
+                maxGames: true,
                 allowRewards: true,
               },
             },
@@ -102,26 +109,38 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       );
     }
 
-    // First try to find an active GAME schedule
-    let currentSchedule = await prisma.schedule.findFirst({
-      where: {
-        screenId,
-        gameId: { not: null },
-        isActive: true,
-        startDate: { lte: now },
-        OR: [
-          { endDate: null },
-          { endDate: { gt: now } }
-        ]
-      },
-      orderBy: {
-        startDate: 'desc'
-      },
-      include: {
-        game: true,
-        video: true,
+    // First try to find an active GAME schedule (validando que el cliente tenga ese juego habilitado)
+    let allowedGameIdsForScreen: string[] | null = null; // null = todos permitidos
+    if (screen?.user && screen.user.role === 'CLIENT') {
+      if (!screen.user.plan) {
+        allowedGameIdsForScreen = [];
+      } else if (screen.user.plan.maxGames !== null) {
+        allowedGameIdsForScreen = (screen.user.selectedGames || []).map((g) => g.id);
       }
-    });
+    }
+
+    let currentSchedule =
+      allowedGameIdsForScreen !== null && allowedGameIdsForScreen.length === 0
+        ? null
+        : await prisma.schedule.findFirst({
+            where: {
+              screenId,
+              gameId:
+                allowedGameIdsForScreen !== null
+                  ? { in: allowedGameIdsForScreen }
+                  : { not: null },
+              isActive: true,
+              startDate: { lte: now },
+              OR: [{ endDate: null }, { endDate: { gt: now } }],
+            },
+            orderBy: {
+              startDate: 'desc',
+            },
+            include: {
+              game: true,
+              video: true,
+            },
+          });
 
     // If no active game, fall back to an active VIDEO schedule (con estricta segmentación por cliente)
     if (!currentSchedule) {

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCurrentUser, hashPassword } from '@/lib/auth';
+import { syncUserScreenGames } from '@/lib/gameQuota';
 import { publishSyncEvent } from '@/lib/mqttPublisher';
 
 // Helper para parsear fechas "YYYY-MM-DD" a UTC estricto sin desviación horaria
@@ -195,6 +196,11 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         },
       },
     });
+
+    // Si cambió el plan del usuario, desactivar juegos que ya no estén habilitados en sus pantallas
+    if (planId !== undefined) {
+      await syncUserScreenGames(id);
+    }
 
     // Notificar por MQTT a las pantallas vinculadas para que sincronicen en tiempo real su estado
     try {

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
+import { syncUserScreenGames } from '@/lib/gameQuota';
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -83,8 +84,14 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       data: updateData,
       include: {
         games: true,
+        users: { select: { id: true } },
       },
     });
+
+    // Si cambió maxGames, sincronizar pantallas y selección de los clientes de este plan
+    if (maxGames !== undefined && updated.users.length > 0) {
+      await Promise.all(updated.users.map((u) => syncUserScreenGames(u.id)));
+    }
 
     return NextResponse.json(updated);
   } catch (error) {
