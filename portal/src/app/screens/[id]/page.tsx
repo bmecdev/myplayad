@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { Monitor, ArrowLeft, Film, Gamepad2, Trash2, Upload, Loader2, CheckCircle2, AlertCircle, Calendar, RefreshCw, Power, RotateCw, Cpu, Copy, Check, Clock, Sun, Moon, Save, Unlink, Smartphone, Tv, Gift } from 'lucide-react';
 import Link from 'next/link';
 import UpdateModal from '@/components/UpdateModal';
+import { getSuggestedScoresForSlug } from '@/lib/gamesCatalog';
 
 type Video = {
   id: string;
@@ -84,6 +85,54 @@ export default function ScreenDetailPage() {
   const canUseRewards =
     currentUser?.role === 'SUPER_ADMIN' ||
     (currentUser?.plan ? currentUser.plan.allowRewards !== false : true);
+
+  const selectedGameSlug = games.find((g) => g.id === selectedGameId)?.slug || null;
+
+  const renderSuggestedScores = (slug?: string | null) => {
+    const s = getSuggestedScoresForSlug(slug);
+    return (
+      <div className="pt-1">
+        <span className="block text-[11px] text-slate-400 mb-1.5">
+          Puntajes sugeridos para este juego (clic para aplicar):
+        </span>
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => setRewardMinScore(s.easy)}
+            className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+              rewardMinScore === s.easy
+                ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300 hover:bg-emerald-500/20'
+            }`}
+          >
+            Fácil · {s.easy.toLocaleString()}
+          </button>
+          <button
+            type="button"
+            onClick={() => setRewardMinScore(s.medium)}
+            className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+              rewardMinScore === s.medium
+                ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                : 'bg-amber-500/10 border-amber-500/25 text-amber-300 hover:bg-amber-500/20'
+            }`}
+          >
+            Medio · {s.medium.toLocaleString()}
+          </button>
+          <button
+            type="button"
+            onClick={() => setRewardMinScore(s.hard)}
+            className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+              rewardMinScore === s.hard
+                ? 'bg-rose-500/25 border-rose-400 text-rose-200'
+                : 'bg-rose-500/10 border-rose-500/25 text-rose-300 hover:bg-rose-500/20'
+            }`}
+          >
+            Difícil · {s.hard.toLocaleString()}
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   
@@ -1195,6 +1244,7 @@ export default function ScreenDetailPage() {
                         />
                       </div>
                     </div>
+                    {renderSuggestedScores(selectedGameSlug)}
                     <p className="text-[11px] text-slate-400 italic">
                       * El jugador deberá registrar su nombre, email y WhatsApp para reclamar y mostrar el código en caja antes del límite.
                     </p>
@@ -1335,6 +1385,7 @@ export default function ScreenDetailPage() {
                         />
                       </div>
                     </div>
+                    {renderSuggestedScores(selectedGameSlug)}
                     <p className="text-[11px] text-slate-400 italic">
                       * El jugador deberá registrar su nombre, email y WhatsApp para reclamar y mostrar el código en caja antes del límite.
                     </p>
@@ -1747,6 +1798,7 @@ export default function ScreenDetailPage() {
                         />
                       </div>
                     </div>
+                    {renderSuggestedScores(activeGameSchedule.game?.slug)}
                     <p className="text-[11px] text-slate-400 italic">
                       * El código generado (ej. WIN-7K42) expira automáticamente tras el tiempo configurado y solo puede canjearse una vez en el módulo Premios &amp; Leads.
                     </p>
