@@ -69,12 +69,18 @@ type CurrentUser = {
     name: string;
     slug: string;
     description?: string | null;
+    maxGames?: number | null;
     games: Array<{
       id: string;
       name: string;
       slug: string;
     }>;
   } | null;
+  selectedGames?: Array<{
+    id: string;
+    name: string;
+    slug: string;
+  }>;
 };
 
 type RankingEntry = {
@@ -250,16 +256,17 @@ export default function VirtualKioskPage() {
     return screens.find((s) => s.id === selectedScreenId) || null;
   }, [screens, selectedScreenId]);
 
-  // 2. Juegos permitidos según el plan del usuario o superadmin
+  // 2. Juegos permitidos según la selección del cliente, plan ilimitado o superadmin
   const allowedGames = useMemo(() => {
-    if (isSuperAdmin) {
+    if (isSuperAdmin || (currentUser?.plan && currentUser.plan.maxGames === null)) {
       return ARCADE_GAMES_CATALOG;
     }
-    if (!currentUser?.plan?.games || currentUser.plan.games.length === 0) {
-      // Fallback si no tiene juegos asignados aún: mostrar Arkanoid como muestra
+    const clientSelected = currentUser?.selectedGames || [];
+    if (clientSelected.length === 0) {
+      // Fallback si no ha elegido juegos aún: mostrar Arkanoid como muestra
       return [ARCADE_GAMES_CATALOG[0]];
     }
-    const allowedSlugs = new Set(currentUser.plan.games.map((g) => g.slug.toLowerCase()));
+    const allowedSlugs = new Set(clientSelected.map((g) => g.slug.toLowerCase()));
     const filtered = ARCADE_GAMES_CATALOG.filter((catalogGame) =>
       allowedSlugs.has(catalogGame.slug.toLowerCase())
     );

@@ -29,7 +29,7 @@ export default async function Dashboard() {
     clientsCount = cc;
     plansCount = pc;
   } else if (currentUser) {
-    const [sc, vc] = await Promise.all([
+    const [sc, vc, totalGamesCount] = await Promise.all([
       prisma.screen.count({ where: { userId: currentUser.id } }),
       prisma.video.count({
         where: {
@@ -40,10 +40,15 @@ export default async function Dashboard() {
           }
         }
       }),
+      prisma.game.count(),
     ]);
     screensCount = sc;
     videosCount = vc;
-    gamesCount = currentUser.plan?.games?.length || 0;
+    gamesCount = !currentUser.plan
+      ? 0
+      : currentUser.plan.maxGames === null
+      ? totalGamesCount
+      : currentUser.selectedGames?.length || 0;
   }
 
   const superAdminStats = [
