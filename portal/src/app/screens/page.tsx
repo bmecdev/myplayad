@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Monitor, Plus, Trash2, Settings, Lightbulb, UserCheck, UserX, Edit3, RefreshCw, Power, Users, Film, Cpu, Copy, Check, Clock, Smartphone, Tv } from 'lucide-react';
 import mqtt from 'mqtt';
 import UpdateModal from '@/components/UpdateModal';
+import ScreenGroupsSection from '@/components/ScreenGroupsSection';
 
 type UserSummary = {
   id: string;
@@ -43,7 +44,12 @@ type Screen = {
 export default function ScreensPage() {
   const [screens, setScreens] = useState<Screen[]>([]);
   const [users, setUsers] = useState<UserSummary[]>([]);
-  const [currentUser, setCurrentUser] = useState<{ id: string; role: string; name: string } | null>(null);
+  const [currentUser, setCurrentUser] = useState<{
+    id: string;
+    role: string;
+    name: string;
+    plan?: { allowRewards?: boolean } | null;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedClientFilter, setSelectedClientFilter] = useState<string>('ALL');
   
@@ -446,6 +452,17 @@ export default function ScreensPage() {
             )}
           </div>
         </div>
+      )}
+
+      {/* Sección de Grupos de Pantallas */}
+      {!loading && currentUser && (
+        <ScreenGroupsSection
+          screens={screens}
+          users={users}
+          currentUser={currentUser}
+          selectedClientFilter={selectedClientFilter}
+          onApplied={fetchScreens}
+        />
       )}
 
       {loading ? (

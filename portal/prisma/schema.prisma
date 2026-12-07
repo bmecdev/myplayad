@@ -30,6 +30,7 @@ model User {
   planEndsAt    DateTime?
   
   screens         Screen[]
+  screenGroups    ScreenGroup[]
   videos          Video[]
   updateSchedules UpdateSchedule[]
   rewardLeads     RewardLead[]
@@ -75,6 +76,7 @@ model Screen {
   schedules       Schedule[]
   updateSchedules UpdateSchedule[]
   rewardLeads     RewardLead[]
+  groups          ScreenGroup[]
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 }
@@ -185,5 +187,23 @@ model RewardLead {
   @@index([userId, code])
   @@index([userId, status])
   @@index([screenId])
+}
+
+model ScreenGroup {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+
+  // Multi-tenant estricto: cada grupo pertenece a un cliente
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Pantallas pertenecientes al grupo (M:N)
+  screens     Screen[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
 }
 
