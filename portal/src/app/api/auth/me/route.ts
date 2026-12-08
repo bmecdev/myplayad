@@ -43,6 +43,7 @@ export async function GET() {
           id: s.id,
           name: s.name,
           location: s.location,
+          createdAt: s.createdAt,
           planId: s.planId,
           plan: s.plan
             ? {

@@ -17,6 +17,7 @@ import {
   X,
   Gift,
   Tv,
+  Receipt,
 } from 'lucide-react';
 import { useSidebar } from '@/components/LayoutShell';
 
@@ -30,6 +31,12 @@ type UserSession = {
     name: string;
     allowRewards?: boolean;
   } | null;
+  screens?: Array<{
+    id: string;
+    plan?: {
+      allowRewards?: boolean;
+    } | null;
+  }>;
 };
 
 export default function Sidebar() {
@@ -62,7 +69,14 @@ export default function Sidebar() {
   };
 
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
-  const canUseRewards = isSuperAdmin || (currentUser?.plan ? currentUser.plan.allowRewards !== false : true);
+  const userScreens = currentUser?.screens || [];
+  const canUseRewards =
+    isSuperAdmin ||
+    (userScreens.length > 0
+      ? userScreens.some((s) => s.plan && s.plan.allowRewards !== false)
+      : currentUser?.plan
+      ? currentUser.plan.allowRewards !== false
+      : true);
 
   const menuItems = [
     { name: 'Dashboard', href: '/', icon: LayoutDashboard },
@@ -73,9 +87,10 @@ export default function Sidebar() {
           { name: 'Planes', href: '/plans', icon: Award },
         ]
       : []),
-    { name: isSuperAdmin ? 'Juegos' : 'Juegos de mi Plan', href: '/games', icon: Gamepad2 },
+    { name: isSuperAdmin ? 'Juegos' : 'Juegos por Pantalla', href: '/games', icon: Gamepad2 },
     ...(canUseRewards ? [{ name: 'Premios & Leads', href: '/rewards', icon: Gift }] : []),
     { name: 'Videos', href: '/videos', icon: Film },
+    { name: isSuperAdmin ? 'Facturación' : 'Mi Facturación', href: '/billing', icon: Receipt },
     { name: 'Kiosco Virtual', href: '/demo', icon: Tv },
   ];
 

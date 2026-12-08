@@ -1,0 +1,482 @@
+'use client';
+
+import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
+import {
+  Receipt,
+  Monitor,
+  Award,
+  Calendar,
+  Clock,
+  Film,
+  Gamepad2,
+  Gift,
+  Calculator,
+  Users,
+  AlertCircle,
+  CheckCircle2,
+  ExternalLink,
+} from 'lucide-react';
+import { calculateProratedPrice, formatCurrency } from '@/lib/billing';
+
+type ScreenBillingItem = {
+  id: string;
+  name: string;
+  location?: string | null;
+  createdAt?: string;
+  planId?: string | null;
+  plan?: {
+    id: string;
+    name: string;
+    slug?: string;
+    monthlyPrice?: number;
+    maxVideosPerScreen?: number;
+    maxGames?: number | null;
+    allowRewards?: boolean;
+  } | null;
+};
+
+type ClientSummary = {
+  id: string;
+  name: string;
+  username: string;
+  role: 'SUPER_ADMIN' | 'CLIENT';
+  isActive?: boolean;
+  planStartsAt?: string | null;
+  planEndsAt?: string | null;
+  screens?: ScreenBillingItem[];
+};
+
+function formatDate(dateStr?: string | null): string {
+  if (!dateStr) return 'Sin definir';
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return 'Sin definir';
+  return d.toLocaleDateString('es-CO', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+export default function BillingPage() {
+  const [currentUser, setCurrentUser] = useState<ClientSummary | null>(null);
+  const [allClients, setAllClients] = useState<ClientSummary[]>([]);
+  const [selectedClientId, setSelectedClientId] = useState<string>('');
+  const [screens, setScreens] = useState<ScreenBillingItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
+
+  const fetchData = async () => {
+    try {
+      const meRes = await fetch('/api/auth/me');
+      if (!meRes.ok) return;
+      const meData = await meRes.json();
+      const user: ClientSummary = meData.user;
+      setCurrentUser(user);
+
+      if (user.role === 'SUPER_ADMIN') {
+        const [usersRes, screensRes] = await Promise.all([
+          fetch('/api/users'),
+          fetch('/api/screens'),
+        ]);
+        if (usersRes.ok) {
+          const usersData: ClientSummary[] = await usersRes.json();
+          const clientsOnly = usersData.filter((u) => u.role === 'CLIENT');
+          setAllClients(clientsOnly);
+          if (clientsOnly.length > 0 && !selectedClientId) {
+            setSelectedClientId(clientsOnly[0].id);
+          }
+        }
+        if (screensRes.ok) {
+          const screensData = await screensRes.json();
+          setScreens(screensData);
+        }
+      } else {
+        const screensRes = await fetch('/api/screens');
+        if (screensRes.ok) {
+          const screensData = await screensRes.json();
+          setScreens(screensData);
+        } else {
+          setScreens(user.screens || []);
+        }
+      }
+    } catch (err) {
+      console.error('Error cargando facturación:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const targetClient: ClientSummary | null = useMemo(() => {
+    if (!currentUser) return null;
+    if (!isSuperAdmin) return currentUser;
+    return allClients.find((c) => c.id === selectedClientId) || allClients[0] || null;
+  }, [currentUser, isSuperAdmin, allClients, selectedClientId]);
+
+  const targetScreens: ScreenBillingItem[] = useMemo(() => {
+    if (!targetClient) return [];
+    if (!isSuperAdmin) return screens;
+    return screens.filter((s: any) => s.userId === targetClient.id);
+  }, [targetClient, isSuperAdmin, screens]);
+
+  // Calcular desglose por pantalla (tarifa mensual + prorrateo si se creó dentro del ciclo actual)
+  const billingRows = useMemo(() => {
+    const startMs = targetClient?.planStartsAt ? new Date(targetClient.planStartsAt).getTime() : null;
+    const endMs = targetClient?.planEndsAt ? new Date(targetClient.planEndsAt).getTime() : null;
+
+    return targetScreens.map((screen) => {
+      const monthlyPrice = screen.plan?.monthlyPrice ?? 0;
+      const createdMs = screen.createdAt ? new Date(screen.createdAt).getTime() : null;
+
+      // Una pantalla se considera agregada a mitad de ciclo si se creó después del inicio del ciclo actual
+      const addedMidCycle =
+        Boolean(startMs && endMs && createdMs) &&
+        (createdMs as number) > (startMs as number) + 1000 * 60 * 60 * 24 &&
+        (createdMs as number) < (endMs as number);
+
+      const proration = addedMidCycle
+        ? calculateProratedPrice(
+            monthlyPrice,
+            targetClient?.planStartsAt,
+            targetClient?.planEndsAt,
+            new Date(createdMs as number)
+          )
+        : null;
+
+      return {
+        screen,
+        monthlyPrice,
+        addedMidCycle,
+        proration,
+        currentCycleCharge: proration ? proration.proratedAmount : Math.round(monthlyPrice),
+      };
+    });
+  }, [targetScreens, targetClient]);
+
+  const totalMonthly = useMemo(
+    () => billingRows.reduce((sum, r) => sum + r.monthlyPrice, 0),
+    [billingRows]
+  );
+
+  const totalCurrentCycle = useMemo(
+    () => billingRows.reduce((sum, r) => sum + r.currentCycleCharge, 0),
+    [billingRows]
+  );
+
+  const hasAnyProrated = useMemo(
+    () => billingRows.some((r) => r.addedMidCycle && r.proration),
+    [billingRows]
+  );
+
+  const planSummaryCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of billingRows) {
+      const name = r.screen.plan?.name || 'Sin plan';
+      map.set(name, (map.get(name) || 0) + 1);
+    }
+    return Array.from(map.entries());
+  }, [billingRows]);
+
+  const cycleStatus = useMemo(() => {
+    if (!targetClient?.planEndsAt) {
+      return { label: 'Sin fecha de corte definida', daysLeft: null, expired: false };
+    }
+    const end = new Date(targetClient.planEndsAt);
+    const diffDays = Math.ceil((end.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+    if (diffDays < 0) {
+      return { label: `Vencido hace ${Math.abs(diffDays)} día(s)`, daysLeft: diffDays, expired: true };
+    }
+    if (diffDays === 0) {
+      return { label: 'Vence hoy', daysLeft: 0, expired: false };
+    }
+    return { label: `Faltan ${diffDays} día(s) para el corte`, daysLeft: diffDays, expired: false };
+  }, [targetClient]);
+
+  if (loading) {
+    return (
+      <div className="text-center py-16 text-muted-foreground flex flex-col items-center gap-3">
+        <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+        <span>Cargando estado de cuenta...</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2.5">
+            <Receipt className="w-8 h-8 text-emerald-400" />
+            {isSuperAdmin ? 'Facturación por Cliente' : 'Mi Facturación'}
+          </h1>
+          <p className="text-muted-foreground mt-1.5 text-sm">
+            {isSuperAdmin
+              ? 'Consulta el detalle de cobro mensual y planes asignados a cada pantalla de un cliente.'
+              : 'Resumen detallado de tus pantallas activas, el plan asignado a cada una y el valor total a pagar en tu ciclo.'}
+          </p>
+        </div>
+
+        {/* Selector de Cliente (solo Super Admin) */}
+        {isSuperAdmin && allClients.length > 0 && (
+          <div className="flex items-center gap-2 bg-black/30 border border-white/10 rounded-xl px-3.5 py-2">
+            <Users className="w-4 h-4 text-emerald-400 shrink-0" />
+            <select
+              value={selectedClientId}
+              onChange={(e) => setSelectedClientId(e.target.value)}
+              className="bg-transparent text-sm text-white focus:outline-none cursor-pointer"
+            >
+              {allClients.map((c) => (
+                <option key={c.id} value={c.id} className="bg-[#181a20]">
+                  {c.name} (@{c.username})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+
+      {/* KPIs de Resumen */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        {/* Total a Pagar */}
+        <div className="glass-card rounded-2xl p-6 border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-transparent to-transparent">
+          <div className="flex items-center justify-between text-xs uppercase tracking-wider text-emerald-300 font-semibold mb-2">
+            <span>{hasAnyProrated ? 'Total Ciclo Actual' : 'Total Mensual a Pagar'}</span>
+            <Receipt className="w-4 h-4" />
+          </div>
+          <div className="text-3xl font-extrabold text-white font-mono tracking-tight">
+            {formatCurrency(hasAnyProrated ? totalCurrentCycle : totalMonthly)}
+          </div>
+          <p className="text-xs text-slate-300 mt-2">
+            {hasAnyProrated ? (
+              <>
+                Próximo ciclo completo: <strong className="text-white font-mono">{formatCurrency(totalMonthly)}/mes</strong>
+              </>
+            ) : (
+              <>Cobro unificado por todas tus pantallas activas.</>
+            )}
+          </p>
+        </div>
+
+        {/* Pantallas y Planes */}
+        <div className="glass-card rounded-2xl p-6 border border-white/10">
+          <div className="flex items-center justify-between text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">
+            <span>Pantallas Facturadas</span>
+            <Monitor className="w-4 h-4 text-blue-400" />
+          </div>
+          <div className="text-3xl font-extrabold text-white">
+            {targetScreens.length}{' '}
+            <span className="text-sm font-normal text-slate-400">
+              pantalla{targetScreens.length === 1 ? '' : 's'}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5 mt-2.5">
+            {planSummaryCounts.length > 0 ? (
+              planSummaryCounts.map(([name, count]) => (
+                <span
+                  key={name}
+                  className={`text-[11px] px-2 py-0.5 rounded-full border font-medium ${
+                    name === 'Sin plan'
+                      ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+                      : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
+                  }`}
+                >
+                  {count}× {name}
+                </span>
+              ))
+            ) : (
+              <span className="text-xs text-slate-500">Sin pantallas asignadas</span>
+            )}
+          </div>
+        </div>
+
+        {/* Ciclo de Facturación */}
+        <div className="glass-card rounded-2xl p-6 border border-white/10">
+          <div className="flex items-center justify-between text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">
+            <span>Ciclo de Facturación</span>
+            <Calendar className="w-4 h-4 text-amber-400" />
+          </div>
+          <div className="space-y-1 text-sm text-slate-200 mt-1">
+            <div className="flex justify-between">
+              <span className="text-slate-400">Inicio:</span>
+              <span className="font-medium">{formatDate(targetClient?.planStartsAt)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Fecha de corte:</span>
+              <span className="font-semibold text-white">{formatDate(targetClient?.planEndsAt)}</span>
+            </div>
+          </div>
+          <div className="mt-3">
+            <span
+              className={`inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full font-semibold border ${
+                cycleStatus.expired
+                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                  : 'bg-sky-500/10 text-sky-300 border-sky-500/25'
+              }`}
+            >
+              {cycleStatus.expired ? (
+                <AlertCircle className="w-3.5 h-3.5" />
+              ) : (
+                <Clock className="w-3.5 h-3.5" />
+              )}
+              {cycleStatus.label}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Tabla de Desglose por Pantalla */}
+      <div className="glass-card rounded-2xl border border-white/10 overflow-hidden">
+        <div className="px-6 py-4 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              <Monitor className="w-5 h-5 text-emerald-400" />
+              Detalle por Pantalla
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Cada pantalla tiene su propio plan; todas comparten la misma fecha de corte mensual.
+            </p>
+          </div>
+        </div>
+
+        {billingRows.length === 0 ? (
+          <div className="p-10 text-center text-muted-foreground text-sm">
+            No hay pantallas registradas para esta cuenta.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400 bg-black/20">
+                  <th className="py-3.5 px-6">Pantalla</th>
+                  <th className="py-3.5 px-4">Plan Asignado</th>
+                  <th className="py-3.5 px-4">Incluye</th>
+                  <th className="py-3.5 px-4 text-right">Tarifa Mensual</th>
+                  {hasAnyProrated && (
+                    <th className="py-3.5 px-6 text-right">Cobro Este Ciclo</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5 text-sm">
+                {billingRows.map(({ screen, monthlyPrice, addedMidCycle, proration, currentCycleCharge }) => (
+                  <tr key={screen.id} className="hover:bg-white/[0.02] transition-colors">
+                    <td className="py-4 px-6">
+                      <Link
+                        href={`/screens/${screen.id}`}
+                        className="font-semibold text-white hover:text-emerald-400 transition-colors inline-flex items-center gap-1.5"
+                      >
+                        {screen.name}
+                        <ExternalLink className="w-3.5 h-3.5 opacity-60" />
+                      </Link>
+                      {screen.location && (
+                        <div className="text-xs text-muted-foreground mt-0.5">{screen.location}</div>
+                      )}
+                    </td>
+
+                    <td className="py-4 px-4">
+                      {screen.plan ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 text-xs font-semibold">
+                          <Award className="w-3.5 h-3.5" />
+                          {screen.plan.name}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/25 text-xs">
+                          Sin plan
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="py-4 px-4">
+                      {screen.plan ? (
+                        <div className="flex flex-wrap gap-1.5 text-[11px]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-500/10 text-blue-300 border border-blue-500/20">
+                            <Film className="w-3 h-3" />
+                            {screen.plan.maxVideosPerScreen ?? 15} videos
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                            <Gamepad2 className="w-3 h-3" />
+                            {screen.plan.maxGames === null
+                              ? 'Juegos ilimitados'
+                              : `${screen.plan.maxGames ?? 3} juegos`}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border ${
+                              screen.plan.allowRewards !== false
+                                ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+                                : 'bg-white/5 text-slate-400 border-white/10'
+                            }`}
+                          >
+                            <Gift className="w-3 h-3" />
+                            {screen.plan.allowRewards !== false ? 'Premios' : 'Sin premios'}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-500">—</span>
+                      )}
+                    </td>
+
+                    <td className="py-4 px-4 text-right font-mono font-semibold text-white">
+                      {formatCurrency(monthlyPrice)}
+                      <span className="text-[11px] font-normal text-slate-400"> /mes</span>
+                    </td>
+
+                    {hasAnyProrated && (
+                      <td className="py-4 px-6 text-right">
+                        <div className="font-mono font-bold text-emerald-300">
+                          {formatCurrency(currentCycleCharge)}
+                        </div>
+                        {addedMidCycle && proration ? (
+                          <div className="text-[10px] text-emerald-200/70">
+                            Prorrateo: {proration.remainingDays}/{proration.cycleDays} días
+                          </div>
+                        ) : (
+                          <div className="text-[10px] text-slate-400">Mes completo</div>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t border-white/15 bg-emerald-500/[0.06]">
+                  <td colSpan={3} className="py-4 px-6 font-bold text-white">
+                    Total ({billingRows.length} pantalla{billingRows.length === 1 ? '' : 's'})
+                  </td>
+                  <td className="py-4 px-4 text-right font-mono text-lg font-extrabold text-white">
+                    {formatCurrency(totalMonthly)}
+                    <span className="text-xs font-normal text-slate-400"> /mes</span>
+                  </td>
+                  {hasAnyProrated && (
+                    <td className="py-4 px-6 text-right font-mono text-lg font-extrabold text-emerald-300">
+                      {formatCurrency(totalCurrentCycle)}
+                    </td>
+                  )}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Nota explicativa sobre prorrateo */}
+      <div className="glass-card rounded-2xl p-4 border border-sky-500/20 bg-sky-500/[0.04] flex items-start gap-3 text-xs text-slate-300">
+        <Calculator className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+        <div className="space-y-1">
+          <div className="font-semibold text-sky-300 flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            ¿Cómo funciona el cobro unificado y el prorrateo?
+          </div>
+          <p className="text-slate-400 leading-relaxed">
+            Todas tus pantallas se consolidan en un único pago mensual con la misma fecha de corte. Si agregas una nueva pantalla en medio del mes, solo se cobra la fracción proporcional a los días restantes hasta tu fecha de corte (regla de 3), y a partir del siguiente mes entra con su tarifa mensual normal.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
