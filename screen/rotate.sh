@@ -138,8 +138,22 @@ profile fallback {
 }
 KANSHI_EOF
     chown -R "$DESKTOP_USER:$DESKTOP_USER" "$KANSHI_DIR" 2>/dev/null || true
-    pkill -HUP kanshi 2>/dev/null || true
     echo "[ROTATE] Perfiles de kanshi actualizados en $KANSHI_DIR/config"
+
+    # Aplicar en caliente vía kanshi (imprescindible en screen-lite / labwc cuando wlr-randr no está instalado)
+    if command -v kanshi >/dev/null 2>&1; then
+        pkill -x kanshi 2>/dev/null || true
+        sleep 0.2
+        echo "[ROTATE] Aplicando orientación en caliente vía kanshi..."
+        if [ "$(id -u)" -eq 0 ] && [ "$DESKTOP_USER" != "root" ]; then
+            sudo -u "$DESKTOP_USER" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+                nohup kanshi -c "$KANSHI_DIR/config" </dev/null >/tmp/kanshi.log 2>&1 &
+        else
+            XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+                nohup kanshi -c "$KANSHI_DIR/config" </dev/null >/tmp/kanshi.log 2>&1 &
+        fi
+        sleep 1
+    fi
 fi
 
 # 4. Actualizar parámetro de rotación del Kernel en cmdline.txt (KMS/DRM a nivel de hardware)
