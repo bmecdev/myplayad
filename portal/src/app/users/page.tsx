@@ -31,6 +31,8 @@ type Plan = {
   slug: string;
 };
 
+import { formatCurrency } from '@/lib/billing';
+
 type ScreenSummary = {
   id: string;
   name: string;
@@ -65,6 +67,13 @@ type UserItem = {
     consoleId?: string | null;
     lastSeen?: string | null;
     displayState?: string | null;
+    planId?: string | null;
+    plan?: {
+      id: string;
+      name: string;
+      slug: string;
+      monthlyPrice?: number;
+    } | null;
   }[];
   _count?: {
     screens: number;
@@ -608,16 +617,48 @@ export default function UsersPage() {
                           <span className="text-xs text-muted-foreground">Acceso Ilimitado</span>
                         ) : (
                           <div className="flex flex-col gap-1 items-start">
-                            {user.plan ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                                <Award className="w-3.5 h-3.5" />
-                                {user.plan.name}
-                              </span>
-                            ) : (
-                              <span className="text-xs text-amber-400/80 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
-                                Sin Plan
-                              </span>
-                            )}
+                            {(() => {
+                              const clientScreens = user.screens || [];
+                              const totalMonthly = clientScreens.reduce(
+                                (sum, s) => sum + (s.plan?.monthlyPrice || 0),
+                                0
+                              );
+                              const planCounts = new Map<string, number>();
+                              for (const s of clientScreens) {
+                                const label = s.plan?.name || 'Sin plan';
+                                planCounts.set(label, (planCounts.get(label) || 0) + 1);
+                              }
+                              const entries = Array.from(planCounts.entries());
+
+                              return (
+                                <>
+                                  {entries.length > 0 ? (
+                                    <div className="flex flex-wrap gap-1">
+                                      {entries.map(([planName, count]) => (
+                                        <span
+                                          key={planName}
+                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                                            planName === 'Sin plan'
+                                              ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+                                              : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                          }`}
+                                        >
+                                          <Award className="w-3 h-3" />
+                                          {count}× {planName}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <span className="text-xs text-slate-400">Sin pantallas aún</span>
+                                  )}
+                                  {totalMonthly > 0 && (
+                                    <span className="text-[11px] font-mono font-semibold text-white">
+                                      Total ciclo: {formatCurrency(totalMonthly)}/mes
+                                    </span>
+                                  )}
+                                </>
+                              );
+                            })()}
 
                             <div className="flex flex-col gap-0.5 text-[11px] mt-0.5 text-slate-300">
                               <span className="flex items-center gap-1 text-slate-400">
@@ -1193,21 +1234,11 @@ export default function UsersPage() {
 
                 <div>
                   <label className="block text-xs font-medium uppercase tracking-wider text-slate-300 mb-1">
-                    Plan
+                    Planes por Pantalla
                   </label>
-                  <select
-                    disabled={formData.role === 'SUPER_ADMIN'}
-                    value={formData.planId}
-                    onChange={(e) => setFormData({ ...formData, planId: e.target.value })}
-                    className="w-full bg-black/40 border border-slate-700/80 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary disabled:opacity-50"
-                  >
-                    <option value="" className="bg-[#181a20]">Sin Plan Asignado</option>
-                    {plans.map((p) => (
-                      <option key={p.id} value={p.id} className="bg-[#181a20]">
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="px-3 py-2 rounded-xl bg-white/[0.03] border border-white/10 text-[11px] text-slate-400 leading-snug">
+                    Cada pantalla de este cliente tiene su propio plan (se asigna en <strong>Pantallas</strong>). Aquí defines la fecha de cobro unificada.
+                  </div>
                 </div>
               </div>
 

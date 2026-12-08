@@ -2,44 +2,42 @@ import prisma from '@/lib/prisma';
 import { publishSyncEvent } from '@/lib/mqttPublisher';
 
 /**
- * Sincroniza la selección de juegos y las pantallas activas de un cliente
- * cuando quita un juego, cambia de plan o se reduce el cupo de su plan.
- * Desactiva automáticamente cualquier Schedule de juego que ya no esté habilitado
- * para ese cliente y notifica a las pantallas afectadas por MQTT.
+ * Sincroniza la selección de juegos y el juego activo de una PANTALLA específica
+ * cuando cambia su plan, se reduce el cupo maxGames de su plan o se quita un juego.
+ * Desactiva automáticamente cualquier Schedule de juego que ya no esté permitido
+ * en esa pantalla y notifica por MQTT.
  */
-export async function syncUserScreenGames(userId: string): Promise<{ disabledSchedules: number; affectedScreens: string[] }> {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
+export async function syncScreenGames(
+  screenId: string
+): Promise<{ disabledSchedules: number; affectedScreens: string[] }> {
+  const screen = await prisma.screen.findUnique({
+    where: { id: screenId },
     include: {
       plan: true,
       selectedGames: { select: { id: true } },
-      screens: { select: { id: true } },
     },
   });
 
-  if (!user || user.role !== 'CLIENT') {
+  if (!screen) {
     return { disabledSchedules: 0, affectedScreens: [] };
   }
 
-  const screenIds = user.screens.map((s) => s.id);
   let allowedGameIds: string[] | null = null; // null = ilimitados
 
-  if (!user.plan) {
-    // Sin plan: no puede tener juegos seleccionados ni activos
+  if (!screen.plan) {
     allowedGameIds = [];
-    if (user.selectedGames.length > 0) {
-      await prisma.user.update({
-        where: { id: userId },
+    if (screen.selectedGames.length > 0) {
+      await prisma.screen.update({
+        where: { id: screenId },
         data: { selectedGames: { set: [] } },
       });
     }
-  } else if (user.plan.maxGames !== null) {
-    // Plan con cupo finito: recortar excedentes si supera maxGames
-    const maxGames = Math.max(0, user.plan.maxGames);
-    if (user.selectedGames.length > maxGames) {
-      const kept = user.selectedGames.slice(0, maxGames);
-      await prisma.user.update({
-        where: { id: userId },
+  } else if (screen.plan.maxGames !== null) {
+    const maxGames = Math.max(0, screen.plan.maxGames);
+    if (screen.selectedGames.length > maxGames) {
+      const kept = screen.selectedGames.slice(0, maxGames);
+      await prisma.screen.update({
+        where: { id: screenId },
         data: {
           selectedGames: {
             set: kept.map((g) => ({ id: g.id })),
@@ -48,24 +46,23 @@ export async function syncUserScreenGames(userId: string): Promise<{ disabledSch
       });
       allowedGameIds = kept.map((g) => g.id);
     } else {
-      allowedGameIds = user.selectedGames.map((g) => g.id);
+      allowedGameIds = screen.selectedGames.map((g) => g.id);
     }
   }
 
-  // Si es ilimitado o no tiene pantallas, no hay horarios que desactivar
-  if (allowedGameIds === null || screenIds.length === 0) {
+  if (allowedGameIds === null) {
     return { disabledSchedules: 0, affectedScreens: [] };
   }
 
   const whereDisallowed: any = {
-    screenId: { in: screenIds },
+    screenId,
     gameId: allowedGameIds.length > 0 ? { notIn: allowedGameIds, not: null } : { not: null },
     isActive: true,
   };
 
   const disallowedSchedules = await prisma.schedule.findMany({
     where: whereDisallowed,
-    select: { id: true, screenId: true },
+    select: { id: true },
   });
 
   if (disallowedSchedules.length === 0) {
@@ -77,11 +74,36 @@ export async function syncUserScreenGames(userId: string): Promise<{ disabledSch
     data: { isActive: false },
   });
 
-  const affectedScreens = Array.from(new Set(disallowedSchedules.map((s) => s.screenId)));
-  await Promise.all(affectedScreens.map((sid) => publishSyncEvent(sid)));
+  await publishSyncEvent(screenId);
 
   return {
     disabledSchedules: disallowedSchedules.length,
-    affectedScreens,
+    affectedScreens: [screenId],
+  };
+}
+
+/**
+ * Sincroniza todas las pantallas de un cliente.
+ */
+export async function syncUserScreenGames(
+  userId: string
+): Promise<{ disabledSchedules: number; affectedScreens: string[] }> {
+  const screens = await prisma.screen.findMany({
+    where: { userId },
+    select: { id: true },
+  });
+
+  let disabledSchedules = 0;
+  const affectedScreens: string[] = [];
+
+  for (const s of screens) {
+    const res = await syncScreenGames(s.id);
+    disabledSchedules += res.disabledSchedules;
+    affectedScreens.push(...res.affectedScreens);
+  }
+
+  return {
+    disabledSchedules,
+    affectedScreens: Array.from(new Set(affectedScreens)),
   };
 }

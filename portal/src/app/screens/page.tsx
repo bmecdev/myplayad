@@ -2,16 +2,29 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Monitor, Plus, Trash2, Settings, Lightbulb, UserCheck, UserX, Edit3, RefreshCw, Power, Users, Film, Cpu, Copy, Check, Clock, Smartphone, Tv } from 'lucide-react';
+import { Monitor, Plus, Trash2, Settings, Lightbulb, UserCheck, UserX, Edit3, RefreshCw, Power, Users, Film, Cpu, Copy, Check, Clock, Smartphone, Tv, Award, Calculator } from 'lucide-react';
 import mqtt from 'mqtt';
 import UpdateModal from '@/components/UpdateModal';
 import ScreenGroupsSection from '@/components/ScreenGroupsSection';
+import { calculateProratedPrice, formatCurrency } from '@/lib/billing';
+
+type PlanSummary = {
+  id: string;
+  name: string;
+  slug?: string;
+  monthlyPrice?: number;
+  maxVideosPerScreen?: number;
+  maxGames?: number | null;
+  allowRewards?: boolean;
+};
 
 type UserSummary = {
   id: string;
   name: string;
   username: string;
   role?: string;
+  planStartsAt?: string | null;
+  planEndsAt?: string | null;
   plan?: {
     id: string;
     name: string;
@@ -28,6 +41,8 @@ type Screen = {
   orientation?: 'PORTRAIT' | 'LANDSCAPE' | string;
   userId?: string | null;
   user?: UserSummary | null;
+  planId?: string | null;
+  plan?: PlanSummary | null;
   displayState?: 'ON' | 'OFF' | string;
   autoPowerEnabled?: boolean;
   powerOnTime?: string | null;
@@ -44,11 +59,13 @@ type Screen = {
 export default function ScreensPage() {
   const [screens, setScreens] = useState<Screen[]>([]);
   const [users, setUsers] = useState<UserSummary[]>([]);
+  const [plans, setPlans] = useState<PlanSummary[]>([]);
   const [currentUser, setCurrentUser] = useState<{
     id: string;
     role: string;
     name: string;
     plan?: { allowRewards?: boolean } | null;
+    screens?: Array<{ plan?: { allowRewards?: boolean } | null }>;
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedClientFilter, setSelectedClientFilter] = useState<string>('ALL');
@@ -60,6 +77,7 @@ export default function ScreensPage() {
     location: '',
     description: '',
     userId: '',
+    planId: '',
     consoleId: '',
     orientation: 'PORTRAIT',
     autoPowerEnabled: true,
@@ -94,12 +112,18 @@ export default function ScreensPage() {
         setCurrentUser(meData.user);
 
         if (meData.user?.role === 'SUPER_ADMIN') {
-          // Obtener lista de clientes para asignación
-          const usersRes = await fetch('/api/users');
+          // Obtener lista de clientes y planes para asignación
+          const [usersRes, plansRes] = await Promise.all([
+            fetch('/api/users'),
+            fetch('/api/plans'),
+          ]);
           if (usersRes.ok) {
             const usersData = await usersRes.json();
-            // Filtrar solo usuarios clientes (o admins)
             setUsers(usersData);
+          }
+          if (plansRes.ok) {
+            const plansData = await plansRes.json();
+            setPlans(plansData);
           }
         }
       }
@@ -172,6 +196,7 @@ export default function ScreensPage() {
       location: '',
       description: '',
       userId: '',
+      planId: '',
       consoleId: '',
       orientation: 'PORTRAIT',
       autoPowerEnabled: true,
@@ -645,10 +670,26 @@ export default function ScreensPage() {
                     </span>
                   </div>
 
-                  {/* Badge de Límite de Videos según el Plan */}
+                  {/* Badge de Plan de esta Pantalla */}
+                  <div className="flex items-center justify-between text-xs py-1 px-2.5 rounded-lg bg-white/5 border border-white/5">
+                    <span className="text-muted-foreground flex items-center gap-1.5">
+                      <Award className="w-3.5 h-3.5 text-emerald-400" />
+                      Plan:
+                    </span>
+                    {screen.plan ? (
+                      <span className="font-semibold text-emerald-300">
+                        {screen.plan.name}
+                        {screen.plan.monthlyPrice ? ` · ${formatCurrency(screen.plan.monthlyPrice)}/mes` : ''}
+                      </span>
+                    ) : (
+                      <span className="text-amber-400/80 font-medium">Sin plan</span>
+                    )}
+                  </div>
+
+                  {/* Badge de Límite de Videos según el Plan de la Pantalla */}
                   {(() => {
                     const videoCount = (screen.schedules || []).filter(s => s.videoId).length;
-                    const maxAllowed = screen.user?.plan?.maxVideosPerScreen ?? 15;
+                    const maxAllowed = screen.plan?.maxVideosPerScreen ?? 15;
                     const isFull = videoCount >= maxAllowed;
                     return (
                       <div className="flex items-center justify-between text-xs py-1 px-2.5 rounded-lg bg-white/5 border border-white/5">
@@ -768,13 +809,66 @@ export default function ScreensPage() {
                   <option value="" className="bg-[#181a20]">Sin asignar (Pool de pantallas)</option>
                   {users.map(u => (
                     <option key={u.id} value={u.id} className="bg-[#181a20]">
-                      {u.name} ({u.username}) {u.plan ? `• ${u.plan.name}` : ''}
+                      {u.name} ({u.username})
                     </option>
                   ))}
                 </select>
                 <p className="text-xs text-muted-foreground mt-1">
                   El cliente seleccionado tendrá acceso y control sobre esta pantalla al iniciar sesión.
                 </p>
+              </div>
+
+              {/* Plan de la Pantalla */}
+              <div>
+                <label className="block text-sm font-medium mb-1">Plan de esta Pantalla</label>
+                <select
+                  className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 text-sm"
+                  value={formData.planId}
+                  onChange={e => setFormData({ ...formData, planId: e.target.value })}
+                >
+                  <option value="" className="bg-[#181a20]">Sin plan asignado</option>
+                  {plans.map(p => (
+                    <option key={p.id} value={p.id} className="bg-[#181a20]">
+                      {p.name} • {p.maxGames === null ? 'Juegos ilimitados' : `${p.maxGames ?? 3} juegos`} • {p.maxVideosPerScreen ?? 15} videos{p.monthlyPrice ? ` • ${formatCurrency(p.monthlyPrice)}/mes` : ''}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Cálculo en vivo de Prorrateo (Regla de 3) según el ciclo de facturación del cliente */}
+                {(() => {
+                  const selectedClient = users.find(u => u.id === formData.userId);
+                  const selectedPlan = plans.find(p => p.id === formData.planId);
+                  if (!selectedPlan || !selectedPlan.monthlyPrice || selectedPlan.monthlyPrice <= 0) return null;
+                  const proration = calculateProratedPrice(
+                    selectedPlan.monthlyPrice,
+                    selectedClient?.planStartsAt,
+                    selectedClient?.planEndsAt
+                  );
+                  return (
+                    <div className="mt-2.5 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs space-y-1">
+                      <div className="flex items-center justify-between font-semibold text-emerald-300">
+                        <span className="flex items-center gap-1.5">
+                          <Calculator className="w-3.5 h-3.5" />
+                          {proration.hasActiveCycle ? 'Cobro Prorrateado (Regla de 3)' : 'Tarifa Mensual Completa'}
+                        </span>
+                        <span className="font-mono text-sm text-white">
+                          {formatCurrency(proration.proratedAmount)}
+                        </span>
+                      </div>
+                      {proration.hasActiveCycle ? (
+                        <p className="text-[11px] text-emerald-200/80">
+                          Restan <strong>{proration.remainingDays}</strong> de {proration.cycleDays} días del ciclo actual del cliente (hasta {new Date(proration.cycleEndsAt!).toLocaleDateString('es-CO')}). Tarifa base: {formatCurrency(proration.monthlyPrice)}/mes.
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-slate-300">
+                          {selectedClient
+                            ? 'Este cliente aún no tiene fecha de corte activa; se cobrará el mes completo.'
+                            : 'Selecciona un cliente con fecha de corte activa para calcular los días restantes.'}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Orientación de la Pantalla */}

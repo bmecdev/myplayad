@@ -256,22 +256,26 @@ export default function VirtualKioskPage() {
     return screens.find((s) => s.id === selectedScreenId) || null;
   }, [screens, selectedScreenId]);
 
-  // 2. Juegos permitidos según la selección del cliente, plan ilimitado o superadmin
+  // 2. Juegos permitidos según el plan de la pantalla seleccionada (o superadmin)
   const allowedGames = useMemo(() => {
-    if (isSuperAdmin || (currentUser?.plan && currentUser.plan.maxGames === null)) {
+    if (isSuperAdmin) {
       return ARCADE_GAMES_CATALOG;
     }
-    const clientSelected = currentUser?.selectedGames || [];
-    if (clientSelected.length === 0) {
-      // Fallback si no ha elegido juegos aún: mostrar Arkanoid como muestra
+    const scrPlan = (selectedScreen as any)?.plan || null;
+    if (scrPlan && scrPlan.maxGames === null) {
+      return ARCADE_GAMES_CATALOG;
+    }
+    const screenSelected: Array<{ slug: string }> =
+      (selectedScreen as any)?.selectedGames || currentUser?.selectedGames || [];
+    if (screenSelected.length === 0) {
       return [ARCADE_GAMES_CATALOG[0]];
     }
-    const allowedSlugs = new Set(clientSelected.map((g) => g.slug.toLowerCase()));
+    const allowedSlugs = new Set(screenSelected.map((g) => g.slug.toLowerCase()));
     const filtered = ARCADE_GAMES_CATALOG.filter((catalogGame) =>
       allowedSlugs.has(catalogGame.slug.toLowerCase())
     );
     return filtered.length > 0 ? filtered : [ARCADE_GAMES_CATALOG[0]];
-  }, [isSuperAdmin, currentUser]);
+  }, [isSuperAdmin, selectedScreen, currentUser]);
 
   // Si el juego actual no está en la lista permitida, reajustar al primero permitido
   useEffect(() => {

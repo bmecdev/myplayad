@@ -54,7 +54,14 @@ export default function RewardsPage() {
   const [clients, setClients] = useState<{ id: string; name: string; username: string }[]>([]);
 
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
-  const planAllowsRewards = isSuperAdmin || (currentUser?.plan ? currentUser.plan.allowRewards !== false : true);
+  const userScreens: any[] = currentUser?.screens || [];
+  const planAllowsRewards =
+    isSuperAdmin ||
+    (userScreens.length > 0
+      ? userScreens.some((s) => s.plan && s.plan.allowRewards !== false)
+      : currentUser?.plan
+      ? currentUser.plan.allowRewards !== false
+      : true);
 
   // Redimir / Buscar en caja
   const [claimInput, setClaimInput] = useState('');

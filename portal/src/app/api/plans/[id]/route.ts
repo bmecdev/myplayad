@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
-import { syncUserScreenGames } from '@/lib/gameQuota';
+import { syncScreenGames } from '@/lib/gameQuota';
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -39,7 +39,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
     const { id } = await params;
     const body = await request.json();
-    const { name, slug, description, maxVideosPerScreen, maxGames, allowRewards, gameIds } = body;
+    const { name, slug, description, monthlyPrice, maxVideosPerScreen, maxGames, allowRewards, gameIds } = body;
 
     const existingPlan = await prisma.plan.findUnique({ where: { id } });
     if (!existingPlan) {
@@ -49,6 +49,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const updateData: any = {};
     if (name) updateData.name = String(name).trim();
     if (description !== undefined) updateData.description = description ? String(description).trim() : null;
+    if (monthlyPrice !== undefined) {
+      const parsedPrice = Number(monthlyPrice);
+      if (Number.isFinite(parsedPrice) && parsedPrice >= 0) updateData.monthlyPrice = parsedPrice;
+    }
     if (maxVideosPerScreen !== undefined) {
       const parsedMax = Number(maxVideosPerScreen);
       if (parsedMax > 0) updateData.maxVideosPerScreen = Math.floor(parsedMax);
@@ -84,13 +88,14 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       data: updateData,
       include: {
         games: true,
-        users: { select: { id: true } },
+        screens: { select: { id: true } },
+        _count: { select: { screens: true, users: true } },
       },
     });
 
-    // Si cambió maxGames, sincronizar pantallas y selección de los clientes de este plan
-    if (maxGames !== undefined && updated.users.length > 0) {
-      await Promise.all(updated.users.map((u) => syncUserScreenGames(u.id)));
+    // Si cambió maxGames, sincronizar todas las pantallas que usan este plan
+    if (maxGames !== undefined && updated.screens.length > 0) {
+      await Promise.all(updated.screens.map((s) => syncScreenGames(s.id)));
     }
 
     return NextResponse.json(updated);
@@ -109,7 +114,11 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
 
     const { id } = await params;
 
-    // Desasociar usuarios antes de borrar
+    // Desasociar pantallas y usuarios antes de borrar
+    await prisma.screen.updateMany({
+      where: { planId: id },
+      data: { planId: null },
+    });
     await prisma.user.updateMany({
       where: { planId: id },
       data: { planId: null },

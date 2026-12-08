@@ -23,7 +23,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           },
         },
         screens: {
-          select: { id: true, name: true },
+          select: {
+            id: true,
+            name: true,
+            plan: true,
+            selectedGames: { select: { id: true } },
+          },
         },
       },
     });
@@ -81,30 +86,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         });
       }
 
-      // Validar permisos del cliente si aplica
+      // Validar permisos por cada pantalla del grupo si es CLIENT
       if (currentUser.role === 'CLIENT') {
-        if (!ownerPlan) {
-          return NextResponse.json(
-            { error: 'No tienes un plan asignado. Contacta al administrador.' },
-            { status: 403 }
-          );
-        }
-        if (ownerPlan.maxGames !== null) {
-          const allowedIds = (group.user?.selectedGames || []).map((g) => g.id);
-          if (!allowedIds.includes(gameId)) {
+        for (const s of group.screens) {
+          if (!s.plan) {
             return NextResponse.json(
-              {
-                error: `Este juego no está activado en tu selección. Actívalo primero en "Juegos de mi Plan".`,
-              },
+              { error: `La pantalla "${s.name}" no tiene un plan asignado.` },
               { status: 403 }
             );
           }
-        }
-        if (Boolean(rewardEnabled) && !ownerPlan.allowRewards) {
-          return NextResponse.json(
-            { error: 'Tu plan actual no incluye el módulo de Premios y Leads.' },
-            { status: 403 }
-          );
+          if (s.plan.maxGames !== null) {
+            const allowedIds = (s.selectedGames || []).map((g) => g.id);
+            if (!allowedIds.includes(gameId)) {
+              return NextResponse.json(
+                {
+                  error: `Este juego no está activado en la pantalla "${s.name}". Actívalo primero en "Juegos".`,
+                },
+                { status: 403 }
+              );
+            }
+          }
+          if (Boolean(rewardEnabled) && !s.plan.allowRewards) {
+            return NextResponse.json(
+              { error: `El plan de la pantalla "${s.name}" (${s.plan.name}) no incluye Premios y Leads.` },
+              { status: 403 }
+            );
+          }
         }
       }
 
@@ -154,11 +161,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (type === 'REWARD') {
       const { rewardEnabled, rewardMinScore, rewardTitle, rewardExpireMinutes } = body;
 
-      if (currentUser.role === 'CLIENT' && Boolean(rewardEnabled) && ownerPlan && !ownerPlan.allowRewards) {
-        return NextResponse.json(
-          { error: 'Tu plan actual no incluye el módulo de Premios y Leads.' },
-          { status: 403 }
-        );
+      if (currentUser.role === 'CLIENT' && Boolean(rewardEnabled)) {
+        const blocked = group.screens.find((s) => !s.plan || !s.plan.allowRewards);
+        if (blocked) {
+          return NextResponse.json(
+            { error: `El plan de la pantalla "${blocked.name}" no incluye el módulo de Premios y Leads.` },
+            { status: 403 }
+          );
+        }
       }
 
       if (Boolean(rewardEnabled) && (!rewardTitle || !String(rewardTitle).trim())) {
@@ -249,14 +259,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         }
       }
 
-      const maxVideos = ownerPlan?.maxVideosPerScreen ?? 15;
-      if (currentUser.role === 'CLIENT' && applyMode === 'REPLACE' && videoIds.length > maxVideos) {
-        return NextResponse.json(
-          {
-            error: `Has seleccionado ${videoIds.length} videos, pero tu plan permite máximo ${maxVideos} videos por pantalla.`,
-          },
-          { status: 403 }
-        );
+      if (currentUser.role === 'CLIENT' && applyMode === 'REPLACE') {
+        for (const s of group.screens) {
+          const maxForScreen = s.plan?.maxVideosPerScreen ?? 15;
+          if (videoIds.length > maxForScreen) {
+            return NextResponse.json(
+              {
+                error: `Has seleccionado ${videoIds.length} videos, pero la pantalla "${s.name}" (${s.plan?.name || 'Estándar'}) permite máximo ${maxForScreen} videos.`,
+              },
+              { status: 403 }
+            );
+          }
+        }
       }
 
       if (applyMode === 'REPLACE') {
@@ -280,10 +294,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         const existingVideoIds = new Set(existingSchedules.map((s) => s.videoId));
         const toInsert = videoIds.filter((vid) => !existingVideoIds.has(vid));
 
-        if (currentUser.role === 'CLIENT' && existingVideoIds.size + toInsert.length > maxVideos) {
+        const screenObj = group.screens.find((s) => s.id === screenId);
+        const maxForScreen = screenObj?.plan?.maxVideosPerScreen ?? 15;
+        if (currentUser.role === 'CLIENT' && existingVideoIds.size + toInsert.length > maxForScreen) {
           return NextResponse.json(
             {
-              error: `Una de las pantallas del grupo superaría el límite de ${maxVideos} videos de tu plan. Usa el modo "Reemplazar" o selecciona menos videos.`,
+              error: `La pantalla "${screenObj?.name || 'del grupo'}" superaría su límite de ${maxForScreen} videos (${screenObj?.plan?.name || 'Estándar'}). Usa el modo "Reemplazar" o selecciona menos videos.`,
             },
             { status: 403 }
           );

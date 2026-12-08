@@ -39,23 +39,42 @@ export async function GET(request: Request) {
     });
 
     const isClient = currentUser.role === 'CLIENT';
-    const hasPlan = Boolean(currentUser.plan);
-    const isUnlimitedPlan = hasPlan && currentUser.plan?.maxGames === null;
-    const selectedGameIds = new Set((currentUser.selectedGames || []).map(g => g.id));
-
     const url = new URL(request.url);
     const showAll = url.searchParams.get('all') === 'true';
+    const screenIdParam = url.searchParams.get('screenId');
 
-    // Si es CLIENT y no solicita catálogo completo para visualización, devolver sólo sus juegos activos
+    // Resolver la pantalla objetivo (si se especifica screenId o la primera pantalla del cliente)
+    const userScreens = currentUser.screens || [];
+    const targetScreen = screenIdParam
+      ? userScreens.find((s) => s.id === screenIdParam) || null
+      : userScreens[0] || null;
+
+    const screenPlan = targetScreen?.plan || null;
+    const hasPlan = Boolean(screenPlan);
+    const isUnlimitedPlan = hasPlan && screenPlan?.maxGames === null;
+    const selectedGameIds = new Set((targetScreen?.selectedGames || []).map((g) => g.id));
+
+    // Si es CLIENT y no solicita catálogo completo, devolver juegos activos de esa pantalla (o unión de sus pantallas si no pasó screenId)
     if (isClient && !showAll) {
-      if (!hasPlan) return NextResponse.json([]);
-      if (isUnlimitedPlan) return NextResponse.json(allGames);
-      const permittedGames = allGames.filter(g => selectedGameIds.has(g.id));
-      return NextResponse.json(permittedGames);
+      if (screenIdParam) {
+        if (!hasPlan) return NextResponse.json([]);
+        if (isUnlimitedPlan) return NextResponse.json(allGames);
+        return NextResponse.json(allGames.filter((g) => selectedGameIds.has(g.id)));
+      }
+      // Sin screenId: si alguna pantalla tiene plan ilimitado, devolver todos; si no, unión de selectedGames de todas sus pantallas
+      const anyUnlimited = userScreens.some((s) => s.plan && s.plan.maxGames === null);
+      if (anyUnlimited) return NextResponse.json(allGames);
+      const unionIds = new Set<string>();
+      for (const s of userScreens) {
+        if (s.plan) {
+          for (const g of s.selectedGames || []) unionIds.add(g.id);
+        }
+      }
+      return NextResponse.json(allGames.filter((g) => unionIds.has(g.id)));
     }
 
     // Si solicita catálogo completo o es SUPER_ADMIN
-    const responseGames = allGames.map(g => ({
+    const responseGames = allGames.map((g) => ({
       ...g,
       isIncluded: !isClient || (hasPlan && (isUnlimitedPlan || selectedGameIds.has(g.id))),
     }));

@@ -49,8 +49,20 @@ type ScreenDetail = {
     id: string;
     name: string;
     username: string;
-    plan?: { id: string; name: string; maxVideosPerScreen?: number } | null;
+    planStartsAt?: string | null;
+    planEndsAt?: string | null;
   } | null;
+  planId?: string | null;
+  plan?: {
+    id: string;
+    name: string;
+    slug?: string;
+    monthlyPrice?: number;
+    maxVideosPerScreen?: number;
+    maxGames?: number | null;
+    allowRewards?: boolean;
+  } | null;
+  selectedGames?: { id: string; name: string; slug: string }[];
 };
 
 export default function ScreenDetailPage() {
@@ -91,7 +103,7 @@ export default function ScreenDetailPage() {
 
   const canUseRewards =
     currentUser?.role === 'SUPER_ADMIN' ||
-    (currentUser?.plan ? currentUser.plan.allowRewards !== false : true);
+    (screen?.plan ? screen.plan.allowRewards !== false : false);
 
   const selectedGameSlug = games.find((g) => g.id === selectedGameId)?.slug || null;
 
@@ -167,6 +179,8 @@ export default function ScreenDetailPage() {
   const [consoleInput, setConsoleInput] = useState('');
   const [consoleSubmitting, setConsoleSubmitting] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  const [availablePlans, setAvailablePlans] = useState<any[]>([]);
+  const [selectedPlanId, setSelectedPlanId] = useState<string>('none');
 
   // OTA Update Modal State
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
@@ -190,10 +204,17 @@ export default function ScreenDetailPage() {
         const meData = await meRes.json();
         setCurrentUser(meData.user);
         if (meData.user?.role === 'SUPER_ADMIN') {
-          const usersRes = await fetch('/api/users');
+          const [usersRes, plansRes] = await Promise.all([
+            fetch('/api/users'),
+            fetch('/api/plans'),
+          ]);
           if (usersRes.ok) {
             const usersData = await usersRes.json();
             setClientUsers(usersData);
+          }
+          if (plansRes.ok) {
+            const plansData = await plansRes.json();
+            setAvailablePlans(plansData);
           }
         }
       }
@@ -223,7 +244,7 @@ export default function ScreenDetailPage() {
         setOrientation(data.screen.orientation === 'LANDSCAPE' ? 'LANDSCAPE' : 'PORTRAIT');
       }
 
-      const gamesRes = await fetch('/api/games');
+      const gamesRes = await fetch(`/api/games?screenId=${screenId}`);
       const gamesData = await gamesRes.json();
       setGames(gamesData);
       if (gamesData.length > 0) setSelectedGameId(gamesData[0].id);
@@ -545,7 +566,7 @@ export default function ScreenDetailPage() {
   const handleAssignExistingVideos = async () => {
     if (selectedVideoIds.length === 0) return;
 
-    const maxAllowed = screen?.user?.plan?.maxVideosPerScreen ?? 15;
+    const maxAllowed = screen?.plan?.maxVideosPerScreen ?? 15;
     if (currentUser?.role === 'CLIENT' && (videos.length + selectedVideoIds.length) > maxAllowed) {
       alert(`No es posible asignar ${selectedVideoIds.length} videos. El plan de esta pantalla permite un máximo de ${maxAllowed} videos (actualmente ya tiene ${videos.length}).`);
       return;
@@ -603,22 +624,40 @@ export default function ScreenDetailPage() {
               <button
                 onClick={() => {
                   setSelectedClientId(screen.userId || 'none');
+                  setSelectedPlanId(screen.planId || 'none');
                   setIsReassignModalOpen(true);
                 }}
                 className="text-xs px-2.5 py-0.5 rounded-full bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/20 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-                title="Cambiar cliente asignado a esta pantalla"
+                title="Cambiar cliente y plan asignados a esta pantalla"
               >
                 <span>Cliente: {screen.user ? screen.user.name : 'Sin asignar'}</span>
-                <span className="text-[10px] bg-blue-500/20 px-1.5 py-0.2 rounded ml-0.5">Asignar</span>
+                <span className="text-[10px] bg-blue-500/20 px-1.5 py-0.2 rounded ml-0.5">Editar</span>
               </button>
             ) : screen.user ? (
               <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 font-medium">
                 Cliente: {screen.user.name}
               </span>
             ) : null}
-            {currentUser?.plan && currentUser.role === 'CLIENT' && (
+            {currentUser?.role === 'SUPER_ADMIN' ? (
+              <button
+                onClick={() => {
+                  setSelectedClientId(screen.userId || 'none');
+                  setSelectedPlanId(screen.planId || 'none');
+                  setIsReassignModalOpen(true);
+                }}
+                className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Cambiar el plan de esta pantalla"
+              >
+                <span>Plan: {screen.plan ? screen.plan.name : 'Sin plan'}</span>
+                <span className="text-[10px] bg-emerald-500/20 px-1.5 py-0.2 rounded ml-0.5">Cambiar</span>
+              </button>
+            ) : screen.plan ? (
               <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
-                Plan: {currentUser.plan.name}
+                Plan: {screen.plan.name}
+              </span>
+            ) : (
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 font-medium">
+                Sin Plan Asignado
               </span>
             )}
 
@@ -1091,7 +1130,7 @@ export default function ScreenDetailPage() {
                 <Film className="w-6 h-6" /> Videos de esta Pantalla
               </h2>
               {(() => {
-                const maxAllowed = screen.user?.plan?.maxVideosPerScreen ?? 15;
+                const maxAllowed = screen.plan?.maxVideosPerScreen ?? 15;
                 const isFull = videos.length >= maxAllowed;
                 return (
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -1587,6 +1626,7 @@ export default function ScreenDetailPage() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                       userId: selectedClientId === 'none' ? null : selectedClientId,
+                      planId: selectedPlanId === 'none' ? null : selectedPlanId,
                     }),
                   });
                   if (!res.ok) {
@@ -1612,12 +1652,31 @@ export default function ScreenDetailPage() {
                   <option value="none" className="bg-[#181a20]">Sin asignar (Desvincular)</option>
                   {clientUsers.map((u) => (
                     <option key={u.id} value={u.id} className="bg-[#181a20]">
-                      {u.name} ({u.username}) {u.plan ? `• ${u.plan.name}` : ''}
+                      {u.name} ({u.username})
                     </option>
                   ))}
                 </select>
                 <p className="text-xs text-muted-foreground mt-1">
                   El cliente asignado podrá visualizar esta pantalla, subir videos y programar juegos.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1.5">Plan de esta Pantalla</label>
+                <select
+                  className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 text-sm"
+                  value={selectedPlanId}
+                  onChange={(e) => setSelectedPlanId(e.target.value)}
+                >
+                  <option value="none" className="bg-[#181a20]">Sin plan asignado</option>
+                  {availablePlans.map((p) => (
+                    <option key={p.id} value={p.id} className="bg-[#181a20]">
+                      {p.name} • {p.maxGames === null ? 'Juegos ilimitados' : `${p.maxGames ?? 3} juegos`} • {p.maxVideosPerScreen ?? 15} videos
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Define el cupo de videos, juegos y permisos de premios exclusivos para esta pantalla.
                 </p>
               </div>
 

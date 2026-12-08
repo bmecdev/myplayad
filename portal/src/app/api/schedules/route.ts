@@ -50,6 +50,10 @@ export async function POST(request: Request) {
 
     const screen = await prisma.screen.findUnique({
       where: { id: screenId },
+      include: {
+        plan: true,
+        selectedGames: { select: { id: true } },
+      },
     });
 
     if (!screen) {
@@ -64,30 +68,30 @@ export async function POST(request: Request) {
       );
     }
 
-    // Si programa un juego, verificar que su plan lo permita (ilimitado o en su selección)
+    // Si programa un juego, verificar que el plan de ESTA pantalla lo permita
     if (currentUser.role === 'CLIENT' && gameId) {
-      if (!currentUser.plan) {
+      if (!screen.plan) {
         return NextResponse.json(
-          { error: 'No tienes un plan asignado. Contacta al administrador.' },
+          { error: 'Esta pantalla no tiene un plan asignado. Contacta al administrador.' },
           { status: 403 }
         );
       }
-      if (currentUser.plan.maxGames !== null) {
-        const selectedGameIds = (currentUser.selectedGames || []).map(g => g.id);
+      if (screen.plan.maxGames !== null) {
+        const selectedGameIds = (screen.selectedGames || []).map(g => g.id);
         if (!selectedGameIds.includes(gameId)) {
           return NextResponse.json(
             {
-              error: `Este juego no está activado en tu selección. Actívalo primero en "Juegos de mi Plan" (límite: ${currentUser.plan.maxGames} juegos).`,
+              error: `Este juego no está activado para "${screen.name}". Actívalo primero en "Juegos" (límite del plan ${screen.plan.name}: ${screen.plan.maxGames} juegos).`,
             },
             { status: 403 }
           );
         }
       }
-      if (Boolean(rewardEnabled) && !currentUser.plan?.allowRewards) {
+      if (Boolean(rewardEnabled) && !screen.plan.allowRewards) {
         return NextResponse.json(
           {
             error:
-              'Tu plan actual no incluye el módulo de Premios y Leads. Contacta al administrador para habilitarlo.',
+              `El plan de esta pantalla (${screen.plan.name}) no incluye el módulo de Premios y Leads.`,
           },
           { status: 403 }
         );
@@ -128,7 +132,7 @@ export async function POST(request: Request) {
       }
 
       if (currentUser.role === 'CLIENT') {
-        const maxAllowed = currentUser.plan?.maxVideosPerScreen ?? 15;
+        const maxAllowed = screen.plan?.maxVideosPerScreen ?? 15;
         const currentVideosCount = await prisma.schedule.count({
           where: {
             screenId,

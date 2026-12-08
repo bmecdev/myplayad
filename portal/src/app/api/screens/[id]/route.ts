@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
 import { publishOrientationCommand } from '@/lib/mqttPublisher';
-import { syncUserScreenGames } from '@/lib/gameQuota';
+import { syncScreenGames } from '@/lib/gameQuota';
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -17,25 +17,32 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const screen = await prisma.screen.findUnique({
       where: { id },
       include: {
+        plan: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            monthlyPrice: true,
+            maxVideosPerScreen: true,
+            maxGames: true,
+            allowRewards: true,
+          },
+        },
+        selectedGames: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
         user: {
           select: {
             id: true,
             name: true,
             username: true,
             role: true,
-            selectedGames: {
-              select: {
-                id: true,
-              },
-            },
-            plan: {
-              select: {
-                id: true,
-                name: true,
-                slug: true,
-                maxGames: true,
-              },
-            },
+            planStartsAt: true,
+            planEndsAt: true,
           },
         },
         schedules: {
@@ -66,13 +73,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       .map(s => s.video)
       .filter((v, i, self) => i === self.findIndex((t) => t?.id === v?.id));
 
-    // Validar qué juegos tiene permitidos el cliente dueño de esta pantalla
+    // Validar qué juegos tiene permitidos ESTA pantalla según SU propio plan
     let allowedGameIds: Set<string> | null = null; // null = todos permitidos
     if (screen.user && screen.user.role === 'CLIENT') {
-      if (!screen.user.plan) {
+      if (!screen.plan) {
         allowedGameIds = new Set();
-      } else if (screen.user.plan.maxGames !== null) {
-        allowedGameIds = new Set((screen.user.selectedGames || []).map((g) => g.id));
+      } else if (screen.plan.maxGames !== null) {
+        allowedGameIds = new Set((screen.selectedGames || []).map((g) => g.id));
       }
     }
 
@@ -86,8 +93,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const hasDisallowedActive =
       allowedGameIds !== null &&
       screen.schedules.some((s) => s.gameId && s.isActive && !isGameAllowed(s.gameId));
-    if (hasDisallowedActive && screen.userId) {
-      await syncUserScreenGames(screen.userId);
+    if (hasDisallowedActive) {
+      await syncScreenGames(screen.id);
     }
 
     // Juego activo actual (solo si está permitido para el cliente)
@@ -117,6 +124,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         lastSeen: screen.lastSeen,
         userId: screen.userId,
         user: screen.user,
+        planId: screen.planId,
+        plan: screen.plan,
+        selectedGames: screen.selectedGames || [],
         orientation: screen.orientation || 'PORTRAIT',
         displayState: screen.displayState,
         autoPowerEnabled: screen.autoPowerEnabled,
@@ -159,6 +169,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       location,
       description,
       userId,
+      planId,
       consoleId,
       orientation,
       autoPowerEnabled,
@@ -179,11 +190,18 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: 'Acceso denegado' }, { status: 403 });
     }
 
-    // Solo el Super Admin puede reasignar el cliente de la pantalla
+    // Solo el Super Admin puede reasignar el cliente o el plan de la pantalla
     const updatedUserId =
-      currentUser.role === 'SUPER_ADMIN'
+      currentUser.role === 'SUPER_ADMIN' && userId !== undefined
         ? (userId === 'none' || !userId ? null : userId)
         : existingScreen.userId;
+
+    const updatedPlanId =
+      currentUser.role === 'SUPER_ADMIN' && planId !== undefined
+        ? (planId === 'none' || !planId ? null : planId)
+        : existingScreen.planId;
+
+    const planChanged = updatedPlanId !== existingScreen.planId;
 
     const updated = await prisma.screen.update({
       where: { id },
@@ -198,6 +216,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
               : null
             : existingScreen.consoleId,
         userId: updatedUserId,
+        planId: updatedPlanId,
         orientation:
           orientation !== undefined
             ? orientation === 'LANDSCAPE' || orientation === 'HORIZONTAL'
@@ -220,15 +239,23 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
             : existingScreen.powerOffTime,
       },
       include: {
+        plan: true,
+        selectedGames: { select: { id: true, name: true, slug: true } },
         user: {
           select: {
             id: true,
             name: true,
             username: true,
+            planStartsAt: true,
+            planEndsAt: true,
           },
         },
       },
     });
+
+    if (planChanged) {
+      await syncScreenGames(id);
+    }
 
     if (orientation !== undefined) {
       const targetOrientation =

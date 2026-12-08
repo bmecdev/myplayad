@@ -17,8 +17,24 @@ import {
   Plus,
   MinusCircle,
   Users,
+  Monitor,
 } from 'lucide-react';
 import { ARCADE_GAMES_CATALOG, getGameUrl, getControllerUrl, CatalogGame } from '@/lib/gamesCatalog';
+
+type ClientScreenItem = {
+  id: string;
+  name: string;
+  location?: string | null;
+  planId?: string | null;
+  plan?: {
+    id: string;
+    name: string;
+    maxGames?: number | null;
+    maxVideosPerScreen?: number;
+    allowRewards?: boolean;
+  } | null;
+  selectedGames?: { id: string; slug: string; name: string }[];
+};
 
 type UserSession = {
   id: string;
@@ -28,11 +44,13 @@ type UserSession = {
     maxGames?: number | null;
   } | null;
   selectedGames?: { id: string; slug: string; name: string }[];
+  screens?: ClientScreenItem[];
 };
 
 export default function GamesPage() {
   const [games, setGames] = useState<CatalogGame[]>([]);
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
+  const [selectedScreenId, setSelectedScreenId] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [togglingGameId, setTogglingGameId] = useState<string | null>(null);
   const [selectionError, setSelectionError] = useState<string | null>(null);
@@ -42,17 +60,30 @@ export default function GamesPage() {
   const modalContainerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
-  const fetchData = async () => {
+  const fetchData = async (explicitScreenId?: string) => {
     try {
-      const [meRes, gamesRes] = await Promise.all([
-        fetch('/api/auth/me'),
-        fetch('/api/games?all=true'),
-      ]);
+      const meRes = await fetch('/api/auth/me');
+      let targetScreenId = explicitScreenId || selectedScreenId;
 
       if (meRes.ok) {
         const meData = await meRes.json();
         setCurrentUser(meData.user);
+        const userScreens: ClientScreenItem[] = meData.user?.screens || [];
+        if (!targetScreenId && userScreens.length > 0) {
+          const urlScreenId =
+            typeof window !== 'undefined'
+              ? new URLSearchParams(window.location.search).get('screenId')
+              : null;
+          const match = urlScreenId && userScreens.find((s) => s.id === urlScreenId);
+          targetScreenId = match ? match.id : userScreens[0].id;
+          setSelectedScreenId(targetScreenId);
+        }
       }
+
+      const gamesUrl = targetScreenId
+        ? `/api/games?all=true&screenId=${encodeURIComponent(targetScreenId)}`
+        : '/api/games?all=true';
+      const gamesRes = await fetch(gamesUrl);
 
       if (gamesRes.ok) {
         const gamesData: any[] = await gamesRes.json();
@@ -143,27 +174,30 @@ export default function GamesPage() {
   };
 
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
-  const hasPlan = Boolean(currentUser?.plan);
-  const isUnlimitedPlan = hasPlan && currentUser?.plan?.maxGames === null;
-  const maxGames = currentUser?.plan?.maxGames ?? 0;
+  const clientScreens = currentUser?.screens || [];
+  const activeScreen = clientScreens.find((s) => s.id === selectedScreenId) || clientScreens[0] || null;
+  const activePlan = activeScreen?.plan || null;
+  const hasPlan = Boolean(activePlan);
+  const isUnlimitedPlan = hasPlan && activePlan?.maxGames === null;
+  const maxGames = activePlan?.maxGames ?? 0;
   const selectedCount = games.filter((g) => g.isIncluded).length;
 
   const handleToggleGame = async (game: CatalogGame, action: 'ADD' | 'REMOVE') => {
-    if (!game.id) return;
+    if (!game.id || !activeScreen) return;
     setTogglingGameId(game.id);
     setSelectionError(null);
     try {
-      const res = await fetch('/api/games/selection', {
+      const res = await fetch(`/api/screens/${activeScreen.id}/games-selection`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ gameId: game.id, action }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setSelectionError(data.error || 'No se pudo actualizar tu selección de juegos.');
+        setSelectionError(data.error || 'No se pudo actualizar la selección de juegos de esta pantalla.');
         return;
       }
-      await fetchData();
+      await fetchData(activeScreen.id);
     } catch (err: any) {
       setSelectionError(err.message || 'Error de conexión');
     } finally {
@@ -178,16 +212,18 @@ export default function GamesPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
             <Gamepad2 className="w-8 h-8 text-green-500" />
-            {isSuperAdmin ? 'Catálogo de Juegos' : 'Juegos de mi Plan'}
+            {isSuperAdmin ? 'Catálogo de Juegos' : 'Juegos por Pantalla'}
           </h1>
           <p className="text-muted-foreground mt-2">
             {isSuperAdmin
               ? 'Haz clic en cualquier juego para abrirlo y probarlo en vivo con teclado o móvil.'
+              : !activeScreen
+              ? 'Aún no tienes pantallas asignadas a tu cuenta.'
               : isUnlimitedPlan
-              ? `Tu plan (${currentUser?.plan?.name}) incluye acceso ilimitado a todos los juegos del catálogo.`
+              ? `El plan de "${activeScreen.name}" (${activePlan?.name}) incluye acceso ilimitado a todos los juegos.`
               : hasPlan
-              ? `Elige hasta ${maxGames} juego(s) del catálogo para usar en tus pantallas. Puedes cambiarlos cuando quieras.`
-              : 'No tienes un plan asignado aún. Contacta al administrador.'}
+              ? `Elige hasta ${maxGames} juego(s) para la pantalla "${activeScreen.name}" (${activePlan?.name}).`
+              : `La pantalla "${activeScreen.name}" aún no tiene un plan asignado. Contacta al administrador.`}
           </p>
         </div>
 
@@ -197,10 +233,10 @@ export default function GamesPage() {
               <Database className="w-4 h-4" /> {games.length} Juegos Arcade Disponibles
             </div>
           ) : (
-            currentUser?.plan && (
+            activePlan && (
               <>
                 <div className="bg-emerald-500/10 text-emerald-400 px-4 py-2 rounded-xl flex items-center gap-2 border border-emerald-500/20 text-sm font-medium">
-                  <CheckCircle2 className="w-4 h-4" /> {currentUser.plan.name}
+                  <CheckCircle2 className="w-4 h-4" /> {activePlan.name}
                 </div>
                 <div
                   className={`px-4 py-2 rounded-xl flex items-center gap-2 border text-sm font-bold ${
@@ -221,6 +257,41 @@ export default function GamesPage() {
           )}
         </div>
       </div>
+
+      {/* Selector de Pantalla para Clientes */}
+      {!isSuperAdmin && clientScreens.length > 0 && (
+        <div className="glass-card rounded-2xl p-4 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-sm font-medium text-slate-200">
+            <Monitor className="w-4 h-4 text-emerald-400" />
+            <span>Configurando juegos para la pantalla:</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {clientScreens.map((scr) => {
+              const isSelected = scr.id === activeScreen?.id;
+              return (
+                <button
+                  key={scr.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedScreenId(scr.id);
+                    fetchData(scr.id);
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer flex items-center gap-2 ${
+                    isSelected
+                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 shadow-sm shadow-emerald-500/20'
+                      : 'bg-black/30 border-white/10 text-slate-300 hover:bg-white/5'
+                  }`}
+                >
+                  <span>{scr.name}</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/40 text-slate-300">
+                    {scr.plan ? scr.plan.name : 'Sin plan'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {selectionError && (
         <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-center justify-between gap-3">

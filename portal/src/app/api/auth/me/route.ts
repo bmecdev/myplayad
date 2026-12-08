@@ -15,12 +15,15 @@ export async function GET() {
         email: user.email,
         name: user.name,
         role: user.role,
+        planStartsAt: user.planStartsAt,
+        planEndsAt: user.planEndsAt,
         plan: user.plan
           ? {
               id: user.plan.id,
               name: user.plan.name,
               slug: user.plan.slug,
               description: user.plan.description,
+              monthlyPrice: user.plan.monthlyPrice,
               maxVideosPerScreen: user.plan.maxVideosPerScreen,
               maxGames: user.plan.maxGames,
               allowRewards: user.plan.allowRewards,
@@ -35,6 +38,28 @@ export async function GET() {
           id: g.id,
           name: g.name,
           slug: g.slug,
+        })),
+        screens: (user.screens || []).map(s => ({
+          id: s.id,
+          name: s.name,
+          location: s.location,
+          planId: s.planId,
+          plan: s.plan
+            ? {
+                id: s.plan.id,
+                name: s.plan.name,
+                slug: s.plan.slug,
+                monthlyPrice: s.plan.monthlyPrice,
+                maxVideosPerScreen: s.plan.maxVideosPerScreen,
+                maxGames: s.plan.maxGames,
+                allowRewards: s.plan.allowRewards,
+              }
+            : null,
+          selectedGames: (s.selectedGames || []).map(g => ({
+            id: g.id,
+            name: g.name,
+            slug: g.slug,
+          })),
         })),
       },
     });

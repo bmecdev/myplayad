@@ -160,6 +160,35 @@ export async function ensureSuperAdminAndDefaultPlans() {
         }
       });
     }
+
+    // 3. Backfill idempotente: migrar pantallas sin planId para que hereden el plan legacy de su cliente
+    const legacyScreens = await prisma.screen.findMany({
+      where: {
+        planId: null,
+        user: { planId: { not: null } },
+      },
+      select: {
+        id: true,
+        user: {
+          select: {
+            planId: true,
+            selectedGames: { select: { id: true } },
+          },
+        },
+      },
+    });
+    for (const s of legacyScreens) {
+      if (!s.user?.planId) continue;
+      await prisma.screen.update({
+        where: { id: s.id },
+        data: {
+          planId: s.user.planId,
+          ...(s.user.selectedGames.length > 0
+            ? { selectedGames: { connect: s.user.selectedGames.map((g) => ({ id: g.id })) } }
+            : {}),
+        },
+      });
+    }
   } catch (error) {
     console.warn('Error inicializando Super Admin o planes por defecto:', error);
   }
@@ -185,7 +214,14 @@ export async function getCurrentUser() {
           include: {
             games: true
           }
-        }
+        },
+        screens: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            plan: true,
+            selectedGames: { select: { id: true, slug: true, name: true } },
+          },
+        },
       }
     });
 
@@ -212,7 +248,14 @@ export async function getUserFromApiRequest(req: { cookies: Partial<{ [key: stri
           include: {
             games: true
           }
-        }
+        },
+        screens: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            plan: true,
+            selectedGames: { select: { id: true, slug: true, name: true } },
+          },
+        },
       }
     });
 

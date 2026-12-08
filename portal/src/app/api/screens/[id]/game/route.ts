@@ -26,9 +26,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: 'Missing gameId' }, { status: 400 });
     }
 
-    // 1. Verificar existencia de la pantalla
+    // 1. Verificar existencia de la pantalla y su plan
     const screen = await prisma.screen.findUnique({
       where: { id: screenId },
+      include: {
+        plan: true,
+        selectedGames: { select: { id: true } },
+      },
     });
 
     if (!screen) {
@@ -43,30 +47,30 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       );
     }
 
-    // 3. Si es CLIENT, validar que tenga plan y que el juego esté en su selección (o plan ilimitado)
+    // 3. Si es CLIENT, validar que ESTA pantalla tenga plan y que el juego esté en su selección (o plan ilimitado)
     if (currentUser.role === 'CLIENT') {
-      if (!currentUser.plan) {
+      if (!screen.plan) {
         return NextResponse.json(
-          { error: 'No tienes un plan asignado. Contacta al administrador.' },
+          { error: 'Esta pantalla no tiene un plan asignado. Contacta al administrador.' },
           { status: 403 }
         );
       }
-      if (currentUser.plan.maxGames !== null) {
-        const selectedGameIds = (currentUser.selectedGames || []).map(g => g.id);
+      if (screen.plan.maxGames !== null) {
+        const selectedGameIds = (screen.selectedGames || []).map(g => g.id);
         if (!selectedGameIds.includes(gameId)) {
           return NextResponse.json(
             {
-              error: `Este juego no está activado en tu selección. Actívalo primero en "Juegos de mi Plan" (límite: ${currentUser.plan.maxGames} juegos).`,
+              error: `Este juego no está activado para "${screen.name}". Actívalo primero en "Juegos" (límite del plan ${screen.plan.name}: ${screen.plan.maxGames} juegos).`,
             },
             { status: 403 }
           );
         }
       }
-      if (Boolean(rewardEnabled) && !currentUser.plan?.allowRewards) {
+      if (Boolean(rewardEnabled) && !screen.plan.allowRewards) {
         return NextResponse.json(
           {
             error:
-              'Tu plan actual no incluye el módulo de Premios y Leads. Contacta al administrador para habilitarlo.',
+              `El plan de esta pantalla (${screen.plan.name}) no incluye el módulo de Premios y Leads. Contacta al administrador para habilitarlo.`,
           },
           { status: 403 }
         );
@@ -178,6 +182,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     const screen = await prisma.screen.findUnique({
       where: { id: screenId },
+      include: { plan: true },
     });
 
     if (!screen) {
@@ -191,11 +196,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       );
     }
 
-    if (currentUser.role === 'CLIENT' && Boolean(rewardEnabled) && !currentUser.plan?.allowRewards) {
+    if (currentUser.role === 'CLIENT' && Boolean(rewardEnabled) && (!screen.plan || !screen.plan.allowRewards)) {
       return NextResponse.json(
         {
           error:
-            'Tu plan actual no incluye el módulo de Premios y Leads. Contacta al administrador para habilitarlo.',
+            `El plan de esta pantalla (${screen.plan?.name || 'Sin plan'}) no incluye el módulo de Premios y Leads.`,
         },
         { status: 403 }
       );

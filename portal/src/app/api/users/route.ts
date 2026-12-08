@@ -84,6 +84,15 @@ export async function GET() {
             consoleId: true,
             lastSeen: true,
             displayState: true,
+            planId: true,
+            plan: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                monthlyPrice: true,
+              },
+            },
           },
         },
         _count: {
@@ -191,6 +200,15 @@ export async function POST(request: Request) {
             consoleId: true,
             lastSeen: true,
             displayState: true,
+            planId: true,
+            plan: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                monthlyPrice: true,
+              },
+            },
           },
         },
       },

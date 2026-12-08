@@ -45,12 +45,14 @@ model Plan {
   name                String
   slug                String   @unique
   description         String?
+  monthlyPrice        Float    @default(0) // Precio mensual por pantalla
   maxVideosPerScreen  Int      @default(15)
   maxGames            Int?     @default(3) // null = ilimitados (todos los juegos del catálogo)
   allowRewards        Boolean  @default(true)
   
   games       Game[]
   users       User[]
+  screens     Screen[]
   
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -67,6 +69,10 @@ model Screen {
   
   userId      String?
   user        User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  planId      String?
+  plan        Plan?       @relation(fields: [planId], references: [id], onDelete: SetNull)
+  selectedGames Game[]
   
   displayState    String      @default("ON") // "ON" | "OFF"
   autoPowerEnabled Boolean    @default(true)
@@ -95,9 +101,10 @@ model Game {
   slug            String      @unique // e.g. "snake"
   description     String?
   
-  plans           Plan[]
-  selectedByUsers User[]
-  schedules       Schedule[]
+  plans             Plan[]
+  selectedByUsers   User[]
+  selectedByScreens Screen[]
+  schedules         Schedule[]
   
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt

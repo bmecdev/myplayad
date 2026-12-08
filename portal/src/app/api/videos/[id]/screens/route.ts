@@ -72,14 +72,19 @@ export async function PUT(
       }
       const clientScreens = await prisma.screen.findMany({
         where: { userId: currentUser.id },
-        select: { id: true, name: true },
+        select: {
+          id: true,
+          name: true,
+          plan: { select: { name: true, maxVideosPerScreen: true } },
+        },
       });
       const clientScreenIdSet = new Set(clientScreens.map(s => s.id));
       allowedTargetScreenIds = requestedScreenIds.filter((id: string) => clientScreenIdSet.has(id));
 
-      // Validar límite del plan en cada pantalla destino
-      const maxAllowed = currentUser.plan?.maxVideosPerScreen ?? 15;
+      // Validar límite del plan de CADA pantalla destino
       for (const targetId of allowedTargetScreenIds) {
+        const screenObj = clientScreens.find(s => s.id === targetId);
+        const maxAllowed = screenObj?.plan?.maxVideosPerScreen ?? 15;
         const otherVideosCount = await prisma.schedule.count({
           where: {
             screenId: targetId,
@@ -88,10 +93,9 @@ export async function PUT(
           },
         });
         if (otherVideosCount + 1 > maxAllowed) {
-          const screenObj = clientScreens.find(s => s.id === targetId);
           return NextResponse.json(
             {
-              error: `La pantalla "${screenObj?.name || 'seleccionada'}" ya tiene el máximo de ${maxAllowed} videos permitidos según tu plan (${currentUser.plan?.name || 'Básico'}). Desasigna un video previo para continuar.`,
+              error: `La pantalla "${screenObj?.name || 'seleccionada'}" ya tiene el máximo de ${maxAllowed} videos permitidos según su plan (${screenObj?.plan?.name || 'Estándar'}). Desasigna un video previo para continuar.`,
             },
             { status: 403 }
           );
