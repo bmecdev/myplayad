@@ -16,14 +16,40 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const { id: screenId } = await params;
     const body = await request.json().catch(() => ({}));
-    const { consoleId } = body || {};
+    const { consoleId, wifiCurrentSsid, wifiSignal, wifiNetworks } = body || {};
 
-    const updateData: { lastSeen: Date; consoleId?: string } = {
+    const updateData: {
+      lastSeen: Date;
+      consoleId?: string;
+      wifiCurrentSsid?: string | null;
+      wifiSignal?: number | null;
+      wifiNetworksJson?: string;
+    } = {
       lastSeen: new Date(),
     };
 
     if (consoleId && typeof consoleId === 'string' && consoleId.trim()) {
       updateData.consoleId = consoleId.trim();
+    }
+
+    if (typeof wifiCurrentSsid === 'string') {
+      updateData.wifiCurrentSsid = wifiCurrentSsid.trim() || null;
+    }
+
+    if (typeof wifiSignal === 'number' && !isNaN(wifiSignal)) {
+      updateData.wifiSignal = Math.min(100, Math.max(0, Math.round(wifiSignal)));
+    }
+
+    if (Array.isArray(wifiNetworks)) {
+      const sanitized = wifiNetworks
+        .filter((n: any) => n && typeof n.ssid === 'string' && n.ssid.trim())
+        .slice(0, 25)
+        .map((n: any) => ({
+          ssid: String(n.ssid).trim(),
+          signal: typeof n.signal === 'number' ? Math.min(100, Math.max(0, Math.round(n.signal))) : 0,
+          security: typeof n.security === 'string' ? n.security.trim() : '',
+        }));
+      updateData.wifiNetworksJson = JSON.stringify(sanitized);
     }
 
     await prisma.screen.update({

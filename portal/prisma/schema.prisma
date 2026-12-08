@@ -72,6 +72,14 @@ model Screen {
   autoPowerEnabled Boolean    @default(true)
   powerOnTime      String?    @default("08:00") // Formato "HH:mm" (24h)
   powerOffTime     String?    @default("22:00") // Formato "HH:mm" (24h)
+
+  // Configuración y telemetría de Wi-Fi (Llave USB cifrada)
+  wifiSsid         String?    // SSID de la última llave Wi-Fi generada
+  wifiKeyPayload   String?    // Contenido cifrado AES-256-GCM del archivo myplayad-wifi.key
+  wifiKeyUpdatedAt DateTime?  // Fecha de generación de la llave actual
+  wifiCurrentSsid  String?    // Red Wi-Fi actual reportada por el Hub
+  wifiSignal       Int?       // Señal Wi-Fi actual (0-100%)
+  wifiNetworksJson String?    // JSON con últimas redes cercanas detectadas por el Hub
   
   schedules       Schedule[]
   updateSchedules UpdateSchedule[]

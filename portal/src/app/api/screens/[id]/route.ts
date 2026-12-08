@@ -122,6 +122,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         autoPowerEnabled: screen.autoPowerEnabled,
         powerOnTime: screen.powerOnTime,
         powerOffTime: screen.powerOffTime,
+        wifiSsid: screen.wifiSsid,
+        hasWifiKey: Boolean(screen.wifiKeyPayload),
+        wifiKeyUpdatedAt: screen.wifiKeyUpdatedAt,
+        wifiCurrentSsid: screen.wifiCurrentSsid,
+        wifiSignal: screen.wifiSignal,
+        wifiNetworks: (() => {
+          try {
+            return screen.wifiNetworksJson ? JSON.parse(screen.wifiNetworksJson) : [];
+          } catch {
+            return [];
+          }
+        })(),
       },
       videos,
       activeGameSchedule: activeGameSchedule || null,

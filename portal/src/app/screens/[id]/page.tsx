@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { Monitor, ArrowLeft, Film, Gamepad2, Trash2, Upload, Loader2, CheckCircle2, AlertCircle, Calendar, RefreshCw, Power, RotateCw, Cpu, Copy, Check, Clock, Sun, Moon, Save, Unlink, Smartphone, Tv, Gift } from 'lucide-react';
 import Link from 'next/link';
 import UpdateModal from '@/components/UpdateModal';
+import WifiKeyCard, { WifiNetworkInfo } from '@/components/WifiKeyCard';
 import { getSuggestedScoresForSlug } from '@/lib/gamesCatalog';
 
 type Video = {
@@ -38,6 +39,12 @@ type ScreenDetail = {
   autoPowerEnabled?: boolean;
   powerOnTime?: string | null;
   powerOffTime?: string | null;
+  wifiSsid?: string | null;
+  hasWifiKey?: boolean;
+  wifiKeyUpdatedAt?: string | null;
+  wifiCurrentSsid?: string | null;
+  wifiSignal?: number | null;
+  wifiNetworks?: WifiNetworkInfo[];
   user?: {
     id: string;
     name: string;
@@ -1061,6 +1068,19 @@ export default function ScreenDetailPage() {
               )}
             </div>
           </div>
+
+          {/* Tarjeta de Conexión Wi-Fi por Llave USB */}
+          <WifiKeyCard
+            screenId={screen.id}
+            screenName={screen.name}
+            wifiSsid={screen.wifiSsid}
+            hasWifiKey={screen.hasWifiKey}
+            wifiKeyUpdatedAt={screen.wifiKeyUpdatedAt}
+            wifiCurrentSsid={screen.wifiCurrentSsid}
+            wifiSignal={screen.wifiSignal}
+            wifiNetworks={screen.wifiNetworks || []}
+            onUpdated={fetchScreenData}
+          />
         </div>
 
         {/* Videos Management Section */}

@@ -729,6 +729,69 @@ server.listen(PORT, '127.0.0.1', () => {
             console.warn('[power] Aviso al encender TV en boot:', err.message);
         }
     })();
+
+    // Reportar telemetría Wi-Fi (red actual, señal y redes cercanas) al Portal cada 60s
+    if (SCREEN_ID) {
+        const portalBase = (
+            process.env.PORTAL_URL ||
+            (REMOTE.includes('dev-') ? 'https://dev-portal.myplayad.com' : 'https://portal.myplayad.com')
+        ).replace(/\/$/, '');
+
+        const sendWifiTelemetry = async () => {
+            try {
+                const { stdout } = await execPromise(
+                    'nmcli -t -f ACTIVE,SSID,SIGNAL,SECURITY dev wifi list --rescan no',
+                    { timeout: 8000 }
+                );
+                let wifiCurrentSsid = '';
+                let wifiSignal = null;
+                const seen = new Map();
+
+                for (const line of stdout.split('\n')) {
+                    if (!line.trim()) continue;
+                    // nmcli -t escapa ':' con '\:', separar respetando escapes
+                    const parts = line.split(/(?<!\\):/).map((p) => p.replace(/\\:/g, ':'));
+                    const [active, ssid, signalStr, security] = parts;
+                    const cleanSsid = (ssid || '').trim();
+                    if (!cleanSsid) continue;
+                    const sig = parseInt(signalStr || '0', 10) || 0;
+
+                    if (active === 'yes') {
+                        wifiCurrentSsid = cleanSsid;
+                        wifiSignal = sig;
+                    }
+                    const prev = seen.get(cleanSsid);
+                    if (!prev || sig > prev.signal) {
+                        seen.set(cleanSsid, {
+                            ssid: cleanSsid,
+                            signal: sig,
+                            security: (security || '').trim(),
+                        });
+                    }
+                }
+
+                const wifiNetworks = Array.from(seen.values())
+                    .sort((a, b) => b.signal - a.signal)
+                    .slice(0, 20);
+
+                await fetch(`${portalBase}/api/public/screens/${SCREEN_ID}/heartbeat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        consoleId: os.hostname(),
+                        wifiCurrentSsid,
+                        wifiSignal,
+                        wifiNetworks,
+                    }),
+                });
+            } catch (_) {
+                // Silencioso si no hay nmcli o sin conexión
+            }
+        };
+
+        setTimeout(sendWifiTelemetry, 5000);
+        setInterval(sendWifiTelemetry, 60000);
+    }
 });
 
 server.on('error', err => {

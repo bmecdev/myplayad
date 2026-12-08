@@ -347,6 +347,12 @@ systemctl enable myplayad-kiosk.service
 
 echo ""
 echo "================================================================="
+# Instalar servicio de Llave USB Wi-Fi (udev + persistencia OverlayFS) si existe
+if [ -f "$REPO_ROOT/screen/install-wifi-key-service.sh" ]; then
+    echo "🔑 Instalando servicio de Llave USB Wi-Fi..."
+    bash "$REPO_ROOT/screen/install-wifi-key-service.sh" || true
+fi
+
 echo "   🎉 ¡INSTALACIÓN COMPLETADA EXITOSAMENTE!                     "
 echo "================================================================="
 echo "El MyPlayAd Hub ($DETECTED_MODEL) está listo para operar en modo Kiosk Lite."
