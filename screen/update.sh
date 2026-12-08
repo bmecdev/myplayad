@@ -62,24 +62,10 @@ post_update_hooks() {
     fi
 }
 
-# Helper para persistir en la MicroSD real si OverlayFS (/media/root-ro) está activo
+# Aviso si OverlayFS está activo (nunca escribir sobre lowerdir /media/root-ro en caliente para evitar corrupción de inodos)
 persist_overlay_if_needed() {
     if mount | grep -q " /media/root-ro "; then
-        echo "[UPDATER] OverlayFS detectado: persistiendo actualización en /media/root-ro..."
-        if sudo mount -o remount,rw /media/root-ro 2>/dev/null; then
-            local TARGET_USER_HOME="/media/root-ro${HOME_DIR}"
-            if [ -d "$TARGET_USER_HOME" ]; then
-                sudo cp -a "$SCRIPT_DIR/." "$TARGET_USER_HOME/screen/" 2>/dev/null || true
-                if [ -d "$HOME_DIR/screen-lite" ] && [ -d "$TARGET_USER_HOME/screen-lite" ]; then
-                    sudo cp -a "$HOME_DIR/screen-lite/." "$TARGET_USER_HOME/screen-lite/" 2>/dev/null || true
-                fi
-                sync
-            fi
-            sudo mount -o remount,ro /media/root-ro 2>/dev/null || true
-            echo "[UPDATER] Cambios persistidos en la MicroSD real (OverlayFS seguro)."
-        else
-            echo "[UPDATER] [WARN] No se pudo remontar /media/root-ro en rw; los cambios aplican en RAM hasta el reinicio."
-        fi
+        echo "[UPDATER] [AVISO] OverlayFS activo: actualización aplicada en memoria (RAM). Para persistir en MicroSD, desactiva OverlayFS temporalmente antes de actualizar."
     fi
 }
 
