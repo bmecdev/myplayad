@@ -29,6 +29,29 @@ let videoIndex = 0;
 let playlistSyncInterval = null;
 let upcomingGamesData = [];
 let activeOrientation = null;
+let hasActiveGame = false;
+
+function updateLayoutMode() {
+    const screenLayoutEl = document.getElementById('screen-layout');
+    if (!screenLayoutEl) return;
+
+    const hasVideos = videoPlaylist.length > 0;
+    screenLayoutEl.classList.remove('game-only', 'video-only');
+
+    if (hasActiveGame && !hasVideos) {
+        screenLayoutEl.classList.add('game-only');
+    } else if (!hasActiveGame && hasVideos) {
+        screenLayoutEl.classList.add('video-only');
+    }
+
+    // Re-escalar consola de video e iframe de juego tras cambio de layout
+    setTimeout(() => {
+        if (typeof autoScaleVideo === 'function') autoScaleVideo();
+        if (gameFrame && gameFrame.contentWindow) {
+            try { gameFrame.contentWindow.postMessage({ type: 'RESCALE' }, '*'); } catch (_) {}
+        }
+    }, 60);
+}
 
 let cachedRanking = null;
 let isGameAdPlaying = false;
@@ -105,13 +128,7 @@ async function syncLocalPlaylist() {
     const wasEmpty = videoPlaylist.length === 0;
     videoPlaylist = newVideos;
 
-    const screenLayoutEl = document.getElementById('screen-layout');
-
     if (videoPlaylist.length === 0) {
-        // Sin videos asignados: ocultar zona de video y mostrar solo el juego centrado al 100%
-        if (screenLayoutEl) {
-            screenLayoutEl.classList.add('game-only');
-        }
         if (videoPlayer && !videoPlayer.paused) {
             videoPlayer.pause();
             videoPlayer.removeAttribute('src');
@@ -121,10 +138,6 @@ async function syncLocalPlaylist() {
             videoRankingOverlay.classList.add('hidden');
         }
     } else {
-        // Con videos asignados: restaurar modo dual (juego + video)
-        if (screenLayoutEl) {
-            screenLayoutEl.classList.remove('game-only');
-        }
         if (videoRankingOverlay) {
             videoRankingOverlay.classList.add('hidden');
         }
@@ -132,6 +145,8 @@ async function syncLocalPlaylist() {
             playCurrentVideo();
         }
     }
+
+    updateLayoutMode();
 }
 
 // Reproducir video actual
@@ -543,6 +558,7 @@ async function checkSchedule() {
 
         // Si hay un juego específico programado en este bloque
         if (data.type === 'game') {
+            hasActiveGame = true;
             const gameUrl = data.url || getTargetGameUrl('outrun');
             if (currentUrl !== gameUrl) {
                 currentUrl = gameUrl;
@@ -561,12 +577,15 @@ async function checkSchedule() {
                     });
                 };
             }
-        } else if (data.type === 'standby' || !data.type) {
-            // Si desasignaron o quitaron el juego programado, descargar el frame
+            updateLayoutMode();
+        } else {
+            // Sin juego asignado (solo video o standby): descargar iframe y centrar video si hay
+            hasActiveGame = false;
             if (currentUrl && currentUrl !== 'about:blank') {
                 currentUrl = 'about:blank';
                 gameFrame.src = 'about:blank';
             }
+            updateLayoutMode();
         }
 
     } catch (err) {

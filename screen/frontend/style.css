@@ -181,6 +181,23 @@ body, html {
     height: 100% !important;
 }
 
+/* MODO SOLO VIDEO (cuando la pantalla tiene videos pero no tiene juego asignado) */
+.screen-layout.video-only {
+    gap: 0 !important;
+    justify-content: center !important;
+    align-items: center !important;
+}
+
+.screen-layout.video-only .game-section {
+    display: none !important;
+}
+
+.screen-layout.video-only .video-section {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    height: 100% !important;
+}
+
 /* Contenedor del Video con Auto-escalado Sincronizado */
 .video-container {
     display: flex;
