@@ -359,6 +359,11 @@ if (SCREEN_ID) {
                 } catch (err) {
                     console.error('[mqtt] [ROTATE] Error aplicando rotación:', err.message);
                 }
+            } else if (payload.action === 'WIFI_SCAN') {
+                console.log(`[mqtt] [WIFI] Solicitud de escaneo Wi-Fi recibida (${topic})`);
+                scanAndReportWifi({ rescan: true, mqttClient: client })
+                    .then((res) => console.log(`[mqtt] [WIFI] Escaneo completado: ${res.wifiNetworks.length} redes reportadas`))
+                    .catch((err) => console.error('[mqtt] [WIFI] Error escaneando redes:', err.message));
             }
         }
     });
@@ -731,6 +736,110 @@ const server = http.createServer((req, res) => {
     res.writeHead(404); res.end('Not found');
 });
 
+/**
+ * Escanea redes Wi-Fi cercanas con nmcli (habilitando la radio si estaba apagada),
+ * las publica por MQTT en screens/<id>/wifi_networks y las reporta al Portal.
+ */
+async function scanAndReportWifi({ rescan = false, mqttClient = null } = {}) {
+    const emptyResult = { wifiCurrentSsid: '', wifiSignal: null, wifiNetworks: [] };
+    if (!SCREEN_ID) return emptyResult;
+
+    const isStagingEnv =
+        (process.env.MYPLAYAD_ENV || '').toLowerCase() === 'staging' ||
+        (process.env.MYPLAYAD_ENV || '').toLowerCase() === 'dev' ||
+        REMOTE.includes('dev-');
+    const portalBase = (
+        process.env.PORTAL_URL ||
+        (isStagingEnv ? 'https://dev-portal.myplayad.com' : 'https://portal.myplayad.com')
+    ).replace(/\/$/, '');
+
+    // Si el adaptador Wi-Fi está apagado (común cuando el Hub usa cable Ethernet), encender la radio para escanear
+    try {
+        const { stdout: radioOut } = await execPromise('nmcli radio wifi', { timeout: 5000 });
+        if ((radioOut || '').trim().toLowerCase() === 'disabled') {
+            await execPromise('sudo -n nmcli radio wifi on', { timeout: 5000 });
+            await new Promise((r) => setTimeout(r, 2500));
+            rescan = true;
+        }
+    } catch (_) {
+        // Ignorar si no tiene sudo o nmcli radio no responde
+    }
+
+    const rescanFlag = rescan ? 'yes' : 'auto';
+    let stdout = '';
+    try {
+        const res = await execPromise(
+            `nmcli -t -f ACTIVE,SSID,SIGNAL,SECURITY dev wifi list --rescan ${rescanFlag}`,
+            { timeout: 12000 }
+        );
+        stdout = res.stdout || '';
+    } catch (_) {
+        // Fallback sin rescan si el driver estaba ocupado escaneando
+        const res = await execPromise(
+            'nmcli -t -f ACTIVE,SSID,SIGNAL,SECURITY dev wifi list --rescan no',
+            { timeout: 8000 }
+        );
+        stdout = res.stdout || '';
+    }
+
+    let wifiCurrentSsid = '';
+    let wifiSignal = null;
+    const seen = new Map();
+
+    for (const line of stdout.split('\n')) {
+        if (!line.trim()) continue;
+        // nmcli -t escapa ':' con '\:', separar respetando escapes
+        const parts = line.split(/(?<!\\):/).map((p) => p.replace(/\\:/g, ':'));
+        const [active, ssid, signalStr, security] = parts;
+        const cleanSsid = (ssid || '').trim();
+        if (!cleanSsid) continue;
+        const sig = parseInt(signalStr || '0', 10) || 0;
+
+        if (active === 'yes') {
+            wifiCurrentSsid = cleanSsid;
+            wifiSignal = sig;
+        }
+        const prev = seen.get(cleanSsid);
+        if (!prev || sig > prev.signal) {
+            seen.set(cleanSsid, {
+                ssid: cleanSsid,
+                signal: sig,
+                security: (security || '').trim(),
+            });
+        }
+    }
+
+    const wifiNetworks = Array.from(seen.values())
+        .sort((a, b) => b.signal - a.signal)
+        .slice(0, 25);
+
+    const payload = {
+        screenId: SCREEN_ID,
+        consoleId: os.hostname(),
+        wifiCurrentSsid,
+        wifiSignal,
+        wifiNetworks,
+        scannedAt: new Date().toISOString(),
+    };
+
+    if (mqttClient && mqttClient.connected) {
+        try {
+            mqttClient.publish(`screens/${SCREEN_ID}/wifi_networks`, JSON.stringify(payload), {
+                qos: 1,
+                retain: true,
+            });
+        } catch (_) {}
+    }
+
+    await fetch(`${portalBase}/api/public/screens/${SCREEN_ID}/heartbeat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+
+    return { wifiCurrentSsid, wifiSignal, wifiNetworks };
+}
+
 server.listen(PORT, '127.0.0.1', () => {
     console.log(`[screen-server] escuchando en http://localhost:${PORT}`);
     console.log(`[screen-server] videos dir:    ${VIDEOS_DIR}`);
@@ -753,69 +862,11 @@ server.listen(PORT, '127.0.0.1', () => {
 
     // Reportar telemetría Wi-Fi (red actual, señal y redes cercanas) al Portal cada 60s
     if (SCREEN_ID) {
-        const isStagingEnv =
-            (process.env.MYPLAYAD_ENV || '').toLowerCase() === 'staging' ||
-            (process.env.MYPLAYAD_ENV || '').toLowerCase() === 'dev' ||
-            REMOTE.includes('dev-');
-        const portalBase = (
-            process.env.PORTAL_URL ||
-            (isStagingEnv ? 'https://dev-portal.myplayad.com' : 'https://portal.myplayad.com')
-        ).replace(/\/$/, '');
-
-        const sendWifiTelemetry = async () => {
-            try {
-                const { stdout } = await execPromise(
-                    'nmcli -t -f ACTIVE,SSID,SIGNAL,SECURITY dev wifi list --rescan no',
-                    { timeout: 8000 }
-                );
-                let wifiCurrentSsid = '';
-                let wifiSignal = null;
-                const seen = new Map();
-
-                for (const line of stdout.split('\n')) {
-                    if (!line.trim()) continue;
-                    // nmcli -t escapa ':' con '\:', separar respetando escapes
-                    const parts = line.split(/(?<!\\):/).map((p) => p.replace(/\\:/g, ':'));
-                    const [active, ssid, signalStr, security] = parts;
-                    const cleanSsid = (ssid || '').trim();
-                    if (!cleanSsid) continue;
-                    const sig = parseInt(signalStr || '0', 10) || 0;
-
-                    if (active === 'yes') {
-                        wifiCurrentSsid = cleanSsid;
-                        wifiSignal = sig;
-                    }
-                    const prev = seen.get(cleanSsid);
-                    if (!prev || sig > prev.signal) {
-                        seen.set(cleanSsid, {
-                            ssid: cleanSsid,
-                            signal: sig,
-                            security: (security || '').trim(),
-                        });
-                    }
-                }
-
-                const wifiNetworks = Array.from(seen.values())
-                    .sort((a, b) => b.signal - a.signal)
-                    .slice(0, 20);
-
-                await fetch(`${portalBase}/api/public/screens/${SCREEN_ID}/heartbeat`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        consoleId: os.hostname(),
-                        wifiCurrentSsid,
-                        wifiSignal,
-                        wifiNetworks,
-                    }),
-                });
-            } catch (_) {
-                // Silencioso si no hay nmcli o sin conexión
-            }
+        const runPeriodicWifiTelemetry = () => {
+            scanAndReportWifi({ rescan: false }).catch(() => {});
         };
-
-        setTimeout(sendWifiTelemetry, 5000);
-        setInterval(sendWifiTelemetry, 60000);
+        setTimeout(runPeriodicWifiTelemetry, 5000);
+        setInterval(runPeriodicWifiTelemetry, 60000);
     }
 });
 

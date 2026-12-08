@@ -138,3 +138,25 @@ export async function publishOrientationCommand(params: {
     console.error('[MQTT Publisher] Failed to publish orientation command:', err);
   }
 }
+
+export async function publishWifiScanCommand(params: {
+  screenId: string;
+  triggeredBy?: string;
+}) {
+  try {
+    const client = getClient();
+    const payload = JSON.stringify({
+      action: 'WIFI_SCAN',
+      screenId: params.screenId,
+      triggeredBy: params.triggeredBy || 'portal',
+      timestamp: Date.now(),
+    });
+
+    client.publish(`screens/${params.screenId}/commands`, payload, { qos: 1 });
+    console.log(
+      `[MQTT Publisher] Published WIFI_SCAN command for screen ${params.screenId} by ${params.triggeredBy || 'portal'}`
+    );
+  } catch (err) {
+    console.error('[MQTT Publisher] Failed to publish WIFI_SCAN command:', err);
+  }
+}

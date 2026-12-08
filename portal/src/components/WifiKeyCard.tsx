@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Signal,
   Lock,
+  RefreshCw,
 } from 'lucide-react';
 
 export type WifiNetworkInfo = {
@@ -62,12 +63,28 @@ export default function WifiKeyCard({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [generatedKey, setGeneratedKey] = useState<{
     filename: string;
     content: string;
     ssid: string;
   } | null>(null);
+
+  const handleScanWifi = async () => {
+    if (scanning) return;
+    setScanning(true);
+    try {
+      await fetch(`/api/screens/${screenId}/wifi-scan`, { method: 'POST' });
+      setTimeout(() => onUpdated(), 2500);
+      setTimeout(() => {
+        onUpdated();
+        setScanning(false);
+      }, 5500);
+    } catch (_) {
+      setScanning(false);
+    }
+  };
 
   const openModal = () => {
     setStep('form');
@@ -77,6 +94,8 @@ export default function WifiKeyCard({
     setError(null);
     setGeneratedKey(null);
     setIsModalOpen(true);
+    // Solicitar escaneo fresco por MQTT al abrir el configurador
+    handleScanWifi();
   };
 
   const handleCreateKey = async (e: React.FormEvent) => {
@@ -211,15 +230,28 @@ export default function WifiKeyCard({
                   </div>
                 )}
 
-                {/* Lista de redes detectadas por el Hub (si ha reportado) */}
-                {wifiNetworks.length > 0 && (
-                  <div>
-                    <label className="block text-xs font-medium uppercase tracking-wider text-slate-300 mb-2">
-                      Redes Wi-Fi Detectadas por esta Pantalla (clic para elegir)
+                {/* Lista de redes detectadas por el Hub vía MQTT */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <label className="block text-xs font-medium uppercase tracking-wider text-slate-300">
+                      Redes Wi-Fi Disponibles en este Hub
                     </label>
-                    <div className="space-y-1.5 max-h-40 overflow-y-auto p-2 bg-black/35 rounded-xl border border-white/10">
+                    <button
+                      type="button"
+                      onClick={handleScanWifi}
+                      disabled={scanning}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 text-sky-300 text-[11px] font-medium transition-colors disabled:opacity-60 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${scanning ? 'animate-spin' : ''}`} />
+                      {scanning ? 'Escaneando...' : 'Escanear redes'}
+                    </button>
+                  </div>
+
+                  {wifiNetworks.length > 0 ? (
+                    <div className="space-y-1.5 max-h-44 overflow-y-auto p-2 bg-black/35 rounded-xl border border-white/10">
                       {wifiNetworks.map((net, idx) => {
                         const selected = ssid === net.ssid;
+                        const isConnected = wifiCurrentSsid === net.ssid;
                         return (
                           <button
                             type="button"
@@ -234,6 +266,11 @@ export default function WifiKeyCard({
                             <span className="flex items-center gap-2 truncate">
                               <Wifi className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                               <span className="truncate">{net.ssid}</span>
+                              {isConnected && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px]">
+                                  Conectada
+                                </span>
+                              )}
                             </span>
                             <span className="flex items-center gap-2 shrink-0 text-[11px] text-slate-400">
                               {net.security && <Lock className="w-3 h-3" />}
@@ -243,8 +280,17 @@ export default function WifiKeyCard({
                         );
                       })}
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div className="p-3 rounded-xl bg-black/30 border border-white/10 text-xs text-slate-400 flex items-center gap-2">
+                      <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${scanning ? 'animate-spin text-sky-400' : 'text-slate-500'}`} />
+                      <span>
+                        {scanning
+                          ? 'Solicitando lista de redes Wi-Fi al Hub vía MQTT...'
+                          : 'Aún no hay redes reportadas. Pulsa "Escanear redes" si el Hub está en línea o escribe el SSID manualmente.'}
+                      </span>
+                    </div>
+                  )}
+                </div>
 
                 <div>
                   <label className="block text-xs font-medium uppercase tracking-wider text-slate-300 mb-1">
