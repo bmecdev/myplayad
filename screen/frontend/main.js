@@ -9,7 +9,7 @@ const isDev = typeof window !== 'undefined' && (
     window.location.hostname.includes('test')
 );
 const PORTAL_URL = isDev ? 'https://dev-portal.myplayad.com' : 'https://portal.myplayad.com';
-const VIDEO_SERVER_URL = isDev ? 'https://dev-videos.myplayad.com' : 'https://videos.myplayad.com';
+const VIDEO_SERVER_URL = 'https://videos.myplayad.com';
 const POLL_INTERVAL = 10000; // 10 segundos
 
 const standby = document.getElementById('standby');

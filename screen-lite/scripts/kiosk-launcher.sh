@@ -49,9 +49,7 @@ export SCREEN_RESOLUTION="${SCREEN_RESOLUTION:-1280x720}"
 export MYPLAYAD_ENV="${MYPLAYAD_ENV:-production}"
 
 if [ "$MYPLAYAD_ENV" = "staging" ] || [ "$MYPLAYAD_ENV" = "dev" ]; then
-    if [ -z "$REMOTE_VIDEO_SERVER_URL" ] || [ "$REMOTE_VIDEO_SERVER_URL" = "https://videos.myplayad.com" ]; then
-        export REMOTE_VIDEO_SERVER_URL="https://dev-videos.myplayad.com"
-    fi
+    export REMOTE_VIDEO_SERVER_URL="${REMOTE_VIDEO_SERVER_URL:-https://videos.myplayad.com}"
     export PORTAL_URL="${PORTAL_URL:-https://dev-portal.myplayad.com}"
 else
     export REMOTE_VIDEO_SERVER_URL="${REMOTE_VIDEO_SERVER_URL:-https://videos.myplayad.com}"
@@ -71,8 +69,7 @@ fi
 
 # 3. Comprobar e iniciar el servidor Node.js local si no está corriendo
 if ! pgrep -f "node.*server.js" >/dev/null 2>&1; then
-    cd "$SCREEN_DIR"
-    node server.js &
+    (cd "$SCREEN_DIR" && nohup node server.js >/tmp/screen-server.log 2>&1 &)
 fi
 
 # Esperar a que el servidor responda
