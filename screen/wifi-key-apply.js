@@ -122,9 +122,19 @@ function persistKeyToBoot(rawContent) {
 function applyNetworkManagerWifi(ssid, password) {
   log(`Configurando conexión Wi-Fi en NetworkManager para SSID="${ssid}"...`);
 
-  // Asegurar que la radio Wi-Fi esté encendida (especialmente si venía por Ethernet)
+  // Asegurar que la radio Wi-Fi esté encendida (especialmente si venía por Ethernet o tras boot)
   try {
     execFileSync('nmcli', ['radio', 'wifi', 'on'], { stdio: 'ignore', timeout: 5000 });
+    // Esperar a que wlan0 deje de estar "unavailable" (hasta 8 segundos)
+    for (let i = 0; i < 8; i++) {
+      const devOut = execFileSync('nmcli', ['-t', '-f', 'DEVICE,STATE', 'dev'], {
+        encoding: 'utf8',
+        timeout: 4000,
+      });
+      const wlanLine = devOut.split('\n').find((l) => l.startsWith('wlan0:'));
+      if (wlanLine && !wlanLine.includes('unavailable')) break;
+      execSync('sleep 1', { stdio: 'ignore' });
+    }
   } catch (_) {}
 
   // Borrar perfil previo administrado por MyPlayAd si existe
