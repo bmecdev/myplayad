@@ -13,6 +13,7 @@ export type CatalogGame = {
   description: string;
   controls?: string;
   isIncluded?: boolean;
+  maxPlayers?: number;
   suggestedScores: SuggestedScores;
 };
 
@@ -24,6 +25,7 @@ export const ARCADE_GAMES_CATALOG: CatalogGame[] = [
     genre: 'Breakout / Arcade',
     description: 'Clásico rompe-bloques con paleta deflectora, física de rebote balístico y potenciadores.',
     controls: 'Deslizador táctil horizontal / Flechas y teclas A-D',
+    maxPlayers: 1,
     suggestedScores: { easy: 250, medium: 750, hard: 1800 },
   },
   {
@@ -33,6 +35,7 @@ export const ARCADE_GAMES_CATALOG: CatalogGame[] = [
     genre: 'Arcade / Platformer',
     description: 'El inolvidable clásico de circo: monta al león saltando aros de fuego y salta camas elásticas.',
     controls: 'Joystick virtual analógico y Botón de Salto ★ / Flechas o WASD, Espacio',
+    maxPlayers: 1,
     suggestedScores: { easy: 1500, medium: 5000, hard: 12000 },
   },
   {
@@ -42,6 +45,7 @@ export const ARCADE_GAMES_CATALOG: CatalogGame[] = [
     genre: 'Simulador / Vuelo 3D',
     description: 'Vuelo supersónico en primera persona a través de un cañón cibernético de vectores CRT.',
     controls: 'Joystick virtual 360° / Flechas de cursor y WASD',
+    maxPlayers: 1,
     suggestedScores: { easy: 2000, medium: 6000, hard: 15000 },
   },
   {
@@ -49,8 +53,9 @@ export const ARCADE_GAMES_CATALOG: CatalogGame[] = [
     name: 'Duck Hunt',
     icon: '🦆',
     genre: 'Shooter / Arcade NES',
-    description: 'El mítico clásico de cacería de patos con la Light Gun Zapper, el perro cazador y rondas progresivas.',
+    description: 'El mítico clásico de cacería de patos con la Light Gun Zapper para 1 a 4 jugadores simultáneos.',
     controls: 'Trackpad de mira Zapper + Gatillo / Ratón o Flechas y Espacio',
+    maxPlayers: 4,
     suggestedScores: { easy: 3500, medium: 10000, hard: 22000 },
   },
   {
@@ -58,8 +63,9 @@ export const ARCADE_GAMES_CATALOG: CatalogGame[] = [
     name: 'Galaga Clon',
     icon: '🚀',
     genre: 'Space Shooter',
-    description: 'Shooter espacial clásico contra escuadrones de insectoides alienígenas en formación dinámica.',
+    description: 'Shooter espacial clásico de 1 a 4 jugadores simultáneos contra escuadrones alienígenas.',
     controls: 'Deslizador horizontal y botón de disparo táctil / Flechas y Espacio',
+    maxPlayers: 4,
     suggestedScores: { easy: 2500, medium: 7500, hard: 18000 },
   },
   {
@@ -67,8 +73,9 @@ export const ARCADE_GAMES_CATALOG: CatalogGame[] = [
     name: 'Space Invaders Clon',
     icon: '👾',
     genre: 'Fixed Shooter',
-    description: 'Defensa de la Tierra contra oleadas alienígenas descendentes con búnkeres de protección destructibles.',
+    description: 'Defensa de la Tierra para 1 a 4 jugadores simultáneos contra oleadas alienígenas con búnkeres destructibles.',
     controls: 'Botones de dirección y disparo láser táctil / Flechas y Espacio',
+    maxPlayers: 4,
     suggestedScores: { easy: 300, medium: 900, hard: 2200 },
   },
   {
@@ -78,6 +85,7 @@ export const ARCADE_GAMES_CATALOG: CatalogGame[] = [
     genre: 'Action / Run & Gun',
     description: 'El clásico bombardero azul de Capcom: corre, salta, dispara el Mega Buster cargable y derrota a los jefes.',
     controls: 'D-Pad direccional / Botones Salto, Mega Buster cargable y Deslizamiento (Slide)',
+    maxPlayers: 1,
     suggestedScores: { easy: 1500, medium: 4500, hard: 10000 },
   },
   {
@@ -87,6 +95,7 @@ export const ARCADE_GAMES_CATALOG: CatalogGame[] = [
     genre: 'Arcade Racing',
     description: 'Carrera retro a alta velocidad con bifurcaciones de ruta hacia 5 metas distintas y reloj contrarreloj.',
     controls: 'Volante digital, acelerador y freno táctil / Flechas o WASD',
+    maxPlayers: 1,
     suggestedScores: { easy: 5000, medium: 15000, hard: 35000 },
   },
   {
@@ -94,8 +103,9 @@ export const ARCADE_GAMES_CATALOG: CatalogGame[] = [
     name: 'Pacman Clon',
     icon: '🟡',
     genre: 'Maze / Arcade',
-    description: 'Laberinto retro donde Pacman recolecta puntos y frutas huyendo de los 4 fantasmas.',
+    description: 'Laberinto retro para 1 a 4 jugadores simultáneos recolectando puntos y frutas frente a los fantasmas.',
     controls: 'D-Pad táctil / Teclas de flecha',
+    maxPlayers: 4,
     suggestedScores: { easy: 1000, medium: 3500, hard: 8000 },
   },
   {
@@ -105,6 +115,7 @@ export const ARCADE_GAMES_CATALOG: CatalogGame[] = [
     genre: 'Arcade / Physics Pinball',
     description: 'Mesa arcade de pinball retro con bumpers luminosos, flippers de alta respuesta, rampas y multibola.',
     controls: 'Flippers izquierdo/derecho y resorte de lanzamiento / Teclas Z, X y Espacio',
+    maxPlayers: 1,
     suggestedScores: { easy: 2000, medium: 6000, hard: 15000 },
   },
   {
@@ -114,6 +125,7 @@ export const ARCADE_GAMES_CATALOG: CatalogGame[] = [
     genre: 'Space Platformer / Racing',
     description: 'Nave espacial recorriendo túneles y plataformas en gravedad cero con saltos y turbo.',
     controls: 'Joystick analógico virtual + Botones Salto, Turbo y Freno / Teclas de flecha + Espacio',
+    maxPlayers: 1,
     suggestedScores: { easy: 1500, medium: 4500, hard: 10000 },
   },
   {
@@ -121,8 +133,9 @@ export const ARCADE_GAMES_CATALOG: CatalogGame[] = [
     name: 'Snake Clon',
     icon: '🐍',
     genre: 'Arcade Retro',
-    description: 'La serpiente retro clásica que crece al devorar píldoras, evitando colisiones con bordes y su propio cuerpo.',
-    controls: 'D-Pad direccional y gestos táctiles de deslizamiento (Swipe) / Flechas del teclado',
+    description: 'La serpiente retro clásica Cyber-Viper para 1 a 4 jugadores simultáneos compitiendo en el mismo tablero.',
+    controls: 'Joystick virtual táctil / Flechas del teclado y WASD',
+    maxPlayers: 4,
     suggestedScores: { easy: 80, medium: 200, hard: 450 },
   },
   {
@@ -132,6 +145,7 @@ export const ARCADE_GAMES_CATALOG: CatalogGame[] = [
     genre: 'Shooter Espacial 3D',
     description: 'Pilota el legendario Halcón Milenario esquivando asteroides y combatiendo cazas imperiales en 3D.',
     controls: 'Joystick virtual 360° y Cañón Láser / Flechas de cursor y Espacio',
+    maxPlayers: 1,
     suggestedScores: { easy: 1000, medium: 3000, hard: 7500 },
   },
 ];

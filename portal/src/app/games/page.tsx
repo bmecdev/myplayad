@@ -16,6 +16,7 @@ import {
   Keyboard,
   Plus,
   MinusCircle,
+  Users,
 } from 'lucide-react';
 import { ARCADE_GAMES_CATALOG, getGameUrl, getControllerUrl, CatalogGame } from '@/lib/gamesCatalog';
 
@@ -281,13 +282,23 @@ export default function GamesPage() {
                         >
                           {game.name}
                         </h3>
-                        <div className="flex items-center gap-2 mt-1">
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
                           <span className="text-xs text-muted-foreground bg-black/40 font-mono px-2 py-0.5 rounded border border-white/5">
                             /{game.slug}
                           </span>
                           <span className="text-[11px] text-green-400/80 font-medium bg-green-500/10 px-2 py-0.5 rounded border border-green-500/20">
                             {game.genre}
                           </span>
+                          {(game.maxPlayers || 1) > 1 ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-cyan-300 font-semibold bg-cyan-500/15 px-2 py-0.5 rounded border border-cyan-400/35">
+                              <Users className="w-3 h-3" />
+                              1–{game.maxPlayers} Jugadores
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-slate-400 bg-white/5 px-2 py-0.5 rounded border border-white/10">
+                              1 Jugador
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
