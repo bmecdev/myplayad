@@ -6,7 +6,7 @@
     <title>Duck Hunt - Zapper Control</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20">
+    <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
     <div id="status">INGRESA TU NICKNAME</div>
@@ -29,14 +29,27 @@
         <p class="footer-hint">Usa el visor táctil para apuntar y el gatillo para disparar a los patos.</p>
     </div>
 
+    <!-- Pantalla de Sala de Espera Multijugador (Lobby 1-4P) -->
+    <div id="lobby-screen" class="welcome-container lobby-container" style="display: none;">
+        <div class="header-logo">
+            <div class="duck-icon">🦆</div>
+            <h1>DUCK<span>HUNT</span></h1>
+            <div id="lobby-player-badge" class="lobby-player-badge">JUGADOR 1</div>
+        </div>
+        <div id="lobby-countdown" class="lobby-countdown-pill">INICIO AUTOMÁTICO EN 15s</div>
+        <ul id="lobby-players-list" class="lobby-players-list"></ul>
+        <button id="lobby-start-btn" class="lobby-start-btn" style="display: none;">▶ INICIAR PARTIDA AHORA</button>
+        <p id="lobby-wait-hint" class="footer-hint">Esperando a más cazadores o inicio de P1...</p>
+    </div>
+
     <!-- Pantalla de Juego / Zapper -->
     <div class="game-container" id="game-container" style="display: none;">
-        <div class="control-hud">
-            <div class="hud-item"><span class="label">CAZADOR:</span> <span id="hud-nick">----</span></div>
+        <div class="control-hud" id="control-hud">
+            <div class="hud-item"><span id="hud-player-badge" class="hud-player-badge">P1</span> <span id="hud-nick">----</span></div>
             <div class="hud-item"><span class="label">NIVEL:</span> <span id="hud-level">1/4</span></div>
             <div class="hud-item"><span class="label">VIDAS:</span> <span id="hud-lives">❤️❤️❤️</span></div>
             <div class="hud-item"><button id="audio-btn" class="audio-toggle-btn" type="button">🔊 ON</button></div>
-            <div class="hud-item"><span class="label">BALAS:</span> <span id="hud-ammo" class="ammo-bullets">● ● ● ●</span></div>
+            <div class="hud-item"><span class="label">BALAS:</span> <span id="hud-ammo" class="ammo-bullets">● ● ●</span></div>
         </div>
 
         <!-- Visor Táctil de Puntería (Aim Trackpad) -->
@@ -61,9 +74,15 @@
     <!-- Pantalla de Agradecimiento -->
     <div id="thanks-screen" class="thanks-container" style="display: none;">
         <div class="header-logo">
-            <div class="duck-icon" id="thanks-icon">🐕
+            <div class="duck-icon" id="thanks-icon">🐕</div>
+            <h1 id="thanks-title">¡FIN DEL JUEGO!</h1>
+        </div>
+        <div id="final-rank-badge" class="final-rank-badge" style="display: none;"></div>
+        <p id="final-score-text">PUNTUACIÓN FINAL: 0</p>
+        <p id="thanks-subtitle" class="small">Agotaste tus 3 oportunidades. Escanea de nuevo el código QR en la pantalla arcade para volver a jugar.</p>
+
         <!-- Contenedor Dinámico de Recompensa / Lead -->
-        <div id="reward-section" style="display: none; width: 100%; max-width: 360px; margin: 15px auto; padding: 15px; border-radius: 12px; background: rgba(255, 183, 3, 0.08); border: 1px solid rgba(255, 183, 3, 0.35); box-sizing: border-box;">
+        <div id="reward-section" style="display: none; width: 100%; max-width: 360px; margin: 10px auto 0; padding: 15px; border-radius: 12px; background: rgba(255, 183, 3, 0.08); border: 1px solid rgba(255, 183, 3, 0.35); box-sizing: border-box;">
             <div style="font-size: 14px; font-weight: 900; color: #ffb703; margin-bottom: 5px;">🎁 ¡GANASTE UN PREMIO!</div>
             <div id="reward-desc-text" style="font-size: 13px; color: #fff; margin-bottom: 12px; font-weight: bold;"></div>
             
@@ -98,11 +117,6 @@
                 <div style="font-size: 10px; color: #888; margin-top: 6px;">* Válido únicamente para redimir ahora mismo en el establecimiento.</div>
             </div>
         </div>
-</div>
-            <h1 id="thanks-title">¡FIN DEL JUEGO!</h1>
-        </div>
-        <p id="final-score-text">PUNTUACIÓN FINAL: 0</p>
-        <p id="thanks-subtitle" class="small">Agotaste tus 3 oportunidades. Escanea de nuevo el código QR en la pantalla arcade para volver a jugar.</p>
     </div>
 
     <!-- Pantalla de Espera durante Publicidad en Pantalla -->
@@ -127,7 +141,7 @@
 
     <script src="config.js?v=2"></script>
     <script src="reward.js"></script>
-    <script src="script.js?v=23"></script>
+    <script src="script.js?v=24"></script>
 </body>
 </html>
 

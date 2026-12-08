@@ -12,7 +12,7 @@ const CONFIG = {
     CONTROL_URL: isDevHost 
         ? 'https://dev-controllers.myplayad.com/duckhunt' 
         : 'https://controllers.myplayad.com/duckhunt',
-    MAX_PLAYERS: 1,
+    MAX_PLAYERS: 4,
     VIDEO_SERVER_URL: isDevHost 
         ? 'https://dev-videos.myplayad.com' 
         : 'https://videos.myplayad.com',

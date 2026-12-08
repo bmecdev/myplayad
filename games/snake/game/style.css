@@ -537,3 +537,220 @@ li {
     line-height: 1.55;
     text-shadow: 0 0 10px rgba(61, 255, 138, 0.75);
 }
+
+/* ==========================================
+   🎮 Multijugador 1-4P: HUD, Lobby y Podio
+   ========================================== */
+.mp-score-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.mp-score-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 5px;
+    border-radius: 4px;
+    border: 1px solid currentColor;
+    background: rgba(4, 10, 7, 0.85);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.mp-score-pill.dead {
+    opacity: 0.42;
+    text-decoration: line-through;
+}
+
+.mp-score-pill .pill-slot {
+    font-weight: bold;
+}
+
+.mp-score-pill .pill-score {
+    color: #ffffff;
+}
+
+/* Lobby Overlay Active State (side-by-side roster + QR) */
+#waiting-overlay.lobby-active {
+    background: rgba(4, 10, 7, 0.88);
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 36px 14px 14px 14px;
+    gap: 12px;
+    box-sizing: border-box;
+}
+
+#waiting-overlay.lobby-active .attract-banner {
+    display: none;
+}
+
+.lobby-panel {
+    flex: 1 1 auto;
+    min-width: 0;
+    background: rgba(10, 20, 15, 0.94);
+    border: 2px solid var(--phosphor);
+    border-radius: 10px;
+    padding: 10px 12px;
+    box-shadow: 0 0 16px rgba(61, 255, 138, 0.3);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-sizing: border-box;
+}
+
+.lobby-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(61, 255, 138, 0.35);
+    padding-bottom: 6px;
+    gap: 6px;
+}
+
+.lobby-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    color: var(--phosphor);
+}
+
+.lobby-countdown {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    color: var(--amber);
+    background: rgba(255, 183, 3, 0.14);
+    border: 1px solid var(--amber);
+    border-radius: 4px;
+    padding: 3px 6px;
+    white-space: nowrap;
+}
+
+.lobby-roster {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.lobby-slot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: rgba(6, 12, 9, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+}
+
+.lobby-slot-row.occupied {
+    background: rgba(14, 28, 20, 0.95);
+}
+
+.lobby-slot-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.lobby-slot-badge {
+    padding: 2px 5px;
+    border-radius: 3px;
+    color: #060b08;
+    font-weight: bold;
+    font-size: 8px;
+    flex-shrink: 0;
+}
+
+.lobby-slot-name {
+    color: #eafff2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lobby-slot-row.empty .lobby-slot-name {
+    color: #547563;
+}
+
+.lobby-slot-tag {
+    font-size: 7px;
+    color: var(--amber);
+    flex-shrink: 0;
+}
+
+.lobby-hint {
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+    color: var(--text-dim);
+    text-align: center;
+    letter-spacing: 0.5px;
+}
+
+.qr-lobby-caption {
+    display: none;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    color: var(--phosphor);
+    margin-top: 5px;
+    text-align: center;
+}
+
+#waiting-overlay.lobby-active .corner-qr-card {
+    position: static;
+    opacity: 1;
+    flex-shrink: 0;
+    padding: 7px;
+}
+
+#waiting-overlay.lobby-active .qr-lobby-caption {
+    display: block;
+}
+
+/* Podio Multijugador en Game Over */
+#mp-podium-container {
+    margin-top: 4px;
+    width: 88%;
+    max-width: 350px;
+}
+
+#mp-podium-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.podium-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px;
+    border-radius: 5px;
+    background: rgba(14, 26, 19, 0.9);
+    border-left: 3px solid currentColor;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    white-space: nowrap;
+}
+
+.podium-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.podium-score {
+    color: #ffffff;
+}

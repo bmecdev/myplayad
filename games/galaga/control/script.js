@@ -10,6 +10,15 @@ const roomSelection = document.getElementById('room-selection');
 const thanksScreen = document.getElementById('thanks-screen');
 const adWaitingScreen = document.getElementById('ad-waiting-screen');
 const adPilotBadge = document.getElementById('ad-pilot-badge');
+const lobbyScreen = document.getElementById('lobby-screen');
+const lobbyPlayerBadge = document.getElementById('lobby-player-badge');
+const lobbyCountdown = document.getElementById('lobby-countdown');
+const lobbyPlayersList = document.getElementById('lobby-players-list');
+const startMatchBtn = document.getElementById('start-match-btn');
+const lobbyWaitHint = document.getElementById('lobby-wait-hint');
+const playerSlotBadge = document.getElementById('player-slot-badge');
+
+const PLAYER_COLORS = ['#3dff8a', '#ffb703', '#00e5ff', '#ff4d94'];
 
 container.style.touchAction = 'none';
 
@@ -21,6 +30,40 @@ let nickname = 'Pilot';
 let pendingCandidates = [];
 let isAdPlaying = false;
 let hasLeftSession = false;
+let mySlot = 0;
+let myColor = PLAYER_COLORS[0];
+let isHost = false;
+
+function applyPlayerColor(slot, color) {
+    mySlot = typeof slot === 'number' ? slot : 0;
+    myColor = color || PLAYER_COLORS[mySlot % PLAYER_COLORS.length];
+    if (playerSlotBadge) {
+        playerSlotBadge.textContent = `P${mySlot + 1} • ${nickname.toUpperCase()}`;
+        playerSlotBadge.style.background = myColor;
+        playerSlotBadge.style.boxShadow = `0 0 14px ${myColor}88`;
+        playerSlotBadge.style.display = 'inline-block';
+    }
+    if (trackpadIndicator) {
+        trackpadIndicator.style.borderColor = myColor;
+        trackpadIndicator.style.background = `${myColor}33`;
+        trackpadIndicator.style.boxShadow = `0 6px 16px ${myColor}66`;
+    }
+    if (trackpadContainer) {
+        trackpadContainer.style.borderColor = `${myColor}88`;
+    }
+}
+
+if (startMatchBtn) {
+    startMatchBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (navigator.vibrate) navigator.vibrate(25);
+        if (dataChannel && dataChannel.readyState === 'open') {
+            try {
+                dataChannel.send(JSON.stringify({ type: 'start_game' }));
+            } catch (_) {}
+        }
+    });
+}
 
 function notifyControllerLeave() {
     if (hasLeftSession) return;
@@ -51,6 +94,7 @@ document.addEventListener('visibilitychange', () => {
                 notifyControllerLeave();
                 if (container) container.style.display = 'none';
                 if (adWaitingScreen) adWaitingScreen.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 if (roomSelection && (!thanksScreen || thanksScreen.style.display === 'none' || thanksScreen.style.display === '')) {
                     roomSelection.style.display = 'flex';
                     if (status) {
@@ -287,9 +331,9 @@ function connectSignaling(roomId) {
                 if (data.type === 'pong') return;
                 if (data.type === 'error') {
                     if (data.message === 'SALA_OCUPADA' || data.message === 'SALA_LLENA') {
-                        status.textContent = 'SALA OCUPADA - INTENTA MÁS TARDE';
+                        status.textContent = 'SALA LLENA - INTENTA MÁS TARDE';
                         status.style.color = '#ffb703';
-                        alert('Esta partida ya tiene un piloto activo.');
+                        alert('Esta partida ya está llena (máximo 4 pilotos).');
                     }
                     return;
                 }
@@ -329,8 +373,9 @@ function connectSignaling(roomId) {
 
         socket.onerror = () => {
             const isAdWaiting = adWaitingScreen && (adWaitingScreen.style.display === 'flex' || adWaitingScreen.style.display === 'block');
+            const isInLobby = lobbyScreen && (lobbyScreen.style.display === 'flex' || lobbyScreen.style.display === 'block');
             const isChannelOpen = dataChannel && dataChannel.readyState === 'open';
-            if (isAdWaiting || isChannelOpen) return;
+            if (isAdWaiting || isInLobby || isChannelOpen) return;
             status.textContent = 'ERROR DE CONEXIÓN';
             status.style.color = '#ff4d6d';
         };
@@ -338,11 +383,13 @@ function connectSignaling(roomId) {
         socket.onclose = () => {
             if (window._sigPingInterval) clearInterval(window._sigPingInterval);
             const isAdWaiting = adWaitingScreen && (adWaitingScreen.style.display === 'flex' || adWaitingScreen.style.display === 'block');
+            const isInLobby = lobbyScreen && (lobbyScreen.style.display === 'flex' || lobbyScreen.style.display === 'block');
             const isChannelOpen = dataChannel && dataChannel.readyState === 'open';
-            if (isAdWaiting || isChannelOpen) return;
+            if (isAdWaiting || isInLobby || isChannelOpen) return;
             if (thanksScreen.style.display === 'none' || thanksScreen.style.display === '') {
-                roomSelection.style.display = 'block';
+                roomSelection.style.display = 'flex';
                 container.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
             }
         };
     } catch (e) {
@@ -382,11 +429,59 @@ async function startWebRTC() {
                 }
                 return;
             }
+            if (data.type === 'lobby_update') {
+                isAdPlaying = false;
+                mySlot = typeof data.slot === 'number' ? data.slot : 0;
+                myColor = data.color || PLAYER_COLORS[mySlot % PLAYER_COLORS.length];
+                isHost = Boolean(data.isHost);
+
+                roomSelection.style.display = 'none';
+                if (adWaitingScreen) adWaitingScreen.style.display = 'none';
+                if (container) container.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'flex';
+
+                status.textContent = `EN SALA • JUGADOR ${mySlot + 1}`;
+                status.style.color = myColor;
+
+                if (lobbyPlayerBadge) {
+                    lobbyPlayerBadge.textContent = `JUGADOR ${mySlot + 1}`;
+                    lobbyPlayerBadge.style.background = myColor;
+                    lobbyPlayerBadge.style.boxShadow = `0 0 14px ${myColor}88`;
+                }
+                if (lobbyCountdown) {
+                    lobbyCountdown.textContent = `${data.countdown != null ? data.countdown : 15}s`;
+                }
+                if (lobbyPlayersList && Array.isArray(data.players)) {
+                    lobbyPlayersList.innerHTML = data.players.map(p => {
+                        const col = p.color || PLAYER_COLORS[(p.slot || 0) % PLAYER_COLORS.length];
+                        const isMe = p.slot === mySlot;
+                        return `<div class="lobby-player-row" style="border-color:${isMe ? col : '#2b4536'};">` +
+                            `<div class="lobby-player-row-left">` +
+                            `<span class="lobby-dot" style="background:${col};"></span>` +
+                            `<span style="color:${col};">P${(p.slot || 0) + 1}</span>` +
+                            `<span style="color:#eafff2;">${(p.nickname || 'PILOT').toUpperCase()}</span>` +
+                            `</div>` +
+                            (p.isHost ? `<span class="lobby-host-pill">HOST</span>` : '') +
+                            `</div>`;
+                    }).join('');
+                }
+                if (startMatchBtn) {
+                    startMatchBtn.style.display = isHost ? 'block' : 'none';
+                    startMatchBtn.style.background = myColor;
+                }
+                if (lobbyWaitHint) {
+                    lobbyWaitHint.textContent = isHost
+                        ? 'Otros jugadores pueden escanear el QR o puedes iniciar ahora.'
+                        : 'Esperando a que JUGADOR 1 inicie la partida...';
+                }
+                return;
+            }
             if (data.type === 'ad_playing') {
                 isAdPlaying = true;
                 status.textContent = '📺 MIRA LA PANTALLA';
                 status.style.color = '#ffb703';
                 roomSelection.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 if (adWaitingScreen) {
                     adWaitingScreen.style.display = 'flex';
                     if (adPilotBadge && (data.nickname || nickname)) {
@@ -396,17 +491,20 @@ async function startWebRTC() {
                 if (container) container.style.display = 'none';
             } else if (data.type === 'game_start') {
                 isAdPlaying = false;
-                status.textContent = 'CONECTADO AL JUEGO';
-                status.style.color = '#3dff8a';
+                applyPlayerColor(data.slot !== undefined ? data.slot : mySlot, data.color || myColor);
+                status.textContent = `CONECTADO • P${mySlot + 1}`;
+                status.style.color = myColor;
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 if (adWaitingScreen) adWaitingScreen.style.display = 'none';
                 roomSelection.style.display = 'none';
                 if (container) container.style.display = 'flex';
+                setTimeout(updateTrackpadDimensions, 60);
                 if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
             } else if (data.type === 'game_over') {
                 isAdPlaying = false;
                 mobileAudio.play('gameover');
                 if (navigator.vibrate) navigator.vibrate([100, 50, 150]);
-                showThanks(data.score || 0);
+                showThanks(data);
             } else if (data.type === 'sfx') {
                 if (isAdPlaying) return;
                 mobileAudio.play(data.sound);
@@ -443,7 +541,8 @@ async function startWebRTC() {
             if (thanksScreen.style.display === 'none' || thanksScreen.style.display === '') {
                 container.style.display = 'none';
                 if (adWaitingScreen) adWaitingScreen.style.display = 'none';
-                roomSelection.style.display = 'block';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
+                roomSelection.style.display = 'flex';
             }
         }
     };
@@ -459,19 +558,33 @@ async function startWebRTC() {
     }
 }
 
-function showThanks(finalScore) {
+function showThanks(payload) {
+    const isObj = payload && typeof payload === 'object';
+    const finalScore = isObj ? (payload.score || 0) : (payload || 0);
+    const rank = isObj ? payload.rank : null;
+    const totalPlayers = isObj ? (payload.totalPlayers || 1) : 1;
+    const winnerName = isObj ? payload.winnerName : null;
+
     if (typeof checkAndDisplayReward === 'function') checkAndDisplayReward(finalScore, 'galaga');
     container.style.display = 'none';
     roomSelection.style.display = 'none';
-    thanksScreen.style.display = 'block';
+    if (lobbyScreen) lobbyScreen.style.display = 'none';
+    if (adWaitingScreen) adWaitingScreen.style.display = 'none';
+    thanksScreen.style.display = 'flex';
 
     const thanksTitle = thanksScreen.querySelector('h1');
     const thanksText = thanksScreen.querySelector('p');
     const thanksSmall = thanksScreen.querySelector('.small');
 
-    if (thanksTitle) thanksTitle.textContent = '¡FIN DE LA MISIÓN!';
+    if (thanksTitle) {
+        thanksTitle.textContent = (totalPlayers > 1 && rank === 1) ? '🏆 ¡GANASTE!' : '¡FIN DE LA MISIÓN!';
+    }
     if (thanksText) {
-        thanksText.innerHTML = `¡Buen vuelo, Piloto <span style="color: var(--primary);">${nickname.toUpperCase()}</span>!<br>Puntuación Galáctica:<br><span style="font-size: 46px; color: var(--accent); font-weight: 900; display: block; margin: 10px 0;">${finalScore.toString().padStart(3, '0')}</span>`;
+        const rankHtml = (totalPlayers > 1 && rank)
+            ? `<div style="font-family: 'Press Start 2P', monospace; font-size: 13px; color: ${myColor}; margin: 8px 0;">PUESTO #${rank} DE ${totalPlayers}</div>` +
+              (winnerName && rank > 1 ? `<div style="font-size: 14px; color: #ffb703; margin-bottom: 6px;">GANADOR: ${winnerName.toUpperCase()}</div>` : '')
+            : '';
+        thanksText.innerHTML = `¡Buen vuelo, Piloto <span style="color: ${myColor};">${nickname.toUpperCase()}</span>!${rankHtml}<br>Puntuación Galáctica:<br><span style="font-size: 46px; color: var(--accent); font-weight: 900; display: block; margin: 10px 0;">${finalScore.toString().padStart(3, '0')}</span>`;
     }
 
     if (thanksSmall) {

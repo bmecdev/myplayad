@@ -8,6 +8,15 @@ const roomSelection = document.getElementById('room-selection');
 const thanksScreen = document.getElementById('thanks-screen');
 const adWaitingScreen = document.getElementById('ad-waiting-screen');
 const adPilotBadge = document.getElementById('ad-pilot-badge');
+const lobbyScreen = document.getElementById('lobby-screen');
+const lobbyPlayerBadge = document.getElementById('lobby-player-badge');
+const lobbyCountdownEl = document.getElementById('lobby-countdown');
+const lobbyPlayersList = document.getElementById('lobby-players-list');
+const startNowBtn = document.getElementById('start-now-btn');
+const lobbyWaitHint = document.getElementById('lobby-wait-hint');
+const playerHudBadge = document.getElementById('player-hud-badge');
+
+const PLAYER_COLORS = ['#3dff8a', '#ffb703', '#00e5ff', '#ff4d94'];
 
 container.style.touchAction = 'none';
 
@@ -16,9 +25,27 @@ let dataChannel;
 let socket;
 let currentRoomId = null;
 let nickname = 'Player';
+let mySlot = 0;
+let myColor = PLAYER_COLORS[0];
+let isHost = false;
 let pendingCandidates = [];
 let isAdPlaying = false;
 let hasLeftSession = false;
+
+function applyPlayerColor(slot, color) {
+    if (typeof slot === 'number') mySlot = slot;
+    myColor = color || PLAYER_COLORS[mySlot] || PLAYER_COLORS[0];
+    document.documentElement.style.setProperty('--player-color', myColor);
+    if (playerHudBadge) {
+        playerHudBadge.textContent = `P${mySlot + 1} · ${nickname.toUpperCase()}`;
+        playerHudBadge.style.color = myColor;
+        playerHudBadge.style.borderColor = myColor;
+    }
+    if (trackpadIndicator) {
+        trackpadIndicator.style.borderColor = myColor;
+        trackpadIndicator.style.background = myColor;
+    }
+}
 
 function notifyControllerLeave() {
     if (hasLeftSession) return;
@@ -49,6 +76,7 @@ document.addEventListener('visibilitychange', () => {
                 notifyControllerLeave();
                 if (container) container.style.display = 'none';
                 if (adWaitingScreen) adWaitingScreen.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 if (roomSelection && (!thanksScreen || thanksScreen.style.display === 'none' || thanksScreen.style.display === '')) {
                     roomSelection.style.display = 'flex';
                     if (status) {
@@ -208,13 +236,27 @@ let lastSentX = null;
 let lastSentY = null;
 const SEND_INTERVAL = 25;
 
+function validateNickname() {
+    const val = nicknameInput ? nicknameInput.value.trim() : '';
+    const valid = val.length >= 2;
+    if (connectBtn) connectBtn.disabled = !valid;
+    return valid;
+}
+
+if (nicknameInput) {
+    nicknameInput.addEventListener('input', validateNickname);
+}
+
 window.addEventListener('load', () => {
     const urlParams = new URLSearchParams(window.location.search);
     const roomFromUrl = urlParams.get('room');
     if (roomFromUrl) {
         roomInput.value = roomFromUrl.toUpperCase();
+        status.textContent = 'INGRESA TU NICKNAME';
+        status.style.color = '#3dff8a';
         nicknameInput.focus();
     }
+    validateNickname();
     // Soporte rápido para pasar TURN por query params: ?turn_ip=1.2.3.4&turn_pass=abc
     const turnIp = urlParams.get('turn_ip');
     const turnUser = urlParams.get('turn_user');
@@ -225,8 +267,14 @@ window.addEventListener('load', () => {
 });
 
 connectBtn.addEventListener('click', () => {
+    if (!validateNickname()) {
+        nicknameInput.focus();
+        status.textContent = 'INGRESA AL MENOS 2 CARACTERES';
+        status.style.color = '#ffb703';
+        return;
+    }
     const roomId = roomInput.value.trim().toUpperCase();
-    nickname = nicknameInput.value.trim() || 'Player';
+    nickname = nicknameInput.value.trim();
     if (roomId) {
         currentRoomId = roomId;
         connectSignaling(roomId);
@@ -234,6 +282,16 @@ connectBtn.addEventListener('click', () => {
         alert('Por favor, ingresa un código de sala');
     }
 });
+
+if (startNowBtn) {
+    startNowBtn.addEventListener('click', () => {
+        if (dataChannel && dataChannel.readyState === 'open') {
+            try { dataChannel.send(JSON.stringify({ type: 'start_game' })); } catch (_) {}
+            startNowBtn.disabled = true;
+            if (navigator.vibrate) navigator.vibrate(30);
+        }
+    });
+}
 
 nicknameInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') connectBtn.click();
@@ -273,9 +331,9 @@ function connectSignaling(roomId) {
                 if (data.type === 'pong') return;
                 if (data.type === 'error') {
                     if (data.message === 'SALA_OCUPADA' || data.message === 'SALA_LLENA') {
-                        status.textContent = 'SALA OCUPADA - INTENTA MÁS TARDE';
+                        status.textContent = 'SALA LLENA - INTENTA MÁS TARDE';
                         status.style.color = 'orange';
-                        alert('Esta sala ya tiene un jugador activo.');
+                        alert('Esta sala está llena (máximo 4 jugadores).');
                     }
                     return;
                 }
@@ -286,7 +344,7 @@ function connectSignaling(roomId) {
                 } else if (data.type === 'answer') {
                     const sdp = typeof data.sdp === 'string' ? data.sdp : (data.sdp?.sdp || '');
                     await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp }));
-                    status.textContent = '📺 MIRA LA PANTALLA...';
+                    status.textContent = 'CONECTANDO A SALA...';
                     status.style.color = '#ffb703';
                     roomSelection.style.display = 'none';
                     if (adWaitingScreen) adWaitingScreen.style.display = 'none';
@@ -315,8 +373,9 @@ function connectSignaling(roomId) {
 
         socket.onerror = () => {
             const isAdWaiting = adWaitingScreen && (adWaitingScreen.style.display === 'flex' || adWaitingScreen.style.display === 'block');
+            const isLobbyOpen = lobbyScreen && (lobbyScreen.style.display === 'flex' || lobbyScreen.style.display === 'block');
             const isChannelOpen = dataChannel && dataChannel.readyState === 'open';
-            if (isAdWaiting || isChannelOpen) return;
+            if (isAdWaiting || isLobbyOpen || isChannelOpen) return;
             status.textContent = 'ERROR: No se pudo conectar';
             status.style.color = 'red';
         };
@@ -324,11 +383,13 @@ function connectSignaling(roomId) {
         socket.onclose = () => {
             if (window._sigPingInterval) clearInterval(window._sigPingInterval);
             const isAdWaiting = adWaitingScreen && (adWaitingScreen.style.display === 'flex' || adWaitingScreen.style.display === 'block');
+            const isLobbyOpen = lobbyScreen && (lobbyScreen.style.display === 'flex' || lobbyScreen.style.display === 'block');
             const isChannelOpen = dataChannel && dataChannel.readyState === 'open';
-            if (isAdWaiting || isChannelOpen) return;
+            if (isAdWaiting || isLobbyOpen || isChannelOpen) return;
             if (thanksScreen.style.display === 'none' || thanksScreen.style.display === '') {
-                roomSelection.style.display = 'block';
+                roomSelection.style.display = 'flex';
                 container.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
             }
         };
     } catch (e) {
@@ -353,9 +414,10 @@ async function startWebRTC() {
     dataChannel.onopen = () => {
         roomSelection.style.display = 'none';
         if (adWaitingScreen) adWaitingScreen.style.display = 'none';
-        status.textContent = '¡Listo!';
+        status.textContent = '¡Conectado!';
         status.style.color = '#3dff8a';
-        if (container) container.style.display = 'flex';
+        if (lobbyScreen) lobbyScreen.style.display = 'flex';
+        if (container) container.style.display = 'none';
         dataChannel.send(JSON.stringify({ type: 'join', nickname: nickname, value: nickname }));
         if (window._dcKeepAlive) clearInterval(window._dcKeepAlive);
         window._dcKeepAlive = setInterval(() => {
@@ -374,11 +436,51 @@ async function startWebRTC() {
                 }
                 return;
             }
-            if (data.type === 'ad_playing') {
+            if (data.type === 'lobby_update') {
+                isAdPlaying = false;
+                isHost = Boolean(data.isHost);
+                applyPlayerColor(data.slot, data.color);
+                roomSelection.style.display = 'none';
+                if (adWaitingScreen) adWaitingScreen.style.display = 'none';
+                if (container) container.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'flex';
+
+                status.textContent = `SALA · JUGADOR ${mySlot + 1}`;
+                status.style.color = myColor;
+
+                if (lobbyPlayerBadge) {
+                    lobbyPlayerBadge.textContent = `JUGADOR ${mySlot + 1}`;
+                    lobbyPlayerBadge.style.color = myColor;
+                    lobbyPlayerBadge.style.borderColor = myColor;
+                }
+                if (lobbyCountdownEl && typeof data.countdown === 'number') {
+                    lobbyCountdownEl.textContent = `INICIO AUTOMÁTICO EN ${data.countdown}s`;
+                }
+                if (lobbyPlayersList && Array.isArray(data.players)) {
+                    lobbyPlayersList.innerHTML = data.players.map((p) => {
+                        const c = p.color || PLAYER_COLORS[p.slot] || PLAYER_COLORS[0];
+                        const hostBadge = p.isHost ? '<span class="lobby-player-host">HOST</span>' : '';
+                        return `<div class="lobby-player-item" style="--slot-color:${c};">` +
+                            `<span><span class="lobby-player-pill">P${p.slot + 1}</span>${(p.nickname || 'PILOT').toUpperCase()}</span>` +
+                            `${hostBadge}</div>`;
+                    }).join('');
+                }
+                if (startNowBtn) {
+                    startNowBtn.style.display = isHost ? 'block' : 'none';
+                    startNowBtn.disabled = false;
+                    startNowBtn.style.background = myColor;
+                }
+                if (lobbyWaitHint) {
+                    lobbyWaitHint.textContent = isHost
+                        ? 'Puedes iniciar ahora o esperar más jugadores.'
+                        : 'Esperando al Jugador 1 o al conteo automático...';
+                }
+            } else if (data.type === 'ad_playing') {
                 isAdPlaying = true;
                 status.textContent = '📺 MIRA LA PANTALLA';
                 status.style.color = '#ffb703';
                 roomSelection.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 if (adWaitingScreen) {
                     adWaitingScreen.style.display = 'flex';
                     if (adPilotBadge && (data.nickname || nickname)) {
@@ -388,15 +490,21 @@ async function startWebRTC() {
                 if (container) container.style.display = 'none';
             } else if (data.type === 'game_start') {
                 isAdPlaying = false;
-                status.textContent = '¡Listo!';
-                status.style.color = '#3dff8a';
+                if (typeof data.slot === 'number' || data.color) {
+                    applyPlayerColor(data.slot, data.color);
+                }
+                status.textContent = `¡EN JUEGO! P${mySlot + 1}`;
+                status.style.color = myColor;
                 if (adWaitingScreen) adWaitingScreen.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 roomSelection.style.display = 'none';
+                if (playerHudBadge) playerHudBadge.style.display = 'inline-block';
                 if (container) container.style.display = 'flex';
+                setTimeout(updateTrackpadDimensions, 50);
                 if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
             } else if (data.type === 'game_over') {
                 isAdPlaying = false;
-                showThanks(data.score);
+                showThanks(data);
             } else if (data.type === 'sfx') {
                 if (isAdPlaying) return;
                 mobileAudio.play(data.sound);
@@ -412,7 +520,8 @@ async function startWebRTC() {
         status.style.color = 'orange';
         if (thanksScreen.style.display === 'none' || thanksScreen.style.display === '') {
             container.style.display = 'none';
-            roomSelection.style.display = 'block';
+            if (lobbyScreen) lobbyScreen.style.display = 'none';
+            roomSelection.style.display = 'flex';
         }
     };
 
@@ -436,7 +545,8 @@ async function startWebRTC() {
             if (thanksScreen.style.display === 'none' || thanksScreen.style.display === '') {
                 container.style.display = 'none';
                 if (adWaitingScreen) adWaitingScreen.style.display = 'none';
-                roomSelection.style.display = 'block';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
+                roomSelection.style.display = 'flex';
             }
         }
     };
@@ -452,19 +562,38 @@ async function startWebRTC() {
     }
 }
 
-function showThanks(finalScore) {
+function showThanks(payload) {
+    const isObj = payload && typeof payload === 'object';
+    const finalScore = isObj ? (Number(payload.score) || 0) : (Number(payload) || 0);
+    const rank = isObj ? payload.rank : null;
+    const totalPlayers = isObj ? (payload.totalPlayers || 1) : 1;
+    const winnerName = isObj ? payload.winnerName : null;
+
     if (typeof checkAndDisplayReward === 'function') checkAndDisplayReward(finalScore, 'invaders');
     container.style.display = 'none';
     roomSelection.style.display = 'none';
-    thanksScreen.style.display = 'block';
+    if (lobbyScreen) lobbyScreen.style.display = 'none';
+    if (adWaitingScreen) adWaitingScreen.style.display = 'none';
+    thanksScreen.style.display = 'flex';
 
     const thanksTitle = thanksScreen.querySelector('h1');
     const thanksText = thanksScreen.querySelector('p');
     const thanksSmall = thanksScreen.querySelector('.small');
 
-    if (thanksTitle) thanksTitle.textContent = '¡FIN DE LA PARTIDA!';
+    if (thanksTitle) {
+        thanksTitle.textContent = (totalPlayers > 1 && rank === 1) ? '🏆 ¡GANADOR!' : '¡FIN DE LA PARTIDA!';
+    }
     if (thanksText) {
-        thanksText.innerHTML = `¡Felicidades <span style="color: var(--primary);">${nickname.toUpperCase()}</span>!<br>Tu puntaje final fue:<br><span style="font-size: 48px; color: white; font-weight: 900; display: block; margin: 10px 0;">${finalScore.toString().padStart(3, '0')}</span>`;
+        let rankHtml = '';
+        if (totalPlayers > 1 && rank) {
+            const medals = { 1: '🥇', 2: '🥈', 3: '🥉' };
+            const medal = medals[rank] || '🎖️';
+            rankHtml = `<span style="display:inline-block; margin-bottom:8px; padding:4px 10px; border-radius:8px; border:1px solid ${myColor}; color:${myColor}; font-family:'Press Start 2P', monospace; font-size:11px;">${medal} ${rank}° DE ${totalPlayers}</span><br>`;
+            if (rank !== 1 && winnerName) {
+                rankHtml += `<span style="font-size:13px; color:#ffb703;">Ganador: ${winnerName.toUpperCase()}</span><br>`;
+            }
+        }
+        thanksText.innerHTML = `${rankHtml}¡Gracias <span style="color: ${myColor};">${nickname.toUpperCase()}</span>!<br>Tu puntaje final fue:<br><span style="font-size: 48px; color: white; font-weight: 900; display: block; margin: 10px 0;">${finalScore.toString().padStart(3, '0')}</span>`;
     }
 
     if (thanksSmall) {

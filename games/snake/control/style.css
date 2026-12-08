@@ -89,20 +89,29 @@ body {
     transition: border-color 0.3s;
 }
 
+#nickname-input::placeholder {
+    color: rgba(255, 255, 255, 0.22);
+}
+
 #nickname-input:focus {
     border-color: var(--primary);
 }
 
 #connect-btn {
     background: var(--primary);
-    color: white;
+    color: #060b08;
     border: none;
     border-radius: 12px;
     padding: 15px;
     font-size: 16px;
     font-weight: bold;
     cursor: pointer;
-    transition: transform 0.1s, background 0.3s;
+    transition: transform 0.1s, background 0.3s, opacity 0.2s;
+}
+
+#connect-btn:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
 }
 
 #connect-btn:active {
@@ -121,9 +130,104 @@ body {
     width: 100vw;
     height: 100vh;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
     background-color: #000;
+    position: relative;
+}
+
+.player-hud-badge {
+    position: fixed;
+    top: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 11px;
+    padding: 6px 14px;
+    border-radius: 20px;
+    background: rgba(10, 15, 13, 0.9);
+    border: 2px solid var(--primary);
+    color: var(--primary);
+    box-shadow: 0 0 12px rgba(61, 255, 138, 0.35);
+    white-space: nowrap;
+    z-index: 10;
+}
+
+/* Lobby Multijugador 1-4P */
+.lobby-player-badge {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 13px;
+    padding: 8px 16px;
+    border-radius: 10px;
+    color: #060b08;
+    background: var(--primary);
+    font-weight: bold;
+    letter-spacing: 0.5px;
+}
+
+.lobby-countdown-text {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 11px;
+    color: var(--accent);
+}
+
+.lobby-players-list {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.lobby-player-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #0e1a13;
+    border: 1px solid #2b4536;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+}
+
+.lobby-player-item-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.lobby-player-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.start-match-btn {
+    width: 100%;
+    padding: 15px 12px;
+    border: none;
+    border-radius: 12px;
+    background: var(--primary);
+    color: #060b08;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 11px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 0 16px rgba(61, 255, 138, 0.45);
+    transition: transform 0.1s;
+}
+
+.start-match-btn:active {
+    transform: scale(0.97);
+}
+
+.lobby-wait-note {
+    font-size: 15px;
+    color: #9ab5a5;
+    margin: 4px 0 0 0;
+    line-height: 1.3;
 }
 
 .joystick-base {

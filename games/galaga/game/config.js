@@ -13,7 +13,7 @@ const CONFIG = {
     CONTROL_URL: isDevHost 
         ? 'https://dev-controllers.myplayad.com/galaga' 
         : 'https://controllers.myplayad.com/galaga',
-    MAX_PLAYERS: 1,
+    MAX_PLAYERS: 4,
     // Origen remoto de videos (internet)
     VIDEO_SERVER_URL: isDevHost 
         ? 'https://dev-videos.myplayad.com' 

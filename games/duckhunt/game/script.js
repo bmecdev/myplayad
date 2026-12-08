@@ -19,6 +19,13 @@ const rankingList = document.getElementById('ranking-list');
 const qrContainer = document.getElementById('qrcode');
 const roomIdElement = document.getElementById('room-id');
 const livesCountElement = document.getElementById('lives-count');
+const mpScoreBar = document.getElementById('mp-score-bar');
+const mpPodium = document.getElementById('mp-podium');
+const mpPodiumList = document.getElementById('mp-podium-list');
+const lobbyPanel = document.getElementById('lobby-panel');
+const lobbySlotsEl = document.getElementById('lobby-slots');
+const lobbyCountdownEl = document.getElementById('lobby-countdown');
+const attractBanner = document.getElementById('attract-banner');
 
 const adVideoOverlay = document.getElementById('ad-video-overlay');
 const adVideoPlayer = document.getElementById('ad-video-player');
@@ -31,9 +38,21 @@ const CANVAS_WIDTH = 400;
 const CANVAS_HEIGHT = 320;
 const GROUND_Y = 245;
 
-// Mapeos WebRTC globales y difusión de efectos de sonido a controladores móviles
+// Paleta oficial Multijugador MyPlayAd (1-4 jugadores)
+const PLAYER_COLORS = ['#3dff8a', '#ffb703', '#00e5ff', '#ff4d94'];
+const PLAYER_LABELS = ['P1', 'P2', 'P3', 'P4'];
+const MAX_PLAYERS = (typeof CONFIG !== 'undefined' && CONFIG.MAX_PLAYERS) ? CONFIG.MAX_PLAYERS : 4;
+
+// Mapeos WebRTC globales por playerId y estado de Lobby / Jugadores activos
 const peerConnections = new Map();
 const dataChannels = new Map();
+const pendingCandidates = new Map();
+const lobbyPlayers = new Map(); // playerId -> { playerId, slot, nickname, color }
+let activePlayers = [];         // Jugadores activos en la partida actual
+const playersById = new Map();  // playerId -> player object
+let pendingMatchRoster = null;
+let lobbyTimerInterval = null;
+let lobbyCountdown = 15;
 
 function broadcastSFX(sound, param = null) {
     if (typeof GameState !== 'undefined' && (GameState.isDemo || GameState.adPlaying)) return;
@@ -464,6 +483,7 @@ const audio = new DuckHuntAudio();
 const GameState = {
     running: false,
     isDemo: false,
+    inLobby: false,
     paused: false,
     gameOver: false,
     adPlaying: false,
@@ -1066,15 +1086,23 @@ function updateDog(dt) {
             Dog.y += ((GROUND_Y + 30) - Dog.y) * 10 * dt;
         }
 
-        // ¡AQUÍ ES DONDE EL PERRO RECOGE LOS PATOS Y SE ENTREGAN LOS PUNTOS!
+        // ¡AQUÍ ES DONDE EL PERRO RECOGE LOS PATOS Y SE CELEBRAN LOS PUNTOS!
         if ((Dog.state === 'caught_one' || Dog.state === 'caught_two') && !Dog.pointsAwarded && Dog.y <= GROUND_Y - 32) {
             Dog.pointsAwarded = true;
-            if (Dog.pendingPoints > 0 && Dog.caughtDucksCount > 0) {
-                GameState.score += Dog.pendingPoints;
+            if (Dog.caughtDucksCount > 0) {
                 GameState.ducksHitInRound += Dog.caughtDucksCount;
-                setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
+                if (Dog.pendingPoints > 0) {
+                    if (activePlayers.length > 0) {
+                        const bonusPerPlayer = Math.round(Dog.pendingPoints / activePlayers.length);
+                        activePlayers.forEach(p => { p.score += bonusPerPlayer; });
+                        syncTopScoreToHUD();
+                    } else {
+                        GameState.score += Dog.pendingPoints;
+                        setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
+                    }
+                    addFloatingScore(`+${Dog.pendingPoints} BONUS`, Dog.x, Dog.y - 48, '#fde047');
+                }
                 audio.playCaught();
-                addFloatingScore(`+${Dog.pendingPoints}`, Dog.x, Dog.y - 48, '#fde047');
                 if (Dog.caughtDucksCount >= 3) {
                     addFloatingScore(`¡${Dog.caughtDucksCount} PATOS!`, Dog.x, Dog.y - 62, '#38bdf8');
                 } else if (Dog.caughtDucksCount === 2) {
@@ -1088,10 +1116,18 @@ function updateDog(dt) {
         if (Dog.timer <= 0) {
             if ((Dog.state === 'caught_one' || Dog.state === 'caught_two') && !Dog.pointsAwarded) {
                 Dog.pointsAwarded = true;
-                if (Dog.pendingPoints > 0 && Dog.caughtDucksCount > 0) {
-                    GameState.score += Dog.pendingPoints;
+                if (Dog.caughtDucksCount > 0) {
                     GameState.ducksHitInRound += Dog.caughtDucksCount;
-                    setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
+                    if (Dog.pendingPoints > 0) {
+                        if (activePlayers.length > 0) {
+                            const bonusPerPlayer = Math.round(Dog.pendingPoints / activePlayers.length);
+                            activePlayers.forEach(p => { p.score += bonusPerPlayer; });
+                            syncTopScoreToHUD();
+                        } else {
+                            GameState.score += Dog.pendingPoints;
+                            setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
+                        }
+                    }
                     audio.playCaught();
                 }
             }
@@ -2067,18 +2103,16 @@ function drawAmbientParticles() {
 // RETÍCULA ZAPPER Y PARTICULAS
 // ==============================================================================
 
-function drawReticle() {
-    if (!Reticle.visible) return;
-
+function drawSingleReticle(rx, ry, color, flashTimer, labelText = null) {
     ctx.save();
-    ctx.translate(Math.round(Reticle.x), Math.round(Reticle.y));
+    ctx.translate(Math.round(rx), Math.round(ry));
 
     // Pulso sutil de la mira
     const pulse = Math.sin(Date.now() * 0.008) * 1.5;
 
     // Destello de disparo Zapper / Fogonazo
-    if (Reticle.flashTimer > 0) {
-        const flashAlpha = Math.min(1.0, Reticle.flashTimer / 0.15);
+    if (flashTimer > 0) {
+        const flashAlpha = Math.min(1.0, flashTimer / 0.15);
         ctx.save();
         // Anillo de expansión
         ctx.strokeStyle = `rgba(254, 240, 138, ${flashAlpha})`;
@@ -2104,7 +2138,7 @@ function drawReticle() {
     }
 
     // Anillo exterior de precisión con muescas cardinales
-    ctx.strokeStyle = '#ef4444';
+    ctx.strokeStyle = color;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.arc(0, 0, 14 + pulse * 0.4, 0.25, Math.PI * 0.5 - 0.25);
@@ -2120,26 +2154,52 @@ function drawReticle() {
     ctx.stroke();
 
     // Puntas cardinales
-    ctx.fillStyle = '#ef4444';
+    ctx.fillStyle = color;
     ctx.fillRect(-22, -1, 7, 2);
     ctx.fillRect(15, -1, 7, 2);
     ctx.fillRect(-1, -22, 2, 7);
     ctx.fillRect(-1, 15, 2, 7);
 
     // Puntos diagonales de guía
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.6)';
+    ctx.globalAlpha = 0.65;
+    ctx.fillStyle = color;
     ctx.fillRect(-8, -8, 2, 2);
     ctx.fillRect(7, -8, 2, 2);
     ctx.fillRect(-8, 7, 2, 2);
     ctx.fillRect(7, 7, 2, 2);
+    ctx.globalAlpha = 1;
 
-    // Punto central láser blanco/rojo
-    ctx.fillStyle = '#ef4444';
+    // Punto central láser
+    ctx.fillStyle = color;
     ctx.fillRect(-2, -2, 4, 4);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-1, -1, 2, 2);
 
+    // Etiqueta P1..P4 junto a la retícula
+    if (labelText) {
+        ctx.font = '7px "Press Start 2P", monospace';
+        ctx.textAlign = 'left';
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#000000';
+        ctx.strokeText(labelText, 17, -10);
+        ctx.fillStyle = color;
+        ctx.fillText(labelText, 17, -10);
+    }
+
     ctx.restore();
+}
+
+function drawReticle() {
+    if (!Reticle.visible) return;
+    if (GameState.isDemo || activePlayers.length === 0) {
+        drawSingleReticle(Reticle.x, Reticle.y, '#ef4444', Reticle.flashTimer, null);
+        return;
+    }
+    for (let i = 0; i < activePlayers.length; i++) {
+        const p = activePlayers[i];
+        if (p.connected === false) continue;
+        drawSingleReticle(p.x, p.y, p.color, p.muzzleFlash, p.label);
+    }
 }
 
 const MAX_FEATHERS = 40;
@@ -2376,18 +2436,117 @@ function drawNESBottomHUD() {
 }
 
 // ==============================================================================
+// GESTIÓN DE JUGADORES MULTIJUGADOR (1-4P) Y HUD
+// ==============================================================================
+
+function createPlayerObj(id, slot, nickname, totalCount = 1) {
+    const safeSlot = Math.max(0, Math.min(3, slot));
+    const startX = totalCount > 1
+        ? Math.round(CANVAS_WIDTH * (safeSlot + 1) / (totalCount + 1))
+        : CANVAS_WIDTH / 2;
+    return {
+        id,
+        slot: safeSlot,
+        label: PLAYER_LABELS[safeSlot],
+        nickname: (nickname || `PLAYER ${safeSlot + 1}`).toUpperCase().substring(0, 10),
+        color: PLAYER_COLORS[safeSlot],
+        x: startX,
+        y: CANVAS_HEIGHT / 2 - 20,
+        vx: 0,
+        vy: 0,
+        score: 0,
+        ammo: 3,
+        maxAmmo: 3,
+        muzzleFlash: 0,
+        ducksHit: 0,
+        connected: true
+    };
+}
+
+function updateMultiScoreBar() {
+    if (!mpScoreBar) return;
+    if (GameState.isDemo || activePlayers.length <= 1) {
+        mpScoreBar.classList.add('hidden');
+        return;
+    }
+    mpScoreBar.classList.remove('hidden');
+    mpScoreBar.innerHTML = '';
+    activePlayers.forEach(p => {
+        const chip = document.createElement('div');
+        chip.className = `mp-player-chip${p.connected === false ? ' disconnected' : ''}`;
+        chip.style.borderColor = p.color;
+        chip.innerHTML = `<span class="mp-chip-tag" style="color:${p.color}">${p.label}</span><span class="mp-chip-nick">${p.nickname}</span><span class="mp-chip-score">${String(p.score).padStart(4, '0')}</span>`;
+        mpScoreBar.appendChild(chip);
+    });
+}
+
+function syncTopScoreToHUD() {
+    if (activePlayers.length > 0) {
+        let best = activePlayers[0];
+        for (let i = 1; i < activePlayers.length; i++) {
+            if (activePlayers[i].score > best.score) best = activePlayers[i];
+        }
+        GameState.score = best.score;
+    }
+    setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
+    updateMultiScoreBar();
+}
+
+function sendAmmoToPlayer(player) {
+    if (GameState.isDemo || !player) return;
+    const dc = dataChannels.get(player.id);
+    if (dc && dc.readyState === 'open') {
+        try {
+            dc.send(JSON.stringify({ type: 'ammo', count: player.ammo, maxAmmo: player.maxAmmo }));
+        } catch (_) {}
+    }
+}
+
+function broadcastAmmo() {
+    if (GameState.isDemo) return;
+    if (activePlayers.length > 0) {
+        activePlayers.forEach(p => sendAmmoToPlayer(p));
+        if (activePlayers.length === 1) {
+            setHudText(ammoCountElement, 'ammo', '● '.repeat(Math.max(0, activePlayers[0].ammo)).trim() || '---');
+        } else {
+            const totalAmmo = activePlayers.reduce((sum, p) => sum + (p.connected !== false ? p.ammo : 0), 0);
+            setHudText(ammoCountElement, 'ammo', `${totalAmmo} TOTAL`);
+        }
+        return;
+    }
+    dataChannels.forEach(dc => {
+        if (dc && dc.readyState === 'open') {
+            try {
+                dc.send(JSON.stringify({ type: 'ammo', count: GameState.ammo, maxAmmo: GameState.maxAmmo }));
+            } catch (_) {}
+        }
+    });
+}
+
+// ==============================================================================
 // MECÁNICA DE DISPARO Y GESTIÓN DE RONDAS
 // ==============================================================================
 
-function fireShot(aimX, aimY) {
+function fireShot(aimX, aimY, shooter = null) {
     if (!GameState.running || GameState.gameOver) return;
     if (GameState.subRoundState !== 'hunting') return;
-    if (GameState.ammo <= 0) return;
+
+    const player = GameState.isDemo ? null : (shooter || activePlayers[0] || null);
+    if (player) {
+        if (player.ammo <= 0) return;
+        player.ammo--;
+        player.muzzleFlash = 0.15;
+        GameState.ammo = activePlayers.length === 1
+            ? player.ammo
+            : activePlayers.reduce((sum, p) => sum + (p.connected !== false ? p.ammo : 0), 0);
+    } else {
+        if (GameState.ammo <= 0) return;
+        GameState.ammo--;
+        Reticle.flashTimer = 0.15;
+    }
 
     audio.playGunshot();
-    GameState.ammo--;
     GameState.whiteFlashTimer = 0.06; // Destello Zapper NES
-    Reticle.flashTimer = 0.15; // Destello Zapper arcade retícula
     screenShakeTimer = 0.08; // Retroceso / sacudida contundente de pantalla
 
     // Humo de pólvora saliendo del impacto de la Zapper (tope para RPi)
@@ -2404,9 +2563,18 @@ function fireShot(aimX, aimY) {
         maxLife: 0.45
     });
 
-    // Sincronizar balas con el mando móvil
-    broadcastAmmo();
-    setHudText(ammoCountElement, 'ammo', '● '.repeat(GameState.ammo).trim());
+    // Sincronizar balas con el mando móvil específico
+    if (player) {
+        sendAmmoToPlayer(player);
+        if (activePlayers.length === 1) {
+            setHudText(ammoCountElement, 'ammo', '● '.repeat(Math.max(0, player.ammo)).trim() || '---');
+        } else {
+            setHudText(ammoCountElement, 'ammo', `${GameState.ammo} TOTAL`);
+        }
+    } else {
+        broadcastAmmo();
+        setHudText(ammoCountElement, 'ammo', '● '.repeat(Math.max(0, GameState.ammo)).trim() || '---');
+    }
 
     let hitCount = 0;
     activeDucks.forEach(duck => {
@@ -2418,14 +2586,31 @@ function fireShot(aimX, aimY) {
                 duck.state = 'hit';
                 duck.hitTimer = 0.35;
                 duck.wasHit = true;
+                duck.hitBy = player;
                 audio.playQuack();
                 createFeathers(duck.x, duck.y, 16);
+
+                // Acreditar puntuación inmediata al cazador que acertó el disparo
+                if (player) {
+                    player.score += duck.points || 500;
+                    player.ducksHit++;
+                    syncTopScoreToHUD();
+                    const tag = activePlayers.length > 1 ? ` ${player.label}` : '';
+                    addFloatingScore(`+${duck.points || 500}${tag}`, duck.x, duck.y - 12, player.color);
+                } else {
+                    GameState.score += duck.points || 500;
+                    setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
+                    addFloatingScore(`+${duck.points || 500}`, duck.x, duck.y - 12, '#fde047');
+                }
             }
         }
     });
 
-    // Si se agotan las balas y los patos siguen volando, se escapan
-    if (GameState.ammo <= 0) {
+    // Si TODOS los jugadores activos agotaron sus balas y los patos siguen volando, se escapan
+    const anyAmmoLeft = player
+        ? activePlayers.some(p => p.connected !== false && p.ammo > 0)
+        : (GameState.ammo > 0);
+    if (!anyAmmoLeft) {
         activeDucks.forEach(duck => {
             if (duck.state === 'flying') {
                 duck.state = 'fly_away';
@@ -2443,15 +2628,6 @@ function fireShot(aimX, aimY) {
     }
 }
 
-function broadcastAmmo() {
-    if (GameState.isDemo) return;
-    dataChannels.forEach(dc => {
-        try {
-            dc.send(JSON.stringify({ type: 'ammo', count: GameState.ammo }));
-        } catch (_) {}
-    });
-}
-
 function startRoundIntro() {
     activeDucks = [];
     GameState.roundWon = false;
@@ -2460,18 +2636,22 @@ function startRoundIntro() {
     GameState.ducksHitInRound = 0;
     GameState.targetSkyColor = '#63b8ff';
 
-    // Nivel 1: 2 patos seguidos
-    // Nivel 2: 3 patos seguidos
-    // Nivel 3: 4 patos seguidos (meta: llegar al nivel 4)
-    GameState.ducksTotalInRound = Math.min(8, GameState.round + 1);
+    // En 2-4P: Math.min(3, Math.max(2, activePlayers.length)) patos por oleada
+    // En 1P: Nivel 1 (2 patos), Nivel 2 (3 patos), Nivel 3 (4 patos)
+    if (!GameState.isDemo && activePlayers.length > 1) {
+        GameState.ducksTotalInRound = Math.min(3, Math.max(2, activePlayers.length));
+    } else {
+        GameState.ducksTotalInRound = Math.min(8, GameState.round + 1);
+    }
     GameState.roundHitsArray = new Array(GameState.ducksTotalInRound).fill(null);
 
     setHudText(roundCountElement, 'round', String(GameState.round).padStart(2, '0'));
     updateLivesHUD();
+    updateMultiScoreBar();
     broadcastState();
 
     addFloatingScore(`NIVEL ${GameState.round} / 4`, CANVAS_WIDTH / 2, 95, '#fde047');
-    addFloatingScore(`${GameState.ducksTotalInRound} PATOS SEGUIDOS`, CANVAS_WIDTH / 2, 115, '#38bdf8');
+    addFloatingScore(`${GameState.ducksTotalInRound} PATOS EN OLEADA`, CANVAS_WIDTH / 2, 115, '#38bdf8');
     addFloatingScore(`VIDAS: ${'❤️'.repeat(Math.max(0, GameState.lives))}`, CANVAS_WIDTH / 2, 135, '#ef4444');
 
     Dog.x = -40;
@@ -2486,13 +2666,34 @@ function startRoundHunting() {
 }
 
 function spawnDuckWave() {
-    const ducksToSpawn = GameState.ducksTotalInRound;
+    const isMulti = !GameState.isDemo && activePlayers.length > 1;
+    const ducksToSpawn = isMulti
+        ? Math.min(3, Math.max(2, activePlayers.length))
+        : GameState.ducksTotalInRound;
+    GameState.ducksTotalInRound = ducksToSpawn;
 
-    // Balas suficientes con margen de tiro (+2 balas)
-    GameState.maxAmmo = Math.max(3, ducksToSpawn + 2);
-    GameState.ammo = GameState.maxAmmo;
+    // Recargar munición de todos los jugadores activos en cada nueva oleada
+    if (isMulti) {
+        GameState.maxAmmo = 3;
+        activePlayers.forEach(p => {
+            p.maxAmmo = 3;
+            p.ammo = 3;
+        });
+        GameState.ammo = activePlayers.reduce((sum, p) => sum + (p.connected !== false ? p.ammo : 0), 0);
+    } else {
+        const waveAmmo = Math.max(3, ducksToSpawn + 2);
+        GameState.maxAmmo = waveAmmo;
+        GameState.ammo = waveAmmo;
+        if (activePlayers[0]) {
+            activePlayers[0].maxAmmo = waveAmmo;
+            activePlayers[0].ammo = waveAmmo;
+        }
+    }
+
     broadcastAmmo();
-    setHudText(ammoCountElement, 'ammo', '● '.repeat(GameState.ammo).trim());
+    if (!isMulti) {
+        setHudText(ammoCountElement, 'ammo', '● '.repeat(GameState.ammo).trim());
+    }
     GameState.targetSkyColor = '#63b8ff';
 
     activeDucks = [];
@@ -2598,12 +2799,8 @@ function handleDucksFinished() {
         Dog.timer = 2.0;
         Dog.pointsAwarded = false;
 
-        // Puntos acumulados de todos los patos + bonus por bandada completa
-        let totalPoints = hitDucks.reduce((acc, d) => acc + (d.points || 500), 0);
-        if (hits >= 3) {
-            totalPoints += hits * 400; // Multiplicador combo
-        }
-        Dog.pendingPoints = totalPoints;
+        // Bonus adicional por bandada completa de 3+ patos (los puntos base ya se acreditaron al impactar)
+        Dog.pendingPoints = hits >= 3 ? hits * 400 : 0;
 
     } else {
         // ==========================================
@@ -2629,76 +2826,94 @@ function handleDucksFinished() {
     }
 }
 
-function triggerGameOver() {
-    if (GameState.isDemo) {
-        startAttractMode();
+function renderGameOverPodium(ranked) {
+    if (!mpPodium || !mpPodiumList) return;
+    if (!ranked || ranked.length <= 1) {
+        mpPodium.classList.add('hidden');
         return;
     }
-    if (GameState.gameOver) return;
-    GameState.gameOver = true;
-    GameState.running = false;
-    audio.playGameOver();
-
-    if (GameState.score > GameState.highScore) {
-        GameState.highScore = GameState.score;
-        setHudText(highScoreElement, 'highScore', `HI: ${String(GameState.highScore).padStart(6, '0')}`);
-        localStorage.setItem('duckhunt_highscore', GameState.highScore);
-    }
-
-    dataChannels.forEach(dc => {
-        try {
-            dc.send(JSON.stringify({ type: 'game_over', score: GameState.score }));
-        } catch (_) {}
+    const medals = ['🥇 1°', '🥈 2°', '🥉 3°', '4°'];
+    mpPodiumList.innerHTML = '';
+    ranked.forEach((p, idx) => {
+        const li = document.createElement('li');
+        li.className = idx === 0 ? 'rank-1' : '';
+        li.style.borderLeftColor = p.color;
+        li.innerHTML = `<span>${medals[idx] || `${idx + 1}°`} <strong style="color:${p.color}">${p.label}</strong> ${p.nickname}</span><span style="color:#ffb703">${String(p.score).padStart(6, '0')}</span>`;
+        mpPodiumList.appendChild(li);
     });
-
-    submitScore(GameState.currentNickname, GameState.score);
-
-    GameState.victory = false;
-    gameOverTitle.textContent = 'GAME OVER';
-    gameOverTitle.style.color = '';
-    gameOverSubtitle.textContent = `AGOTASTE TUS 3 OPORTUNIDADES • ESCANEA EL CÓDIGO QR`;
-    gameOverOverlay.classList.remove('victory-mode');
-    gameOverOverlay.classList.remove('hidden');
-
-    if (gameOverTimeout) clearTimeout(gameOverTimeout);
-    gameOverTimeout = setTimeout(() => {
-        resetSignalingAndRoom();
-    }, 3000);
+    mpPodium.classList.remove('hidden');
 }
 
-function triggerVictory() {
+function finishMatchWithPodium(isVictory = false) {
     if (GameState.isDemo) {
         startAttractMode();
         return;
     }
     if (GameState.gameOver) return;
     GameState.gameOver = true;
-    GameState.victory = true;
+    GameState.victory = !!isVictory;
     GameState.running = false;
-    audio.playRoundPass();
 
-    // Bonus especial por alcanzar el nivel 4
-    GameState.score += 5000;
+    if (isVictory) {
+        audio.playRoundPass();
+        if (activePlayers.length > 0) {
+            activePlayers.forEach(p => { p.score += 5000; });
+            syncTopScoreToHUD();
+        } else {
+            GameState.score += 5000;
+            setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
+        }
+    } else {
+        audio.playGameOver();
+    }
+
+    const ranked = activePlayers.length > 0
+        ? [...activePlayers].sort((a, b) => (b.score - a.score) || (b.ducksHit - a.ducksHit) || (a.slot - b.slot))
+        : [{ id: 'local', slot: 0, label: 'P1', nickname: GameState.currentNickname, color: PLAYER_COLORS[0], score: GameState.score }];
+
+    const winner = ranked[0];
+    GameState.score = winner.score;
     setHudText(scoreElement, 'score', `SCORE: ${String(GameState.score).padStart(6, '0')}`);
 
-    if (GameState.score > GameState.highScore) {
-        GameState.highScore = GameState.score;
+    if (winner.score > GameState.highScore) {
+        GameState.highScore = winner.score;
         setHudText(highScoreElement, 'highScore', `HI: ${String(GameState.highScore).padStart(6, '0')}`);
         localStorage.setItem('duckhunt_highscore', GameState.highScore);
     }
 
-    dataChannels.forEach(dc => {
-        try {
-            dc.send(JSON.stringify({ type: 'victory', score: GameState.score, round: 4 }));
-        } catch (_) {}
+    // Enviar resultado individual a cada celular con su puntaje, posición y ganador
+    ranked.forEach((p, idx) => {
+        const dc = dataChannels.get(p.id);
+        if (dc && dc.readyState === 'open') {
+            try {
+                dc.send(JSON.stringify({
+                    type: 'game_over',
+                    score: p.score,
+                    rank: idx + 1,
+                    totalPlayers: ranked.length,
+                    winnerName: winner.nickname,
+                    victory: !!isVictory
+                }));
+            } catch (_) {}
+        }
     });
 
-    submitScore(GameState.currentNickname, GameState.score);
+    submitScore(winner.nickname, winner.score);
+    renderGameOverPodium(ranked);
 
-    gameOverTitle.innerHTML = '¡FELICITACIONES!<br>¡GANASTE!';
-    gameOverTitle.style.color = '#3dff8a';
-    gameOverSubtitle.textContent = `¡HAS LLEGADO AL NIVEL 4! • SCORE: ${GameState.score}`;
-    gameOverOverlay.classList.add('victory-mode');
+    if (isVictory) {
+        gameOverTitle.innerHTML = ranked.length > 1 ? `🏆 ¡GANÓ ${winner.nickname}!` : '¡FELICITACIONES!<br>¡GANASTE!';
+        gameOverTitle.style.color = '#3dff8a';
+        gameOverSubtitle.textContent = `¡NIVEL 4 COMPLETADO! • TOP SCORE: ${winner.score}`;
+        gameOverOverlay.classList.add('victory-mode');
+    } else {
+        gameOverTitle.textContent = ranked.length > 1 ? `🏆 GANADOR: ${winner.nickname}` : 'GAME OVER';
+        gameOverTitle.style.color = ranked.length > 1 ? winner.color : '';
+        gameOverSubtitle.textContent = ranked.length > 1
+            ? `FIN DE LA CACERÍA (${ranked.length} CAZADORES) • ESCANEA EL QR`
+            : `AGOTASTE TUS 3 OPORTUNIDADES • ESCANEA EL CÓDIGO QR`;
+        gameOverOverlay.classList.remove('victory-mode');
+    }
     gameOverOverlay.classList.remove('hidden');
 
     if (gameOverTimeout) clearTimeout(gameOverTimeout);
@@ -2706,7 +2921,15 @@ function triggerVictory() {
         GameState.victory = false;
         gameOverOverlay.classList.remove('victory-mode');
         resetSignalingAndRoom();
-    }, 3000);
+    }, ranked.length > 1 ? 6000 : 3000);
+}
+
+function triggerGameOver() {
+    finishMatchWithPodium(false);
+}
+
+function triggerVictory() {
+    finishMatchWithPodium(true);
 }
 
 // ==============================================================================
@@ -2779,11 +3002,20 @@ function startAttractMode() {
     }
 
     GameState.isDemo = true;
+    GameState.inLobby = false;
     GameState.adPlaying = false;
     GameState.running = true;
     GameState.gameOver = false;
     GameState.paused = false;
     GameState.isMobileSession = false;
+    activePlayers = [];
+    playersById.clear();
+    pendingMatchRoster = null;
+    if (mpScoreBar) mpScoreBar.classList.add('hidden');
+    if (mpPodium) mpPodium.classList.add('hidden');
+    if (lobbyPanel) lobbyPanel.classList.add('hidden');
+    if (attractBanner) attractBanner.classList.remove('hidden');
+    if (waitingOverlay) waitingOverlay.classList.remove('lobby-active');
     GameState.score = 0;
     GameState.round = 1;
     GameState.lives = 3;
@@ -2856,6 +3088,11 @@ function update(dt) {
     if (Reticle.flashTimer > 0) {
         Reticle.flashTimer -= dt;
     }
+    for (let i = 0; i < activePlayers.length; i++) {
+        if (activePlayers[i].muzzleFlash > 0) {
+            activePlayers[i].muzzleFlash = Math.max(0, activePlayers[i].muzzleFlash - dt);
+        }
+    }
 
     // Suavizado de transición de color de cielo
     GameState.skyColor = GameState.targetSkyColor;
@@ -2863,11 +3100,21 @@ function update(dt) {
     if (GameState.isDemo) {
         updateDemoAI(dt);
     } else {
-        // Actualizar movimiento de la retícula por teclado
-        Reticle.x += Reticle.vx * 260 * dt;
-        Reticle.y += Reticle.vy * 260 * dt;
-        Reticle.x = Math.max(16, Math.min(CANVAS_WIDTH - 16, Reticle.x));
-        Reticle.y = Math.max(16, Math.min(CANVAS_HEIGHT - 32, Reticle.y));
+        // Actualizar movimiento de la retícula por teclado (P1 / local)
+        const p0 = activePlayers[0];
+        if (p0) {
+            p0.x += Reticle.vx * 260 * dt;
+            p0.y += Reticle.vy * 260 * dt;
+            p0.x = Math.max(16, Math.min(CANVAS_WIDTH - 16, p0.x));
+            p0.y = Math.max(16, Math.min(CANVAS_HEIGHT - 32, p0.y));
+            Reticle.x = p0.x;
+            Reticle.y = p0.y;
+        } else {
+            Reticle.x += Reticle.vx * 260 * dt;
+            Reticle.y += Reticle.vy * 260 * dt;
+            Reticle.x = Math.max(16, Math.min(CANVAS_WIDTH - 16, Reticle.x));
+            Reticle.y = Math.max(16, Math.min(CANVAS_HEIGHT - 32, Reticle.y));
+        }
     }
 
     updateDog(dt);
@@ -2987,13 +3234,18 @@ function gameLoop(time) {
 // INICIO Y REINICIO DE PARTIDA
 // ==============================================================================
 
-function startNewGame(fromController = false) {
+function startNewGame(fromController = false, roster = null) {
     if (gameOverTimeout) {
         clearTimeout(gameOverTimeout);
         gameOverTimeout = null;
     }
+    if (lobbyTimerInterval) {
+        clearInterval(lobbyTimerInterval);
+        lobbyTimerInterval = null;
+    }
     stopAttractMode();
     GameState.isDemo = false;
+    GameState.inLobby = false;
     GameState.adPlaying = false;
     GameState.paused = false;
     GameState.running = true;
@@ -3005,9 +3257,35 @@ function startNewGame(fromController = false) {
     GameState.waveInRound = 0;
     GameState.ammo = 4;
     GameState.maxAmmo = 4;
-    if (!fromController && (!GameState.currentNickname || GameState.currentNickname === 'DEMO')) {
-        GameState.currentNickname = 'HUNTER';
+
+    // Construir lista de jugadores activos (1P local o 1-4P desde el lobby)
+    activePlayers = [];
+    playersById.clear();
+    const effectiveRoster = Array.isArray(roster) && roster.length > 0
+        ? roster
+        : (pendingMatchRoster && pendingMatchRoster.length > 0 ? pendingMatchRoster : null);
+
+    if (fromController && effectiveRoster && effectiveRoster.length > 0) {
+        effectiveRoster.forEach((entry) => {
+            const p = createPlayerObj(entry.playerId, entry.slot, entry.nickname, effectiveRoster.length);
+            activePlayers.push(p);
+            playersById.set(entry.playerId, p);
+        });
+        GameState.currentNickname = activePlayers.length === 1
+            ? activePlayers[0].nickname
+            : `${activePlayers.length} CAZADORES`;
+    } else {
+        if (!GameState.currentNickname || GameState.currentNickname === 'DEMO') {
+            GameState.currentNickname = 'HUNTER';
+        }
+        const localP = createPlayerObj('local', 0, GameState.currentNickname, 1);
+        activePlayers.push(localP);
+        playersById.set('local', localP);
+        Reticle.x = localP.x;
+        Reticle.y = localP.y;
     }
+    pendingMatchRoster = null;
+    lobbyPlayers.clear();
 
     if (window.parent && window.parent !== window) {
         try { window.parent.postMessage({ type: 'GAME_PLAY_START' }, '*'); } catch (_) {}
@@ -3025,13 +3303,22 @@ function startNewGame(fromController = false) {
 
     setHudText(scoreElement, 'score', 'SCORE: 000000');
     setHudText(roundCountElement, 'round', '01');
-    setHudText(ammoCountElement, 'ammo', '● ● ● ●');
-    setPlayerNickHUD(`HUNTER: ${GameState.currentNickname}`, '');
+    setHudText(ammoCountElement, 'ammo', activePlayers.length > 1 ? `${activePlayers.length * 3} TOTAL` : '● ● ● ●');
+    setPlayerNickHUD(
+        activePlayers.length > 1 ? `MULTI: ${activePlayers.length}P` : `HUNTER: ${GameState.currentNickname}`,
+        activePlayers.length === 1 ? activePlayers[0].color : 'var(--phosphor)'
+    );
     updateLivesHUD();
+    updateMultiScoreBar();
     broadcastState();
     broadcastAmmo();
 
-    if (waitingOverlay) waitingOverlay.classList.add('hidden');
+    if (waitingOverlay) {
+        waitingOverlay.classList.add('hidden');
+        waitingOverlay.classList.remove('lobby-active');
+    }
+    if (lobbyPanel) lobbyPanel.classList.add('hidden');
+    if (mpPodium) mpPodium.classList.add('hidden');
     if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
 
     audio.setMutedForAd(false);
@@ -3045,22 +3332,34 @@ function startNewGame(fromController = false) {
 
 // Puntería y disparo directo con el ratón en la pantalla
 canvas.addEventListener('mousemove', (e) => {
-    if (GameState.adPlaying || GameState.isDemo) return;
+    if (GameState.adPlaying || GameState.isDemo || GameState.inLobby) return;
     const rect = canvas.getBoundingClientRect();
     const scaleX = CANVAS_WIDTH / rect.width;
     const scaleY = CANVAS_HEIGHT / rect.height;
-    Reticle.x = (e.clientX - rect.left) * scaleX;
-    Reticle.y = (e.clientY - rect.top) * scaleY;
+    const nx = (e.clientX - rect.left) * scaleX;
+    const ny = (e.clientY - rect.top) * scaleY;
+    Reticle.x = nx;
+    Reticle.y = ny;
+    if (activePlayers[0] && activePlayers[0].id === 'local') {
+        activePlayers[0].x = nx;
+        activePlayers[0].y = ny;
+    }
 });
 
 canvas.addEventListener('mousedown', (e) => {
     if (GameState.adPlaying) return;
     if (audio.init) audio.init();
+    if (GameState.inLobby) {
+        e.stopPropagation();
+        launchMatchFromLobby();
+        return;
+    }
     if (GameState.isDemo || !GameState.running || GameState.gameOver) {
         e.stopPropagation();
-        playPreGameAdThenStart('HUNTER', () => startNewGame());
+        playPreGameAdThenStart('HUNTER', () => startNewGame(false));
     } else {
-        fireShot(Reticle.x, Reticle.y);
+        const p0 = activePlayers[0];
+        fireShot(p0 ? p0.x : Reticle.x, p0 ? p0.y : Reticle.y, p0);
     }
 });
 
@@ -3083,7 +3382,7 @@ window.addEventListener('keydown', (e) => {
 
     if (audio.init) audio.init();
 
-    if (!GameState.isDemo) {
+    if (!GameState.isDemo && !GameState.inLobby) {
         if (key === 'arrowleft' || key === 'a') Reticle.vx = -1;
         if (key === 'arrowright' || key === 'd') Reticle.vx = 1;
         if (key === 'arrowup' || key === 'w') Reticle.vy = -1;
@@ -3091,10 +3390,13 @@ window.addEventListener('keydown', (e) => {
     }
 
     if (e.code === 'Space' || key === 'enter') {
-        if (GameState.isDemo || !GameState.running || GameState.gameOver) {
-            playPreGameAdThenStart('HUNTER', () => startNewGame());
+        if (GameState.inLobby) {
+            launchMatchFromLobby();
+        } else if (GameState.isDemo || !GameState.running || GameState.gameOver) {
+            playPreGameAdThenStart('HUNTER', () => startNewGame(false));
         } else {
-            fireShot(Reticle.x, Reticle.y);
+            const p0 = activePlayers[0];
+            fireShot(p0 ? p0.x : Reticle.x, p0 ? p0.y : Reticle.y, p0);
         }
     }
 });
@@ -3114,10 +3416,11 @@ if (mainScreen) {
             resetSignalingAndRoom();
             return;
         }
+        if (GameState.inLobby) return;
         if (!audio.ctx) audio.init();
         else audio.resume();
         if (GameState.isDemo || !GameState.running || GameState.gameOver) {
-            playPreGameAdThenStart('HUNTER', () => startNewGame());
+            playPreGameAdThenStart('HUNTER', () => startNewGame(false));
         }
     });
 }
@@ -3179,7 +3482,7 @@ function initSignaling() {
                 type: 'register',
                 role: 'host',
                 roomId: GameState.roomId,
-                maxPlayers: 1
+                maxPlayers: MAX_PLAYERS
             }));
         };
 
@@ -3187,17 +3490,22 @@ function initSignaling() {
             try {
                 const data = JSON.parse(event.data);
                 if (data.type === 'controller_connected') {
-                    waitingOverlay.classList.add('hidden');
+                    // Mantener QR visible en modo Lobby para permitir que se unan P2..P4
                 } else if (data.type === 'offer') {
                     await handleOffer(data);
                 } else if (data.type === 'candidate') {
-                    const pc = peerConnections.get(data.playerId || 'controller');
+                    const pid = data.playerId || 'controller';
+                    const pc = peerConnections.get(pid);
                     if (pc && data.candidate) {
                         if (pc.remoteDescription) {
                             try { await pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch (_) {}
-                        } else if (pc._pendingCandidates) {
-                            pc._pendingCandidates.push(data.candidate);
+                        } else {
+                            if (!pendingCandidates.has(pid)) pendingCandidates.set(pid, []);
+                            pendingCandidates.get(pid).push(data.candidate);
                         }
+                    } else if (data.candidate) {
+                        if (!pendingCandidates.has(pid)) pendingCandidates.set(pid, []);
+                        pendingCandidates.get(pid).push(data.candidate);
                     }
                 } else if (data.type === 'controller_disconnected') {
                     const targetId = data.playerId || 'controller';
@@ -3235,7 +3543,9 @@ async function handleOffer(data) {
         : { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
 
     const pc = new RTCPeerConnection(rtcConfig);
-    pc._pendingCandidates = [];
+    if (!pendingCandidates.has(targetPlayerId)) {
+        pendingCandidates.set(targetPlayerId, []);
+    }
     peerConnections.set(targetPlayerId, pc);
 
     pc.onicecandidate = (e) => {
@@ -3272,8 +3582,9 @@ async function handleOffer(data) {
     const sdpStr = typeof sdp === 'string' ? sdp : (sdp?.sdp || '');
     await pc.setRemoteDescription(new RTCSessionDescription({ type: type || 'offer', sdp: sdpStr }));
 
-    while (pc._pendingCandidates && pc._pendingCandidates.length > 0) {
-        try { await pc.addIceCandidate(new RTCIceCandidate(pc._pendingCandidates.shift())); } catch (_) {}
+    const queued = pendingCandidates.get(targetPlayerId) || [];
+    while (queued.length > 0) {
+        try { await pc.addIceCandidate(new RTCIceCandidate(queued.shift())); } catch (_) {}
     }
 
     const answer = await pc.createAnswer();
@@ -3391,11 +3702,31 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
     if (waitingOverlay) waitingOverlay.classList.add('hidden');
     if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
 
+    const sendGameStartToRoster = () => {
+        if (pendingMatchRoster && pendingMatchRoster.length > 0) {
+            pendingMatchRoster.forEach((p) => {
+                const dc = dataChannels.get(p.playerId);
+                if (dc && dc.readyState === 'open') {
+                    try {
+                        dc.send(JSON.stringify({
+                            type: 'game_start',
+                            slot: p.slot,
+                            color: p.color,
+                            totalPlayers: pendingMatchRoster.length
+                        }));
+                    } catch (_) {}
+                }
+            });
+        } else {
+            broadcastToControllers({ type: 'game_start', slot: 0, color: PLAYER_COLORS[0], totalPlayers: 1 });
+        }
+    };
+
     const startDirectlyWithoutAd = () => {
         GameState.adPlaying = false;
         GameState.paused = false;
         audio.setMutedForAd(false);
-        broadcastToControllers({ type: 'game_start' });
+        sendGameStartToRoster();
         startGameCallback();
     };
 
@@ -3474,7 +3805,7 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
                 try { window.parent.postMessage({ type: 'GAME_AD_END' }, '*'); } catch (_) {}
             }
 
-            broadcastToControllers({ type: 'game_start' });
+            sendGameStartToRoster();
             startGameCallback();
         };
 
@@ -3542,11 +3873,163 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
     });
 }
 
+// ==============================================================================
+// 🦆 LOBBY MULTIJUGADOR (1-4 JUGADORES, CUENTA REGRESIVA 15s)
+// ==============================================================================
+
+function getAvailableLobbySlot() {
+    const used = new Set();
+    lobbyPlayers.forEach(p => used.add(p.slot));
+    for (let s = 0; s < MAX_PLAYERS; s++) {
+        if (!used.has(s)) return s;
+    }
+    return -1;
+}
+
+function getLobbyHostId() {
+    let bestId = null;
+    let bestSlot = 999;
+    lobbyPlayers.forEach((p, pid) => {
+        if (p.slot < bestSlot) {
+            bestSlot = p.slot;
+            bestId = pid;
+        }
+    });
+    return bestId;
+}
+
+function renderLobbyUI() {
+    if (!lobbyPanel || !lobbySlotsEl) return;
+    const hostId = getLobbyHostId();
+    const bySlot = new Map();
+    lobbyPlayers.forEach((p, pid) => bySlot.set(p.slot, { ...p, isHost: pid === hostId }));
+
+    if (lobbyCountdownEl) {
+        lobbyCountdownEl.textContent = `INICIO: ${Math.max(0, lobbyCountdown)}s`;
+    }
+
+    const slotEls = lobbySlotsEl.querySelectorAll('.lobby-slot');
+    slotEls.forEach((el) => {
+        const slotIdx = parseInt(el.getAttribute('data-slot'), 10);
+        const p = bySlot.get(slotIdx);
+        const color = PLAYER_COLORS[slotIdx];
+        if (p) {
+            el.classList.remove('empty');
+            el.style.borderColor = color;
+            el.innerHTML = `<span class="slot-tag" style="color:${color};border-color:${color};">${PLAYER_LABELS[slotIdx]}</span><span class="slot-name">${p.nickname}</span>${p.isHost ? '<span class="slot-host-badge">HOST</span>' : ''}`;
+        } else {
+            el.classList.add('empty');
+            el.style.borderColor = 'rgba(255,255,255,0.14)';
+            el.innerHTML = `<span class="slot-tag" style="color:${color};border-color:${color};">${PLAYER_LABELS[slotIdx]}</span><span class="slot-name">ESCANEA QR...</span>`;
+        }
+    });
+}
+
+function broadcastLobbyUpdate() {
+    const hostId = getLobbyHostId();
+    const playersSummary = Array.from(lobbyPlayers.values())
+        .sort((a, b) => a.slot - b.slot)
+        .map(p => ({
+            slot: p.slot,
+            label: PLAYER_LABELS[p.slot],
+            nickname: p.nickname,
+            color: p.color,
+            isHost: p.playerId === hostId
+        }));
+
+    lobbyPlayers.forEach((p, pid) => {
+        const dc = dataChannels.get(pid);
+        if (dc && dc.readyState === 'open') {
+            try {
+                dc.send(JSON.stringify({
+                    type: 'lobby_update',
+                    slot: p.slot,
+                    color: p.color,
+                    isHost: pid === hostId,
+                    players: playersSummary,
+                    countdown: lobbyCountdown
+                }));
+            } catch (_) {}
+        }
+    });
+}
+
+function enterLobby() {
+    if (!GameState.inLobby) {
+        GameState.inLobby = true;
+        lobbyCountdown = 15;
+        if (lobbyTimerInterval) clearInterval(lobbyTimerInterval);
+        lobbyTimerInterval = setInterval(() => {
+            if (!GameState.inLobby) {
+                clearInterval(lobbyTimerInterval);
+                lobbyTimerInterval = null;
+                return;
+            }
+            lobbyCountdown--;
+            renderLobbyUI();
+            broadcastLobbyUpdate();
+            if (lobbyCountdown <= 0) {
+                launchMatchFromLobby();
+            }
+        }, 1000);
+    }
+
+    if (waitingOverlay) {
+        waitingOverlay.classList.remove('hidden');
+        waitingOverlay.classList.add('lobby-active');
+    }
+    if (attractBanner) attractBanner.classList.add('hidden');
+    if (lobbyPanel) lobbyPanel.classList.remove('hidden');
+    renderLobbyUI();
+    broadcastLobbyUpdate();
+}
+
+function exitLobby() {
+    GameState.inLobby = false;
+    if (lobbyTimerInterval) {
+        clearInterval(lobbyTimerInterval);
+        lobbyTimerInterval = null;
+    }
+    lobbyPlayers.clear();
+    if (lobbyPanel) lobbyPanel.classList.add('hidden');
+    if (attractBanner) attractBanner.classList.remove('hidden');
+    if (waitingOverlay) waitingOverlay.classList.remove('lobby-active');
+}
+
+function launchMatchFromLobby() {
+    if (!GameState.inLobby) return;
+    GameState.inLobby = false;
+    if (lobbyTimerInterval) {
+        clearInterval(lobbyTimerInterval);
+        lobbyTimerInterval = null;
+    }
+    if (lobbyPanel) lobbyPanel.classList.add('hidden');
+    if (attractBanner) attractBanner.classList.remove('hidden');
+    if (waitingOverlay) {
+        waitingOverlay.classList.remove('lobby-active');
+        waitingOverlay.classList.add('hidden');
+    }
+
+    const roster = Array.from(lobbyPlayers.values()).sort((a, b) => a.slot - b.slot);
+    if (roster.length === 0) {
+        startAttractMode();
+        return;
+    }
+
+    pendingMatchRoster = roster;
+    const adLabel = roster.length === 1 ? roster[0].nickname : `${roster.length} CAZADORES`;
+    GameState.currentNickname = adLabel;
+    setPlayerNickHUD(roster.length === 1 ? `HUNTER: ${roster[0].nickname}` : `MULTI: ${roster.length}P`, roster[0].color);
+
+    playPreGameAdThenStart(adLabel, () => {
+        startNewGame(true, roster);
+    });
+}
+
 function setupDataChannel(channel, playerId) {
     channel.onopen = () => {
         channel._lastSeen = Date.now();
         GameState.isMobileSession = true;
-        if (waitingOverlay) waitingOverlay.classList.add('hidden');
     };
 
     channel.onmessage = (e) => {
@@ -3559,23 +4042,62 @@ function setupDataChannel(channel, playerId) {
                 return;
             }
             if (msg.type === 'join' || msg.type === 'nickname') {
-                GameState.currentNickname = (msg.nickname || msg.value || 'HUNTER').toUpperCase().substring(0, 10);
-                setPlayerNickHUD(`HUNTER: ${GameState.currentNickname}`, '');
-                playPreGameAdThenStart(GameState.currentNickname, () => {
-                    startNewGame(true);
-                });
-            } else if (msg.type === 'aim') {
-                if (GameState.adPlaying || GameState.isDemo) return;
-                // Mapear coordenadas normalizadas (0 a 1) al Canvas
-                Reticle.x = (msg.x || 0.5) * CANVAS_WIDTH;
-                Reticle.y = (msg.y || 0.5) * CANVAS_HEIGHT;
-            } else if (msg.type === 'fire') {
-                if (GameState.adPlaying || GameState.isDemo) return;
-                if (msg.x !== undefined && msg.y !== undefined) {
-                    Reticle.x = msg.x * CANVAS_WIDTH;
-                    Reticle.y = msg.y * CANVAS_HEIGHT;
+                const nick = (msg.nickname || msg.value || 'HUNTER').toUpperCase().substring(0, 10);
+                // Solo aceptar nuevos jugadores si estamos en modo espera/demo o en lobby
+                if (!GameState.isDemo && !GameState.inLobby && (GameState.running || GameState.adPlaying)) {
+                    try { channel.send(JSON.stringify({ type: 'error', message: 'PARTIDA_EN_CURSO' })); } catch (_) {}
+                    return;
                 }
-                fireShot(Reticle.x, Reticle.y);
+                if (!lobbyPlayers.has(playerId)) {
+                    const slot = getAvailableLobbySlot();
+                    if (slot < 0) {
+                        try { channel.send(JSON.stringify({ type: 'error', message: 'SALA_LLENA' })); } catch (_) {}
+                        return;
+                    }
+                    lobbyPlayers.set(playerId, {
+                        playerId,
+                        slot,
+                        nickname: nick,
+                        color: PLAYER_COLORS[slot]
+                    });
+                } else {
+                    lobbyPlayers.get(playerId).nickname = nick;
+                }
+
+                enterLobby();
+
+                // Si se llenaron los 4 cupos, arrancar automáticamente
+                if (lobbyPlayers.size >= MAX_PLAYERS) {
+                    launchMatchFromLobby();
+                }
+            } else if (msg.type === 'start_game') {
+                if (GameState.inLobby && playerId === getLobbyHostId()) {
+                    launchMatchFromLobby();
+                }
+            } else if (msg.type === 'aim' || msg.type === 'move' || msg.type === 'joystick') {
+                if (GameState.adPlaying || GameState.isDemo || GameState.inLobby) return;
+                const p = playersById.get(playerId);
+                if (!p) return;
+                if (msg.x !== undefined && msg.y !== undefined) {
+                    p.x = Math.max(16, Math.min(CANVAS_WIDTH - 16, msg.x * CANVAS_WIDTH));
+                    p.y = Math.max(16, Math.min(CANVAS_HEIGHT - 32, msg.y * CANVAS_HEIGHT));
+                } else if (msg.dx !== undefined || msg.dy !== undefined) {
+                    p.x = Math.max(16, Math.min(CANVAS_WIDTH - 16, p.x + (msg.dx || 0) * 14));
+                    p.y = Math.max(16, Math.min(CANVAS_HEIGHT - 32, p.y + (msg.dy || 0) * 14));
+                }
+                if (p.slot === 0) {
+                    Reticle.x = p.x;
+                    Reticle.y = p.y;
+                }
+            } else if (msg.type === 'fire' || msg.type === 'shoot' || msg.type === 'action') {
+                if (GameState.adPlaying || GameState.isDemo || GameState.inLobby) return;
+                const p = playersById.get(playerId);
+                if (!p) return;
+                if (msg.x !== undefined && msg.y !== undefined) {
+                    p.x = Math.max(16, Math.min(CANVAS_WIDTH - 16, msg.x * CANVAS_WIDTH));
+                    p.y = Math.max(16, Math.min(CANVAS_HEIGHT - 32, msg.y * CANVAS_HEIGHT));
+                }
+                fireShot(p.x, p.y, p);
             }
         } catch (_) {}
     };
@@ -3596,12 +4118,39 @@ function handleControllerDisconnect(playerId, force = false) {
     try { if (pc) pc.close(); } catch (_) {}
     peerConnections.delete(playerId);
     dataChannels.delete(playerId);
+    pendingCandidates.delete(playerId);
 
-    // Preservar la transición de GAME OVER / Victoria hasta que termine su temporizador (3s)
+    // Si estamos en Lobby, solo actualizar la lista o salir del lobby si queda vacío
+    if (GameState.inLobby) {
+        lobbyPlayers.delete(playerId);
+        if (lobbyPlayers.size === 0) {
+            exitLobby();
+        } else {
+            renderLobbyUI();
+            broadcastLobbyUpdate();
+        }
+        return;
+    }
+
+    // Si estamos en partida activa, marcar jugador como desconectado
+    const activeP = playersById.get(playerId);
+    if (activeP) {
+        activeP.connected = false;
+        updateMultiScoreBar();
+    }
+
+    // Preservar la transición de GAME OVER / Victoria hasta que termine su temporizador
     if (GameState.gameOver || GameState.victory) {
         return;
     }
-    if (peerConnections.size === 0 && !GameState.isDemo) {
+
+    const connectedRemaining = activePlayers.filter(p => p.connected !== false).length;
+    if (peerConnections.size === 0 && connectedRemaining === 0 && !GameState.isDemo) {
+        // Si ya había partida activa con jugadores, mostrar podio/game over si hubo puntaje
+        if (GameState.running && activePlayers.length > 0 && activePlayers.some(p => p.score > 0)) {
+            triggerGameOver();
+            return;
+        }
         // Cancelar cualquier publicidad pre-juego en curso y restaurar estado inicial con nuevo QR
         if (typeof window._abortCurrentAd === 'function') {
             window._abortCurrentAd();
@@ -3617,7 +4166,7 @@ function handleControllerDisconnect(playerId, force = false) {
         }
         if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
 
-        // Generar nueva sala y código QR listo para el siguiente jugador
+        // Generar nueva sala y código QR listo para los siguientes jugadores
         GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
         setHudText(roomIdElement, 'roomId', `ID: ${GameState.roomId}`);
         updateQrCode();
@@ -3627,7 +4176,7 @@ function handleControllerDisconnect(playerId, force = false) {
                     type: 'register',
                     role: 'host',
                     roomId: GameState.roomId,
-                    maxPlayers: 1
+                    maxPlayers: MAX_PLAYERS
                 }));
             } catch (_) {}
         }
@@ -3639,7 +4188,7 @@ function handleControllerDisconnect(playerId, force = false) {
 
 // Watchdog de desconexión silenciosa (si el celular cierra/pierde señal sin avisar)
 setInterval(() => {
-    if (peerConnections.size === 0 || GameState.isDemo || GameState.gameOver || GameState.victory) return;
+    if (peerConnections.size === 0 || (GameState.isDemo && !GameState.inLobby) || GameState.gameOver || GameState.victory) return;
     const now = Date.now();
     for (const [playerId, dc] of Array.from(dataChannels.entries())) {
         if (!dc || dc.readyState === 'closed' || dc.readyState === 'closing') {
@@ -3656,6 +4205,7 @@ function resetSignalingAndRoom() {
         clearTimeout(gameOverTimeout);
         gameOverTimeout = null;
     }
+    exitLobby();
 
     // Cerrar conexiones P2P anteriores para forzar que el móvil escanee el nuevo código QR
     peerConnections.forEach((pc) => {
@@ -3663,6 +4213,10 @@ function resetSignalingAndRoom() {
     });
     peerConnections.clear();
     dataChannels.clear();
+    pendingCandidates.clear();
+    activePlayers = [];
+    playersById.clear();
+    pendingMatchRoster = null;
 
     GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
     setHudText(roomIdElement, 'roomId', `ID: ${GameState.roomId}`);
@@ -3675,7 +4229,7 @@ function resetSignalingAndRoom() {
             type: 'register',
             role: 'host',
             roomId: GameState.roomId,
-            maxPlayers: 1
+            maxPlayers: MAX_PLAYERS
         }));
     } else {
         initSignaling();
@@ -3767,7 +4321,11 @@ function initDomAndAttract() {
             e.stopPropagation();
             if (GameState.adPlaying) return;
             audio.init();
-            playPreGameAdThenStart('HUNTER', () => startNewGame());
+            if (GameState.inLobby) {
+                launchMatchFromLobby();
+            } else {
+                playPreGameAdThenStart('HUNTER', () => startNewGame(false));
+            }
         });
     }
 }

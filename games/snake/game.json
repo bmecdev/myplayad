@@ -3,7 +3,8 @@
   "slug": "snake",
   "icon": "🐍",
   "genre": "Arcade Retro",
-  "description": "La serpiente retro clásica Cyber-Viper con gráficos neón renovados, manzanas 3D y estrellas doradas, evitando colisiones con bordes láser y su propio cuerpo.",
-  "controls": "Joystick virtual táctil en celular / Flechas del teclado y WASD"
+  "maxPlayers": 4,
+  "description": "La serpiente retro clásica Cyber-Viper para 1-4 jugadores simultáneos en la misma arena neón, con manzanas 3D, estrellas doradas y bonificación de supervivencia.",
+  "controls": "Joystick virtual táctil en celular (1-4 jugadores) / Flechas del teclado y WASD"
 }
 

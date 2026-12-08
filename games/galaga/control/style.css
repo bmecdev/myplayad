@@ -256,3 +256,101 @@ img, svg {
     user-drag: none;
     pointer-events: none;
 }
+
+/* ==============================================================================
+   👥 Lobby Multijugador & Badge de Jugador (1-4P)
+   ============================================================================== */
+.lobby-player-badge {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 12px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    color: #060b08;
+    background: var(--primary);
+    box-shadow: 0 0 14px rgba(61, 255, 138, 0.45);
+    letter-spacing: 0.5px;
+}
+
+.lobby-countdown-box {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    color: var(--accent);
+    background: rgba(255, 183, 3, 0.1);
+    border: 1px solid rgba(255, 183, 3, 0.45);
+    padding: 8px 12px;
+    border-radius: 8px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.lobby-players-list {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-sizing: border-box;
+}
+
+.lobby-player-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: #101a15;
+    border: 1px solid #2b4536;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+}
+
+.lobby-player-row-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.lobby-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.lobby-host-pill {
+    font-size: 7px;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    padding: 2px 5px;
+}
+
+.start-match-btn {
+    width: 100%;
+    padding: 15px 12px;
+    border: none;
+    border-radius: 12px;
+    background: var(--primary);
+    color: #060b08;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 11px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 0 16px rgba(61, 255, 138, 0.45);
+    transition: transform 0.08s ease;
+}
+
+.start-match-btn:active {
+    transform: scale(0.97);
+}
+
+.player-slot-badge {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    color: #060b08;
+    background: var(--primary);
+    box-shadow: 0 0 12px rgba(61, 255, 138, 0.45);
+    letter-spacing: 0.5px;
+    margin-top: 8px;
+}

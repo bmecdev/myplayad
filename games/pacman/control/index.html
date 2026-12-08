@@ -6,7 +6,7 @@
     <title>Pacman Clon Control</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20">
+    <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
     <button id="audio-btn" class="audio-btn" title="Activar/Silenciar Audio">🔊</button>
@@ -18,13 +18,25 @@
         </div>
         
         <div class="input-group">
-            <p class="welcome-text">¡Controla a Pacman, come todos los puntos y escapa de los fantasmas!</p>
-            <input type="text" id="nickname-input" placeholder="TU NOMBRE" maxlength="10">
+            <p class="welcome-text">¡Controla a Pacman (1-4 jugadores), come todos los puntos y escapa de los fantasmas!</p>
+            <input type="text" id="nickname-input" placeholder="escribe tu apodo" maxlength="10" autocomplete="off">
             <input type="text" id="room-input" style="display: none;">
-            <button id="connect-btn">EMPEZAR A JUGAR</button>
+            <button id="connect-btn" disabled>EMPEZAR A JUGAR</button>
         </div>
         
         <p class="footer-hint">Usa el D-Pad o desliza tu dedo en la pantalla para moverte.</p>
+    </div>
+
+    <!-- Pantalla de Lobby Multijugador (1-4 Jugadores) -->
+    <div id="lobby-screen" class="welcome-container" style="display: none;">
+        <div class="header-logo">
+            <h1>SALA <span>1-4P</span></h1>
+        </div>
+        <div id="lobby-player-badge" class="lobby-player-badge">JUGADOR 1</div>
+        <div id="lobby-countdown" class="lobby-countdown-pill">INICIANDO EN 15s...</div>
+        <div id="lobby-players-list" class="lobby-players-list"></div>
+        <button id="start-now-btn" class="start-now-btn" style="display: none;">▶ INICIAR PARTIDA AHORA</button>
+        <p class="footer-hint" style="margin-top: 4px;">Esperando a otros jugadores en la pantalla...</p>
     </div>
 
     <!-- Pantalla de Espera durante Publicidad en Pantalla -->
@@ -92,6 +104,7 @@
     </div>
 
     <div class="joystick-container" id="joystick-container" style="display: none;">
+        <div id="player-color-badge" class="player-color-badge">P1</div>
         <div class="dpad-container" id="dpad-container">
             <div></div>
             <button class="dpad-btn" id="btn-up" data-dir="UP">▲</button>
@@ -110,6 +123,6 @@
 
     <script src="config.js?v=8"></script>
     <script src="reward.js"></script>
-    <script src="script.js?v=23"></script>
+    <script src="script.js?v=24"></script>
 </body>
 </html>

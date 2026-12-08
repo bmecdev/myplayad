@@ -6,7 +6,7 @@
     <title>Pacman Clon - Arcade Retro</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
     <div class="container">
@@ -33,6 +33,8 @@
                     </div>
                 </div>
 
+                <div id="mp-hud-bar" class="mp-hud-bar hidden"></div>
+
                 <div class="canvas-wrapper">
                     <canvas id="gameCanvas" width="200" height="160"></canvas>
                 </div>
@@ -40,7 +42,11 @@
                 <!-- Mensaje de Fin de Juego -->
                 <div id="game-over-overlay" class="hidden">
                     <div class="overlay-content">
-                        <h2 class="blink">GAME OVER</h2>
+                        <h2 id="game-over-title" class="blink">GAME OVER</h2>
+                        <div id="mp-podium" class="mp-podium hidden">
+                            <h3>🏆 PODIO FINAL</h3>
+                            <ul id="mp-podium-list"></ul>
+                        </div>
                         <div id="ranking-container">
                             <h3>HALL OF FAME</h3>
                             <ul id="ranking-list"></ul>
@@ -62,12 +68,22 @@
                     </div>
                 </div>
 
-                <!-- Overlay de Modo Atracción & QR en Esquina -->
+                <!-- Overlay de Modo Atracción, Lobby 1-4P & QR en Esquina -->
                 <div id="waiting-overlay">
                     <!-- Banner Superior de Modo Demostración -->
-                    <div class="attract-banner">
+                    <div class="attract-banner" id="attract-banner">
                         <span class="attract-live-dot">●</span>
-                        <span class="attract-text">ESCANEA Y JUEGA <span class="highlight">GRATIS</span></span>
+                        <span class="attract-text">ESCANEA Y JUEGA <span class="highlight">1-4P</span></span>
+                    </div>
+
+                    <!-- Panel de Lobby Multijugador (1-4 Jugadores) -->
+                    <div id="lobby-panel" class="lobby-panel hidden">
+                        <div class="lobby-header">
+                            <span class="lobby-title">SALA MULTIJUGADOR</span>
+                            <span id="lobby-countdown-badge" class="lobby-countdown">INICIA EN 15s</span>
+                        </div>
+                        <div id="lobby-slots" class="lobby-slots"></div>
+                        <div class="lobby-footer-hint">ESCANEA EL QR PARA UNIRTE (HASTA 4P)</div>
                     </div>
 
                     <!-- Solo Código QR en la Esquina -->
@@ -89,7 +105,7 @@
 
     <!-- Scripts -->
     <script src="qrcode.min.js"></script>
-    <script src="config.js?v=8"></script>
-    <script src="script.js?v=15"></script>
+    <script src="config.js?v=9"></script>
+    <script src="script.js?v=16"></script>
 </body>
 </html>

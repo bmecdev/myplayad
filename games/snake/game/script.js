@@ -4,8 +4,16 @@ const scoreElement = document.getElementById('score');
 const highScoreElement = document.getElementById('high-score');
 const playerNickElement = document.getElementById('player-nick');
 const livesCountElement = document.getElementById('lives-count');
+const singleHudLeft = document.getElementById('single-hud-left');
+const livesContainer = document.getElementById('lives-container');
+const mpScoreBar = document.getElementById('mp-score-bar');
 const gameOverOverlay = document.getElementById('game-over-overlay');
 const waitingOverlay = document.getElementById('waiting-overlay');
+const lobbyPanel = document.getElementById('lobby-panel');
+const lobbyRoster = document.getElementById('lobby-roster');
+const lobbyCountdownEl = document.getElementById('lobby-countdown');
+const mpPodiumContainer = document.getElementById('mp-podium-container');
+const mpPodiumList = document.getElementById('mp-podium-list');
 const mainScreen = document.getElementById('main-screen');
 const rankingList = document.getElementById('ranking-list');
 const videoRankingList = document.getElementById('video-ranking-list');
@@ -284,6 +292,23 @@ const MATRIX_GREEN = '#3dff8a';
 const INITIAL_GAME_SPEED = 150; // Velocidad más suave y controlable (150ms por casilla)
 const MIN_GAME_SPEED = 75;      // Límite máximo de velocidad tras comer manzanas
 const MAX_PARTICLES = 30;       // Límite de partículas para fluidez en Raspberry Pi 5 1GB
+const LOBBY_COUNTDOWN_SECONDS = 15;
+const SURVIVAL_BONUS = 500;
+
+// Paleta Oficial Multijugador MyPlayAd (1-4P)
+const PLAYER_PALETTE = [
+    { slot: 0, tag: 'P1', hex: '#3dff8a', head: '#00e676', rgbStart: [61, 255, 138], rgbEnd: [6, 120, 85], pulse: '#00f5d4' },
+    { slot: 1, tag: 'P2', hex: '#ffb703', head: '#ffc42e', rgbStart: [255, 183, 3], rgbEnd: [145, 82, 0], pulse: '#fff176' },
+    { slot: 2, tag: 'P3', hex: '#00e5ff', head: '#33ecff', rgbStart: [0, 229, 255], rgbEnd: [0, 96, 135], pulse: '#ffffff' },
+    { slot: 3, tag: 'P4', hex: '#ff4d94', head: '#ff70a9', rgbStart: [255, 77, 148], rgbEnd: [138, 18, 72], pulse: '#ffb3d1' }
+];
+
+const SPAWN_CONFIGS = [
+    { head: { x: 4, y: 3 }, dir: { x: 1, y: 0 } },                       // P1: top-left moving right
+    { head: { x: COLS - 5, y: ROWS - 4 }, dir: { x: -1, y: 0 } },        // P2: bottom-right moving left
+    { head: { x: COLS - 4, y: 4 }, dir: { x: 0, y: 1 } },                // P3: top-right moving down
+    { head: { x: 3, y: ROWS - 5 }, dir: { x: 0, y: -1 } }                // P4: bottom-left moving up
+];
 
 // Cache estático de fondo, rejilla y retículo (0 asignaciones de gradiente por frame)
 let staticBgCanvas = null;
@@ -348,29 +373,28 @@ function getStaticBgCanvas() {
 
 // Game state encapsulation
 const GameState = {
-    snake: [],
-    food: { x: 0, y: 0 },
+    snakes: [],
+    foods: [],
     bonusFood: null,
     bonusTimer: 0,
     foodsEaten: 0,
     particles: [],
     floatingTexts: [],
     screenShake: 0,
-    dx: 1,
-    dy: 0,
-    nextDx: 1,
-    nextDy: 0,
     score: 0,
     highScore: 0,
-    lives: 3,
+    lives: 1,
+    isMultiplayer: false,
+    inLobby: false,
+    deathCounter: 0,
     gameRunning: false,
     running: false,
     isDemo: false,
     paused: false,
     gameOver: false,
+    victory: false,
     adPlaying: false,
     isRespawning: false,
-    isInvulnerable: false, 
     lastTime: 0,
     lastFrameTime: 0,
     gameSpeed: INITIAL_GAME_SPEED,
@@ -378,9 +402,13 @@ const GameState = {
     roomId: Math.random().toString(36).substring(2, 6).toUpperCase()
 };
 
-// WebRTC & Signaling
+// WebRTC & Signaling (per-playerId Maps)
 const peerConnections = new Map();
 const dataChannels = new Map();
+const pendingCandidates = new Map();
+const lobbyPlayers = new Map();
+let lobbyCountdown = LOBBY_COUNTDOWN_SECONDS;
+let lobbyTimerInterval = null;
 let socket;
 
 // ==========================================
@@ -391,6 +419,34 @@ function broadcastToControllers(msg) {
     dataChannels.forEach(dc => {
         if (dc && dc.readyState === 'open') {
             try { dc.send(payload); } catch (_) {}
+        }
+    });
+}
+
+function broadcastGameStart() {
+    const sentIds = new Set();
+    lobbyPlayers.forEach((p, pid) => {
+        const dc = dataChannels.get(pid);
+        if (dc && dc.readyState === 'open') {
+            try {
+                dc.send(JSON.stringify({
+                    type: 'game_start',
+                    slot: p.slot,
+                    color: p.color
+                }));
+                sentIds.add(pid);
+            } catch (_) {}
+        }
+    });
+    dataChannels.forEach((dc, pid) => {
+        if (!sentIds.has(pid) && dc && dc.readyState === 'open') {
+            try {
+                dc.send(JSON.stringify({
+                    type: 'game_start',
+                    slot: 0,
+                    color: PLAYER_PALETTE[0].hex
+                }));
+            } catch (_) {}
         }
     });
 }
@@ -492,7 +548,7 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
         GameState.adPlaying = false;
         GameState.paused = false;
         audio.setMutedForAd(false);
-        broadcastToControllers({ type: 'game_start' });
+        broadcastGameStart();
         startGameCallback();
     };
 
@@ -558,7 +614,7 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
                 try { window.parent.postMessage({ type: 'GAME_AD_END' }, '*'); } catch (_) {}
             }
 
-            broadcastToControllers({ type: 'game_start' });
+            broadcastGameStart();
             startGameCallback();
         };
 
@@ -816,11 +872,14 @@ function updateQrCode() {
 
 function resetSignaling() {
     console.log('Reiniciando sala para nueva partida...');
+    stopLobby();
     closeSignalingIntentional();
     
-    peerConnections.forEach(pc => pc.close());
+    peerConnections.forEach(pc => { try { pc.close(); } catch (_) {} });
     peerConnections.clear();
     dataChannels.clear();
+    pendingCandidates.clear();
+    lobbyPlayers.clear();
 
     GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
     connectSignaling();
@@ -866,6 +925,177 @@ function scheduleSignalingReconnect() {
     }, delay);
 }
 
+// ==========================================
+// 🎮 Sistema de Lobby Multijugador (1-4P)
+// ==========================================
+function getFreeSlot() {
+    const maxPlayers = Math.min(4, CONFIG.MAX_PLAYERS || 4);
+    const used = new Set();
+    lobbyPlayers.forEach(p => used.add(p.slot));
+    for (let s = 0; s < maxPlayers; s++) {
+        if (!used.has(s)) return s;
+    }
+    return -1;
+}
+
+function escapeHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function renderLobbyUI() {
+    if (lobbyCountdownEl) {
+        lobbyCountdownEl.textContent = `INICIO: ${Math.max(0, lobbyCountdown)}s`;
+    }
+    if (!lobbyRoster) return;
+    const maxPlayers = Math.min(4, CONFIG.MAX_PLAYERS || 4);
+    const bySlot = new Map();
+    lobbyPlayers.forEach(p => bySlot.set(p.slot, p));
+
+    let html = '';
+    for (let s = 0; s < maxPlayers; s++) {
+        const pal = PLAYER_PALETTE[s];
+        const player = bySlot.get(s);
+        if (player) {
+            const hostTag = s === 0 ? '<span class="lobby-slot-tag">★ HOST</span>' : '<span class="lobby-slot-tag" style="color:#3dff8a;">LISTO</span>';
+            html += `<div class="lobby-slot-row occupied" style="border-color:${pal.hex};">
+                <div class="lobby-slot-left">
+                    <span class="lobby-slot-badge" style="background:${pal.hex};">${pal.tag}</span>
+                    <span class="lobby-slot-name" style="color:${pal.hex};">${escapeHtml(player.nickname)}</span>
+                </div>
+                ${hostTag}
+            </div>`;
+        } else {
+            html += `<div class="lobby-slot-row empty">
+                <div class="lobby-slot-left">
+                    <span class="lobby-slot-badge" style="background:#263a2f;color:#7fae94;">${pal.tag}</span>
+                    <span class="lobby-slot-name">ESPERANDO...</span>
+                </div>
+            </div>`;
+        }
+    }
+    lobbyRoster.innerHTML = html;
+}
+
+function broadcastLobbyUpdate() {
+    const playersList = Array.from(lobbyPlayers.values())
+        .sort((a, b) => a.slot - b.slot)
+        .map(p => ({
+            slot: p.slot,
+            nickname: p.nickname,
+            color: p.color,
+            isHost: p.slot === 0
+        }));
+
+    lobbyPlayers.forEach((p, pid) => {
+        const dc = dataChannels.get(pid);
+        if (dc && dc.readyState === 'open') {
+            try {
+                dc.send(JSON.stringify({
+                    type: 'lobby_update',
+                    slot: p.slot,
+                    color: p.color,
+                    isHost: p.slot === 0,
+                    players: playersList,
+                    countdown: lobbyCountdown
+                }));
+            } catch (_) {}
+        }
+    });
+}
+
+function stopLobby() {
+    if (lobbyTimerInterval) {
+        clearInterval(lobbyTimerInterval);
+        lobbyTimerInterval = null;
+    }
+    GameState.inLobby = false;
+    if (lobbyPanel) lobbyPanel.classList.add('hidden');
+    if (waitingOverlay) waitingOverlay.classList.remove('lobby-active');
+}
+
+function enterOrJoinLobby(playerId, rawNickname) {
+    // No interrumpir una partida activa o anuncio en reproducción
+    if (GameState.adPlaying || (GameState.gameRunning && !GameState.isDemo) || GameState.gameOver) {
+        return;
+    }
+
+    const cleanNick = (rawNickname || 'VIPER').toString().trim().toUpperCase().substring(0, 10) || 'VIPER';
+
+    if (lobbyPlayers.has(playerId)) {
+        lobbyPlayers.get(playerId).nickname = cleanNick;
+    } else {
+        const slot = getFreeSlot();
+        if (slot === -1) {
+            console.warn(`Sala llena, ignorando join de player ${playerId}`);
+            return;
+        }
+        const pal = PLAYER_PALETTE[slot];
+        lobbyPlayers.set(playerId, {
+            playerId,
+            slot,
+            nickname: cleanNick,
+            color: pal.hex
+        });
+    }
+
+    if (!GameState.inLobby) {
+        GameState.inLobby = true;
+        lobbyCountdown = LOBBY_COUNTDOWN_SECONDS;
+        if (waitingOverlay) {
+            waitingOverlay.classList.remove('hidden');
+            waitingOverlay.classList.add('lobby-active');
+        }
+        if (lobbyPanel) lobbyPanel.classList.remove('hidden');
+        if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
+
+        if (lobbyTimerInterval) clearInterval(lobbyTimerInterval);
+        lobbyTimerInterval = setInterval(() => {
+            if (!GameState.inLobby) {
+                clearInterval(lobbyTimerInterval);
+                lobbyTimerInterval = null;
+                return;
+            }
+            lobbyCountdown--;
+            if (lobbyCountdown <= 0) {
+                startMatchFromLobby();
+            } else {
+                renderLobbyUI();
+                broadcastLobbyUpdate();
+            }
+        }, 1000);
+    }
+
+    renderLobbyUI();
+    broadcastLobbyUpdate();
+
+    const maxPlayers = Math.min(4, CONFIG.MAX_PLAYERS || 4);
+    if (lobbyPlayers.size >= maxPlayers) {
+        startMatchFromLobby();
+    }
+}
+
+function startMatchFromLobby() {
+    if (!GameState.inLobby) return;
+    const roster = Array.from(lobbyPlayers.values()).sort((a, b) => a.slot - b.slot);
+    stopLobby();
+    if (waitingOverlay) waitingOverlay.classList.add('hidden');
+
+    if (roster.length === 0) {
+        startAttractMode();
+        return;
+    }
+
+    const displayNames = roster.length === 1
+        ? roster[0].nickname
+        : roster.map(p => p.nickname).join(' vs ');
+    GameState.currentNickname = roster[0].nickname;
+    playPreGameAdThenStart(displayNames, () => startGame(roster));
+}
+
 function connectSignaling() {
     const serverIp = CONFIG.SIGNALING_SERVER_IP || window.location.hostname;
     const serverPort = CONFIG.SIGNALING_SERVER_PORT || '8080';
@@ -889,7 +1119,7 @@ function connectSignaling() {
             type: 'register', 
             role: 'host', 
             roomId: GameState.roomId,
-            maxPlayers: CONFIG.MAX_PLAYERS 
+            maxPlayers: CONFIG.MAX_PLAYERS || 4
         }));
     };
 
@@ -917,13 +1147,16 @@ function connectSignaling() {
                 if (pc && data.candidate) {
                     if (pc.remoteDescription) {
                         try { await pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch (_) {}
-                    } else if (pc._pendingCandidates) {
-                        pc._pendingCandidates.push(data.candidate);
+                    } else {
+                        if (!pendingCandidates.has(data.playerId)) pendingCandidates.set(data.playerId, []);
+                        pendingCandidates.get(data.playerId).push(data.candidate);
                     }
+                } else if (data.candidate && data.playerId != null) {
+                    if (!pendingCandidates.has(data.playerId)) pendingCandidates.set(data.playerId, []);
+                    pendingCandidates.get(data.playerId).push(data.candidate);
                 }
             } else if (data.type === 'controller_connected') {
                 console.log(`Controlador ${data.playerId} conectado. Esperando oferta...`);
-                waitingOverlay.classList.add('hidden');
             } else if (data.type === 'controller_disconnected') {
                 if (data.reason === 'leave') {
                     handleControllerDisconnect(data.playerId, true);
@@ -959,11 +1192,50 @@ function handleControllerDisconnect(playerId, force = false) {
     try { if (pc) pc.close(); } catch (_) {}
     peerConnections.delete(playerId);
     dataChannels.delete(playerId);
+    pendingCandidates.delete(playerId);
 
-    // Preservar la transición de GAME OVER / Victoria hasta que termine su temporizador (3s)
+    // Preservar la transición de GAME OVER / Victoria hasta que termine su temporizador
     if (GameState.gameOver || GameState.victory) {
+        lobbyPlayers.delete(playerId);
         return;
     }
+
+    // Si estamos en el Lobby 1-4P
+    if (GameState.inLobby) {
+        const removed = lobbyPlayers.get(playerId);
+        lobbyPlayers.delete(playerId);
+        if (lobbyPlayers.size === 0) {
+            stopLobby();
+            reRegisterFreshRoomAndAttract();
+            return;
+        }
+        // Si salió P1 (host), promover al jugador con menor slot al slot 0
+        if (removed && removed.slot === 0) {
+            const remaining = Array.from(lobbyPlayers.values()).sort((a, b) => a.slot - b.slot);
+            if (remaining.length > 0) {
+                remaining[0].slot = 0;
+                remaining[0].color = PLAYER_PALETTE[0].hex;
+            }
+        }
+        renderLobbyUI();
+        broadcastLobbyUpdate();
+        return;
+    }
+
+    lobbyPlayers.delete(playerId);
+
+    // Si estamos en medio de una partida real (no demo): marcar solo a este jugador como muerto
+    if (GameState.gameRunning && !GameState.isDemo) {
+        const disconnectedSnake = GameState.snakes.find(s => s.playerId === playerId);
+        if (disconnectedSnake && disconnectedSnake.alive) {
+            eliminateSnake(disconnectedSnake);
+            checkMatchEndAfterElimination();
+        }
+        if (GameState.gameOver || GameState.victory) {
+            return;
+        }
+    }
+
     if (peerConnections.size === 0 && !GameState.isDemo) {
         if (typeof window._abortCurrentAd === 'function') {
             window._abortCurrentAd();
@@ -978,45 +1250,48 @@ function handleControllerDisconnect(playerId, force = false) {
             window.resetTimeout = null;
         }
         if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
-
-        GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
-        setHudText(document.getElementById('room-id'), 'roomId', `ROOM: ${GameState.roomId}`);
-        updateQrCode();
-        if (socket && socket.readyState === WebSocket.OPEN) {
-            try {
-                socket.send(JSON.stringify({
-                    type: 'register',
-                    role: 'host',
-                    roomId: GameState.roomId,
-                    maxPlayers: CONFIG.MAX_PLAYERS
-                }));
-            } catch (_) {}
-        }
-        startAttractMode();
+        reRegisterFreshRoomAndAttract();
     }
+}
+
+function reRegisterFreshRoomAndAttract() {
+    GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
+    setHudText(document.getElementById('room-id'), 'roomId', `ROOM: ${GameState.roomId}`);
+    updateQrCode();
+    if (socket && socket.readyState === WebSocket.OPEN) {
+        try {
+            socket.send(JSON.stringify({
+                type: 'register',
+                role: 'host',
+                roomId: GameState.roomId,
+                maxPlayers: CONFIG.MAX_PLAYERS || 4
+            }));
+        } catch (_) {}
+    }
+    startAttractMode();
 }
 
 // Watchdog de desconexión silenciosa (si el celular cierra/pierde señal sin avisar)
 setInterval(() => {
-    if (peerConnections.size === 0 || GameState.isDemo || GameState.gameOver || GameState.victory) return;
+    if (peerConnections.size === 0 || (GameState.isDemo && !GameState.inLobby) || GameState.gameOver || GameState.victory) return;
     const now = Date.now();
     for (const [playerId, dc] of Array.from(dataChannels.entries())) {
         if (!dc || dc.readyState === 'closed' || dc.readyState === 'closing') {
             handleControllerDisconnect(playerId, true);
         } else if (dc._lastSeen && now - dc._lastSeen > 9000) {
-            console.log(`[watchdog] Controlador ${playerId} inactivo >9s, regresando a QR`);
+            console.log(`[watchdog] Controlador ${playerId} inactivo >9s, limpiando sesión`);
             handleControllerDisconnect(playerId, true);
         }
     }
 }, 2000);
 
 async function handleOffer(data) {
-    const { playerId, type, sdp } = data;
+    const { playerId, sdp } = data;
     console.log(`Recibida oferta de jugador ${playerId}`);
 
     const rtcConfig = (window.GAME_CONFIG && window.GAME_CONFIG.getIceConfig) ? window.GAME_CONFIG.getIceConfig() : getIceConfig();
     const pc = new RTCPeerConnection(rtcConfig);
-    pc._pendingCandidates = [];
+    if (!pendingCandidates.has(playerId)) pendingCandidates.set(playerId, []);
     peerConnections.set(playerId, pc);
 
     if (window.GAME_CONFIG && window.GAME_CONFIG.attachPCDiagnostics) {
@@ -1024,10 +1299,11 @@ async function handleOffer(data) {
     }
 
     pc.onicecandidate = (event) => {
-        if (event.candidate) {
+        if (event.candidate && socket && socket.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify({
                 type: 'candidate',
                 candidate: event.candidate,
+                roomId: GameState.roomId,
                 playerId: playerId
             }));
         }
@@ -1051,12 +1327,15 @@ async function handleOffer(data) {
                     return;
                 }
                 if (input.type === 'nickname' || input.type === 'join') {
-                    GameState.currentNickname = (input.nickname || input.value || 'VIPER').substring(0, 10);
-                    setPlayerNickHud(`PLAYER: ${GameState.currentNickname.toUpperCase()}`, '');
-                    playPreGameAdThenStart(GameState.currentNickname, () => startGame());
+                    enterOrJoinLobby(playerId, input.nickname || input.value || 'VIPER');
+                } else if (input.type === 'start_game') {
+                    const p = lobbyPlayers.get(playerId);
+                    if (GameState.inLobby && p && p.slot === 0) {
+                        startMatchFromLobby();
+                    }
                 } else {
-                    if (GameState.adPlaying || GameState.paused || GameState.isDemo) return;
-                    handleJoystickInput(input);
+                    if (GameState.adPlaying || GameState.paused || GameState.isDemo || GameState.inLobby) return;
+                    handleJoystickInput(input, playerId);
                 }
             } catch (err) {
                 console.error('Error en DataChannel message:', err);
@@ -1093,10 +1372,12 @@ async function handleOffer(data) {
         }
     };
 
-    await pc.setRemoteDescription(new RTCSessionDescription({ type, sdp }));
-    while (pc._pendingCandidates && pc._pendingCandidates.length > 0) {
+    const sdpStr = typeof sdp === 'string' ? sdp : (sdp?.sdp || '');
+    await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: sdpStr }));
+    const queued = pendingCandidates.get(playerId);
+    while (queued && queued.length > 0) {
         try {
-            await pc.addIceCandidate(new RTCIceCandidate(pc._pendingCandidates.shift()));
+            await pc.addIceCandidate(new RTCIceCandidate(queued.shift()));
         } catch (_) {}
     }
     const answer = await pc.createAnswer();
@@ -1105,26 +1386,34 @@ async function handleOffer(data) {
     socket.send(JSON.stringify({
         type: 'answer',
         sdp: answer.sdp,
+        roomId: GameState.roomId,
         playerId: playerId
     }));
 }
 
-function handleJoystickInput(input) {
-    if (GameState.adPlaying || GameState.paused || GameState.isDemo || GameState.isRespawning) return;
+function setSnakeDirection(snake, newDx, newDy) {
+    if (!snake || !snake.alive) return;
+    if (snake.dir.x === -newDx && snake.dir.y === -newDy) return;
+    snake.nextDir.x = newDx;
+    snake.nextDir.y = newDy;
+}
 
-    if (!GameState.gameRunning) {
-        if (Math.abs(input.x || 0) > 0.3 || Math.abs(input.y || 0) > 0.3 || input.fire) {
-            startGame();
-        }
-    }
+function handleJoystickInput(input, playerId) {
+    if (GameState.adPlaying || GameState.paused || GameState.isDemo || GameState.inLobby || GameState.isRespawning) return;
+    if (!GameState.gameRunning) return;
+
+    const snake = GameState.snakes.find(s => s.playerId === playerId && s.alive);
+    if (!snake) return;
 
     const threshold = 0.3;
-    if (Math.abs(input.x) > Math.abs(input.y)) {
-        if (input.x > threshold && GameState.dx !== -1) { GameState.nextDx = 1; GameState.nextDy = 0; }
-        else if (input.x < -threshold && GameState.dx !== 1) { GameState.nextDx = -1; GameState.nextDy = 0; }
+    const ix = Number(input.x) || 0;
+    const iy = Number(input.y) || 0;
+    if (Math.abs(ix) > Math.abs(iy)) {
+        if (ix > threshold) setSnakeDirection(snake, 1, 0);
+        else if (ix < -threshold) setSnakeDirection(snake, -1, 0);
     } else {
-        if (input.y > threshold && GameState.dy !== -1) { GameState.nextDx = 0; GameState.nextDy = 1; }
-        else if (input.y < -threshold && GameState.dy !== 1) { GameState.nextDx = 0; GameState.nextDy = -1; }
+        if (iy > threshold) setSnakeDirection(snake, 0, 1);
+        else if (iy < -threshold) setSnakeDirection(snake, 0, -1);
     }
 }
 
@@ -1203,9 +1492,10 @@ function createBonusBurst(gridX, gridY) {
     }
 }
 
-function createDeathExplosion(snakeSegments) {
+function createDeathExplosion(snakeSegments, primaryColor = '#3dff8a') {
     GameState.screenShake = 12;
-    const colors = ['#3dff8a', '#ff4d6d', '#ffb703', '#ffffff', '#00f5d4', '#ff0055'];
+    const colors = [primaryColor, '#ff4d6d', '#ffb703', '#ffffff', primaryColor];
+    if (!snakeSegments || snakeSegments.length === 0) return;
     const totalToSpawn = Math.min(MAX_PARTICLES, Math.max(12, snakeSegments.length * 3));
 
     for (let i = 0; i < totalToSpawn; i++) {
@@ -1241,7 +1531,7 @@ function createFloatingText(px, py, text, color = '#3dff8a') {
     });
 }
 
-function createTailDust(px, py) {
+function createTailDust(px, py, color = '#10b981') {
     if (GameState.particles.length >= MAX_PARTICLES) return;
     GameState.particles.push({
         x: px + (Math.random() - 0.5) * 6,
@@ -1249,7 +1539,7 @@ function createTailDust(px, py) {
         vx: (Math.random() - 0.5) * 0.6,
         vy: (Math.random() - 0.5) * 0.6,
         size: Math.random() * 2.2 + 1.2,
-        color: Math.random() < 0.5 ? '#10b981' : '#00f5d4',
+        color: Math.random() < 0.6 ? color : '#ffffff',
         alpha: 0.7,
         life: 18,
         maxLife: 18,
@@ -1290,119 +1580,153 @@ function updateEffects(dt = 0.0167) {
     }
 }
 
-function init() {
-    resetSnakePosition(false); 
+function createSnakeForPlayer(player, length = 3, invulnerableTicks = 10) {
+    const slot = Math.max(0, Math.min(3, player.slot || 0));
+    const palette = PLAYER_PALETTE[slot];
+    const spawn = SPAWN_CONFIGS[slot];
+    const segments = [];
+    for (let i = 0; i < length; i++) {
+        segments.push({
+            x: spawn.head.x - spawn.dir.x * i,
+            y: spawn.head.y - spawn.dir.y * i
+        });
+    }
+    return {
+        playerId: player.playerId != null ? player.playerId : null,
+        slot,
+        nickname: (player.nickname || 'VIPER').toUpperCase().substring(0, 10),
+        color: palette.hex,
+        palette,
+        segments,
+        dir: { x: spawn.dir.x, y: spawn.dir.y },
+        nextDir: { x: spawn.dir.x, y: spawn.dir.y },
+        score: 0,
+        alive: true,
+        invulnerableTicks,
+        deathOrder: 0
+    };
+}
+
+function init(roster = null) {
+    const activeRoster = (Array.isArray(roster) && roster.length > 0)
+        ? roster
+        : [{ playerId: null, slot: 0, nickname: GameState.currentNickname || 'VIPER', color: PLAYER_PALETTE[0].hex }];
+
+    GameState.isMultiplayer = activeRoster.length > 1;
+    GameState.deathCounter = 0;
+    GameState.snakes = activeRoster.map(p => createSnakeForPlayer(p, 3, 10));
+    GameState.foods = [];
     GameState.score = 0;
-    GameState.gameSpeed = INITIAL_GAME_SPEED; 
+    GameState.gameSpeed = INITIAL_GAME_SPEED;
     GameState.foodsEaten = 0;
     GameState.bonusFood = null;
     GameState.bonusTimer = 0;
     GameState.particles = [];
     GameState.floatingTexts = [];
     GameState.screenShake = 0;
+
+    configureHudMode(GameState.isMultiplayer);
     updateScore();
-    placeFood();
+    ensureFoodCount();
     gameOverOverlay.classList.add('hidden');
 }
 
-function resetSnakePosition(keepLength = false) {
-    const currentLength = keepLength ? GameState.snake.length : 3;
-    GameState.snake = [];
-    
-    // Algoritmo de Zigzag para meter cualquier longitud en el área segura
-    let curX = Math.floor(COLS / 2);
-    let curY = Math.floor(ROWS / 2);
-    let horizontalDir = -1; // Empezar trail hacia la izquierda
-
-    for (let i = 0; i < currentLength; i++) {
-        GameState.snake.push({ x: curX, y: curY });
-        
-        // El siguiente segmento se coloca en la dirección opuesta al movimiento inicial
-        curX += horizontalDir;
-
-        // Si el trail choca con la pared izquierda (1) o derecha (COLS-2)
-        if (curX < 1 || curX >= COLS - 1) {
-            horizontalDir *= -1; // Invertir zigzag
-            curX += horizontalDir; // Corregir posición
-            curY++; // Bajar una fila para continuar el trail
-            
-            // Seguridad: Si el trail llegara al fondo, subir (efecto acordeón)
-            if (curY >= ROWS - 1) {
-                curY = Math.floor(ROWS / 2) - 1; 
-            }
-        }
-    }
-    
-    GameState.dx = 1; // Siempre arranca hacia la derecha
-    GameState.dy = 0;
-    GameState.nextDx = 1;
-    GameState.nextDy = 0;
+function configureHudMode(isMp) {
+    if (singleHudLeft) singleHudLeft.classList.toggle('hidden', !!isMp);
+    if (livesContainer) livesContainer.classList.toggle('hidden', !!isMp);
+    if (mpScoreBar) mpScoreBar.classList.toggle('hidden', !isMp);
 }
 
-function placeFood() {
-    const maxPlayableCells = (COLS - 2) * (ROWS - 2);
-    if (GameState.snake.length >= maxPlayableCells) {
-        gameOver(true);
-        return;
-    }
-    let newFood;
-    let attempts = 0;
-    while (attempts < 400) {
-        attempts++;
-        newFood = {
-            x: Math.floor(Math.random() * (COLS - 2)) + 1,
-            y: Math.floor(Math.random() * (ROWS - 2)) + 1
-        };
-        const onSnake = GameState.snake.some(segment => segment.x === newFood.x && segment.y === newFood.y);
-        const onBonus = GameState.bonusFood && GameState.bonusFood.x === newFood.x && GameState.bonusFood.y === newFood.y;
-        if (!onSnake && !onBonus) {
-            GameState.food = newFood;
-            return;
+function isCellOccupiedByAnySnake(x, y) {
+    for (let s = 0; s < GameState.snakes.length; s++) {
+        const snake = GameState.snakes[s];
+        if (!snake.alive) continue;
+        for (let i = 0; i < snake.segments.length; i++) {
+            if (snake.segments[i].x === x && snake.segments[i].y === y) return true;
         }
     }
+    return false;
+}
+
+function isCellOccupiedByFood(x, y) {
+    for (let i = 0; i < GameState.foods.length; i++) {
+        if (GameState.foods[i].x === x && GameState.foods[i].y === y) return true;
+    }
+    if (GameState.bonusFood && GameState.bonusFood.x === x && GameState.bonusFood.y === y) return true;
+    return false;
+}
+
+function getTargetFoodCount() {
+    if (GameState.isDemo || !GameState.isMultiplayer) return 1;
+    const aliveCount = GameState.snakes.filter(s => s.alive).length;
+    return Math.max(1, Math.min(3, aliveCount + 1));
+}
+
+function spawnOneFood() {
+    const maxPlayableCells = (COLS - 2) * (ROWS - 2);
+    const totalOccupied = GameState.snakes.reduce((acc, s) => acc + (s.alive ? s.segments.length : 0), 0);
+    if (totalOccupied >= maxPlayableCells) {
+        if (!GameState.isDemo) endMatch(true);
+        return false;
+    }
+
+    let attempts = 0;
+    while (attempts < 300) {
+        attempts++;
+        const nx = Math.floor(Math.random() * (COLS - 2)) + 1;
+        const ny = Math.floor(Math.random() * (ROWS - 2)) + 1;
+        if (!isCellOccupiedByAnySnake(nx, ny) && !isCellOccupiedByFood(nx, ny)) {
+            GameState.foods.push({ x: nx, y: ny });
+            return true;
+        }
+    }
+
     // Búsqueda determinística si el tablero está casi lleno
     for (let y = 1; y < ROWS - 1; y++) {
         for (let x = 1; x < COLS - 1; x++) {
-            const onSnake = GameState.snake.some(segment => segment.x === x && segment.y === y);
-            const onBonus = GameState.bonusFood && GameState.bonusFood.x === x && GameState.bonusFood.y === y;
-            if (!onSnake && !onBonus) {
-                GameState.food = { x, y };
-                return;
+            if (!isCellOccupiedByAnySnake(x, y) && !isCellOccupiedByFood(x, y)) {
+                GameState.foods.push({ x, y });
+                return true;
             }
         }
     }
-    gameOver(true);
+    if (!GameState.isDemo && GameState.foods.length === 0) {
+        endMatch(true);
+    }
+    return false;
+}
+
+function ensureFoodCount() {
+    const target = getTargetFoodCount();
+    while (GameState.foods.length < target) {
+        if (!spawnOneFood()) break;
+    }
 }
 
 function placeBonusFood() {
-    let newBonus;
     let attempts = 0;
     while (attempts < 50) {
         attempts++;
-        newBonus = {
-            x: Math.floor(Math.random() * (COLS - 2)) + 1,
-            y: Math.floor(Math.random() * (ROWS - 2)) + 1
-        };
-        const onSnake = GameState.snake.some(segment => segment.x === newBonus.x && segment.y === newBonus.y);
-        const onFood = GameState.food && GameState.food.x === newBonus.x && GameState.food.y === newBonus.y;
-        if (!onSnake && !onFood) {
-            GameState.bonusFood = newBonus;
+        const nx = Math.floor(Math.random() * (COLS - 2)) + 1;
+        const ny = Math.floor(Math.random() * (ROWS - 2)) + 1;
+        if (!isCellOccupiedByAnySnake(nx, ny) && !isCellOccupiedByFood(nx, ny)) {
+            GameState.bonusFood = { x: nx, y: ny };
             GameState.bonusTimer = 60; // ~9 segundos a velocidad normal
-            createEatBurst(newBonus.x, newBonus.y, '#ffe600');
+            createEatBurst(nx, ny, '#ffe600');
             break;
         }
     }
 }
 
-function isCellOccupiedBySnake(x, y, ignoreTail = true) {
-    const limit = ignoreTail ? Math.max(0, GameState.snake.length - 1) : GameState.snake.length;
+function isCellOccupiedByDemoSnake(snake, x, y, ignoreTail = true) {
+    const limit = ignoreTail ? Math.max(0, snake.segments.length - 1) : snake.segments.length;
     for (let i = 0; i < limit; i++) {
-        if (GameState.snake[i].x === x && GameState.snake[i].y === y) return true;
+        if (snake.segments[i].x === x && snake.segments[i].y === y) return true;
     }
     return false;
 }
 
-function countReachableCells(startX, startY, maxVisit = 80) {
+function countReachableCells(snake, startX, startY, maxVisit = 80) {
     const visited = new Set();
     const queue = [{ x: startX, y: startY }];
     visited.add(`${startX},${startY}`);
@@ -1418,7 +1742,7 @@ function countReachableCells(startX, startY, maxVisit = 80) {
             if (nx <= 0 || nx >= COLS - 1 || ny <= 0 || ny >= ROWS - 1) continue;
             const key = `${nx},${ny}`;
             if (visited.has(key)) continue;
-            if (isCellOccupiedBySnake(nx, ny, true)) continue;
+            if (isCellOccupiedByDemoSnake(snake, nx, ny, true)) continue;
             visited.add(key);
             queue.push({ x: nx, y: ny });
         }
@@ -1426,16 +1750,16 @@ function countReachableCells(startX, startY, maxVisit = 80) {
     return count;
 }
 
-function computeDemoSnakeDirection() {
-    if (!GameState.snake || GameState.snake.length === 0) return;
-    const head = GameState.snake[0];
-    const target = GameState.bonusFood || GameState.food || { x: Math.floor(COLS / 2), y: Math.floor(ROWS / 2) };
+function computeDemoSnakeDirection(snake) {
+    if (!snake || !snake.segments || snake.segments.length === 0) return;
+    const head = snake.segments[0];
+    const target = GameState.bonusFood || GameState.foods[0] || { x: Math.floor(COLS / 2), y: Math.floor(ROWS / 2) };
     const candidates = [
         { dx: 1, dy: 0 },
         { dx: -1, dy: 0 },
         { dx: 0, dy: 1 },
         { dx: 0, dy: -1 }
-    ].filter(d => !(d.dx === -GameState.dx && d.dy === -GameState.dy));
+    ].filter(d => !(d.dx === -snake.dir.x && d.dy === -snake.dir.y));
 
     let bestMove = null;
     let bestScore = -Infinity;
@@ -1444,13 +1768,13 @@ function computeDemoSnakeDirection() {
         const nx = head.x + dir.dx;
         const ny = head.y + dir.dy;
         if (nx <= 0 || nx >= COLS - 1 || ny <= 0 || ny >= ROWS - 1) continue;
-        if (isCellOccupiedBySnake(nx, ny, true)) continue;
+        if (isCellOccupiedByDemoSnake(snake, nx, ny, true)) continue;
 
-        const reachable = countReachableCells(nx, ny, Math.min(90, GameState.snake.length + 28));
+        const reachable = countReachableCells(snake, nx, ny, Math.min(90, snake.segments.length + 28));
         const dist = Math.abs(nx - target.x) + Math.abs(ny - target.y);
-        const safeBonus = reachable >= GameState.snake.length + 4 ? 1000 : reachable * 20;
+        const safeBonus = reachable >= snake.segments.length + 4 ? 1000 : reachable * 20;
         const wallMargin = (nx > 1 && nx < COLS - 2 && ny > 1 && ny < ROWS - 2) ? 1.5 : 0;
-        const straightBonus = (dir.dx === GameState.dx && dir.dy === GameState.dy) ? 0.5 : 0;
+        const straightBonus = (dir.dx === snake.dir.x && dir.dy === snake.dir.y) ? 0.5 : 0;
         const score = safeBonus - dist * 8 + wallMargin + straightBonus;
 
         if (score > bestScore) {
@@ -1460,22 +1784,35 @@ function computeDemoSnakeDirection() {
     }
 
     if (bestMove) {
-        GameState.nextDx = bestMove.dx;
-        GameState.nextDy = bestMove.dy;
+        snake.nextDir.x = bestMove.dx;
+        snake.nextDir.y = bestMove.dy;
     }
 }
 
 function resetDemoSnakeSilently() {
-    GameState.snake = [];
     const startX = Math.floor(COLS / 2);
     const startY = Math.floor(ROWS / 2);
+    const segments = [];
     for (let i = 0; i < 5; i++) {
-        GameState.snake.push({ x: startX - i, y: startY });
+        segments.push({ x: startX - i, y: startY });
     }
-    GameState.dx = 1;
-    GameState.dy = 0;
-    GameState.nextDx = 1;
-    GameState.nextDy = 0;
+    const demoSnake = {
+        playerId: null,
+        slot: 0,
+        nickname: 'DEMO',
+        color: PLAYER_PALETTE[0].hex,
+        palette: PLAYER_PALETTE[0],
+        segments,
+        dir: { x: 1, y: 0 },
+        nextDir: { x: 1, y: 0 },
+        score: 0,
+        alive: true,
+        invulnerableTicks: 0,
+        deathOrder: 0
+    };
+    GameState.isMultiplayer = false;
+    GameState.snakes = [demoSnake];
+    GameState.foods = [];
     GameState.score = 0;
     GameState.foodsEaten = 0;
     GameState.gameSpeed = 115;
@@ -1484,75 +1821,201 @@ function resetDemoSnakeSilently() {
     GameState.particles = [];
     GameState.floatingTexts = [];
     GameState.screenShake = 0;
-    placeFood();
+    configureHudMode(false);
+    ensureFoodCount();
     updateScore();
 }
 
-function moveSnake() {
+function eliminateSnake(snake) {
+    if (!snake || !snake.alive) return;
+    snake.alive = false;
+    snake.deathOrder = ++GameState.deathCounter;
+    audio.playDie();
+    createDeathExplosion(snake.segments, snake.color);
+    if (snake.segments.length > 0) {
+        const h = snake.segments[0];
+        createFloatingText(h.x * GRID_SIZE + GRID_SIZE / 2, h.y * GRID_SIZE - 4, `${snake.palette.tag} KO!`, snake.color);
+    }
+    updateScore();
+}
+
+function checkMatchEndAfterElimination() {
+    if (GameState.isDemo || GameState.gameOver) return;
+    const aliveSnakes = GameState.snakes.filter(s => s.alive);
+    if (GameState.isMultiplayer) {
+        if (aliveSnakes.length === 1) {
+            const survivor = aliveSnakes[0];
+            survivor.score += SURVIVAL_BONUS;
+            updateScore();
+            if (survivor.segments.length > 0) {
+                const sh = survivor.segments[0];
+                createBonusBurst(sh.x, sh.y);
+                createFloatingText(sh.x * GRID_SIZE + GRID_SIZE / 2, sh.y * GRID_SIZE - 8, `+${SURVIVAL_BONUS} SURVIVOR!`, survivor.color);
+            }
+            endMatch(false);
+        } else if (aliveSnakes.length === 0) {
+            endMatch(false);
+        }
+    } else {
+        if (aliveSnakes.length === 0) {
+            endMatch(false);
+        }
+    }
+}
+
+function moveSnakes() {
+    const aliveSnakes = GameState.snakes.filter(s => s.alive);
+    if (aliveSnakes.length === 0) return;
+
     if (GameState.isDemo) {
-        computeDemoSnakeDirection();
+        computeDemoSnakeDirection(aliveSnakes[0]);
     }
 
-    if (GameState.dx !== GameState.nextDx || GameState.dy !== GameState.nextDy) {
-        audio.playTurn();
-    }
-    GameState.dx = GameState.nextDx;
-    GameState.dy = GameState.nextDy;
-
-    if (GameState.isInvulnerable) return;
-
-    const head = { x: GameState.snake[0].x + GameState.dx, y: GameState.snake[0].y + GameState.dy };
-
-    if (head.x <= 0 || head.x >= COLS - 1 || head.y <= 0 || head.y >= ROWS - 1) {
-        if (GameState.isDemo) {
-            resetDemoSnakeSilently();
-            return;
+    // 1. Aplicar dirección y calcular próxima cabeza para cada serpiente viva
+    const proposals = [];
+    for (const snake of aliveSnakes) {
+        if (snake.dir.x !== snake.nextDir.x || snake.dir.y !== snake.nextDir.y) {
+            audio.playTurn();
         }
-        loseLife();
-        return;
-    }
+        snake.dir.x = snake.nextDir.x;
+        snake.dir.y = snake.nextDir.y;
 
-    if (GameState.snake.some(segment => segment.x === head.x && segment.y === head.y)) {
-        if (GameState.isDemo) {
-            resetDemoSnakeSilently();
-            return;
+        if (snake.invulnerableTicks > 0) {
+            snake.invulnerableTicks--;
         }
-        loseLife();
-        return;
+
+        const oldHead = snake.segments[0];
+        const nextHead = { x: oldHead.x + snake.dir.x, y: oldHead.y + snake.dir.y };
+        proposals.push({ snake, oldHead, nextHead, hitWall: false, dead: false, skipMove: false });
     }
 
-    GameState.snake.unshift(head);
+    // 2. Detectar colisiones simultáneas (pared, cuerpo propio, otros cuerpos, choque cabeza-cabeza)
+    for (const p of proposals) {
+        const { snake, nextHead } = p;
+        const isInvuln = snake.invulnerableTicks > 0;
 
-    let ateFood = false;
+        // Colisión con pared
+        if (nextHead.x <= 0 || nextHead.x >= COLS - 1 || nextHead.y <= 0 || nextHead.y >= ROWS - 1) {
+            if (GameState.isDemo) {
+                resetDemoSnakeSilently();
+                return;
+            }
+            if (isInvuln) {
+                p.skipMove = true;
+                continue;
+            }
+            p.dead = true;
+            continue;
+        }
 
-    // Comer Manzana Normal
-    if (head.x === GameState.food.x && head.y === GameState.food.y) {
-        ateFood = true;
-        audio.playEat();
-        GameState.score += 10;
-        GameState.foodsEaten++;
+        if (isInvuln) continue;
+
+        // Colisión con cuerpo propio (excluyendo la cola que se moverá)
+        const selfLimit = Math.max(0, snake.segments.length - 1);
+        for (let i = 0; i < selfLimit; i++) {
+            if (snake.segments[i].x === nextHead.x && snake.segments[i].y === nextHead.y) {
+                if (GameState.isDemo) {
+                    resetDemoSnakeSilently();
+                    return;
+                }
+                p.dead = true;
+                break;
+            }
+        }
+        if (p.dead) continue;
+
+        // Colisión con el cuerpo de CUALQUIER otra serpiente viva
+        for (const other of aliveSnakes) {
+            if (other === snake) continue;
+            for (let i = 0; i < other.segments.length; i++) {
+                if (other.segments[i].x === nextHead.x && other.segments[i].y === nextHead.y) {
+                    p.dead = true;
+                    break;
+                }
+            }
+            if (p.dead) break;
+        }
+    }
+
+    // Choque cabeza contra cabeza (misma casilla destino o intercambio de cabezas)
+    for (let i = 0; i < proposals.length; i++) {
+        for (let j = i + 1; j < proposals.length; j++) {
+            const a = proposals[i];
+            const b = proposals[j];
+            if (a.skipMove || b.skipMove) continue;
+            const sameTarget = a.nextHead.x === b.nextHead.x && a.nextHead.y === b.nextHead.y;
+            const headSwap = (a.nextHead.x === b.oldHead.x && a.nextHead.y === b.oldHead.y) &&
+                             (b.nextHead.x === a.oldHead.x && b.nextHead.y === a.oldHead.y);
+            if (sameTarget || headSwap) {
+                if (a.snake.invulnerableTicks <= 0) a.dead = true;
+                if (b.snake.invulnerableTicks <= 0) b.dead = true;
+            }
+        }
+    }
+
+    // 3. Procesar eliminaciones
+    let anyEliminated = false;
+    for (const p of proposals) {
+        if (p.dead) {
+            eliminateSnake(p.snake);
+            anyEliminated = true;
+        }
+    }
+
+    if (anyEliminated) {
+        checkMatchEndAfterElimination();
+        if (GameState.gameOver) return;
+    }
+
+    // 4. Avanzar serpientes sobrevivientes y comprobar comida
+    let foodWasEaten = false;
+    for (const p of proposals) {
+        if (p.dead || p.skipMove) continue;
+        const { snake, nextHead } = p;
+        snake.segments.unshift(nextHead);
+
+        let ateFood = false;
+
+        // Comer Manzana Normal
+        const foodIdx = GameState.foods.findIndex(f => f.x === nextHead.x && f.y === nextHead.y);
+        if (foodIdx !== -1) {
+            ateFood = true;
+            foodWasEaten = true;
+            GameState.foods.splice(foodIdx, 1);
+            audio.playEat();
+            snake.score += 10;
+            GameState.foodsEaten++;
+            createEatBurst(nextHead.x, nextHead.y, GameState.isMultiplayer ? snake.color : null);
+            createFloatingText(nextHead.x * GRID_SIZE + GRID_SIZE / 2, nextHead.y * GRID_SIZE - 4, '+10', snake.color);
+            if (GameState.gameSpeed > MIN_GAME_SPEED) GameState.gameSpeed -= 1;
+
+            // Generar estrella dorada cada 4 manzanas
+            if (GameState.foodsEaten % 4 === 0 && !GameState.bonusFood) {
+                placeBonusFood();
+            }
+        }
+
+        // Comer Estrella / Fruta Dorada Bonus
+        if (GameState.bonusFood && nextHead.x === GameState.bonusFood.x && nextHead.y === GameState.bonusFood.y) {
+            ateFood = true;
+            if (audio.playBonus) audio.playBonus(); else audio.playEat();
+            snake.score += 50;
+            createBonusBurst(nextHead.x, nextHead.y);
+            createFloatingText(nextHead.x * GRID_SIZE + GRID_SIZE / 2, nextHead.y * GRID_SIZE - 6, '+50 BONUS!', '#ffe600');
+            GameState.bonusFood = null;
+            GameState.bonusTimer = 0;
+        }
+
+        if (!ateFood) {
+            snake.segments.pop();
+        }
+    }
+
+    if (foodWasEaten) {
+        ensureFoodCount();
         updateScore();
-        createEatBurst(head.x, head.y);
-        createFloatingText(head.x * GRID_SIZE + GRID_SIZE / 2, head.y * GRID_SIZE - 4, '+10', '#3dff8a');
-        placeFood();
-        if (GameState.gameSpeed > MIN_GAME_SPEED) GameState.gameSpeed -= 1;
-
-        // Generar estrella dorada cada 4 manzanas
-        if (GameState.foodsEaten % 4 === 0 && !GameState.bonusFood) {
-            placeBonusFood();
-        }
-    }
-
-    // Comer Estrella / Fruta Dorada Bonus
-    if (GameState.bonusFood && head.x === GameState.bonusFood.x && head.y === GameState.bonusFood.y) {
-        ateFood = true;
-        if (audio.playBonus) audio.playBonus(); else audio.playEat();
-        GameState.score += 50;
+    } else if (GameState.bonusFood === null) {
         updateScore();
-        createBonusBurst(head.x, head.y);
-        createFloatingText(head.x * GRID_SIZE + GRID_SIZE / 2, head.y * GRID_SIZE - 6, '+50 BONUS!', '#ffe600');
-        GameState.bonusFood = null;
-        GameState.bonusTimer = 0;
     }
 
     // Cuenta regresiva del bonus
@@ -1564,12 +2027,8 @@ function moveSnake() {
         }
     }
 
-    if (!ateFood) {
-        GameState.snake.pop();
-    }
-
     // Mantener demo fluido si la serpiente se vuelve demasiado larga
-    if (GameState.isDemo && GameState.snake.length > 36) {
+    if (GameState.isDemo && GameState.snakes[0] && GameState.snakes[0].segments.length > 36) {
         resetDemoSnakeSilently();
     }
 }
@@ -1595,7 +2054,7 @@ function gameLoop(timestamp) {
 
     if (!GameState.paused) {
         if (GameState.gameRunning && timestamp - GameState.lastTime > GameState.gameSpeed) {
-            moveSnake();
+            moveSnakes();
             GameState.lastTime = timestamp;
         }
         updateEffects(dt);
@@ -1603,41 +2062,219 @@ function gameLoop(timestamp) {
     }
 }
 
-function loseLife() {
-    if (GameState.isDemo) {
-        resetDemoSnakeSilently();
-        return;
-    }
-    audio.playDie();
-    createDeathExplosion(GameState.snake);
-    GameState.lives--;
-    updateLivesDisplay();
-    GameState.gameRunning = false;
-    GameState.running = false;
-    GameState.isRespawning = true;
-
-    if (GameState.lives > 0) {
-        setTimeout(() => {
-            if (GameState.adPlaying || GameState.isDemo) return;
-            resetSnakePosition(true);
-            GameState.isRespawning = false;
-            GameState.gameRunning = true;
-            GameState.running = true;
-            GameState.isInvulnerable = true;
-            GameState.lastTime = performance.now();
-
-            setTimeout(() => {
-                GameState.isInvulnerable = false;
-            }, 2000);
-        }, 1000);
-    } else {
-        GameState.isRespawning = false;
-        gameOver();
-    }
-}
-
 function updateLivesDisplay() {
     setHudText(livesCountElement, 'lives', String(GameState.lives));
+}
+
+function drawSingleSnake(snake, time) {
+    if (!snake || !snake.alive || !snake.segments || snake.segments.length === 0) return;
+
+    const pal = snake.palette || PLAYER_PALETTE[0];
+    const [r0, g0, b0] = pal.rgbStart;
+    const [r1, g1, b1] = pal.rgbEnd;
+    const totalSegments = snake.segments.length;
+    const pulseSegment = Math.floor((time / 70) % (totalSegments + 6));
+    const segBoxSize = 15;
+
+    ctx.save();
+    if (snake.invulnerableTicks > 0) {
+        ctx.globalAlpha = 0.65 + 0.35 * Math.sin(time / 60);
+    }
+
+    // 1. Sombras del cuerpo entero
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.40)';
+    for (let i = totalSegments - 1; i >= 0; i--) {
+        const seg = snake.segments[i];
+        const sx = seg.x * GRID_SIZE + 10;
+        const sy = seg.y * GRID_SIZE + 10;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 2, 7.5, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // 2. Puentes continuos entre segmentos adyacentes
+    for (let i = totalSegments - 1; i > 0; i--) {
+        const seg = snake.segments[i];
+        const prev = snake.segments[i - 1];
+        const pdx = prev.x - seg.x;
+        const pdy = prev.y - seg.y;
+        const sx = seg.x * GRID_SIZE + 10;
+        const sy = seg.y * GRID_SIZE + 10;
+
+        if (Math.abs(pdx) <= 1 && Math.abs(pdy) <= 1) {
+            const t = i / Math.max(1, totalSegments - 1);
+            const r = Math.round(r0 * (1 - t) + r1 * t);
+            const g = Math.round(g0 * (1 - t) + g1 * t);
+            const b = Math.round(b0 * (1 - t) + b1 * t);
+            const bridgeCol = (i === pulseSegment) ? pal.pulse : `rgb(${r}, ${g}, ${b})`;
+
+            ctx.fillStyle = bridgeCol;
+            if (pdx === 1) ctx.fillRect(sx, sy - 6.5, GRID_SIZE, 13);
+            else if (pdx === -1) ctx.fillRect(sx - GRID_SIZE, sy - 6.5, GRID_SIZE, 13);
+            else if (pdy === 1) ctx.fillRect(sx - 6.5, sy, 13, GRID_SIZE);
+            else if (pdy === -1) ctx.fillRect(sx - 6.5, sy - GRID_SIZE, 13, GRID_SIZE);
+        }
+    }
+
+    // 3. Segmentos de cola a cuello
+    for (let i = totalSegments - 1; i > 0; i--) {
+        const seg = snake.segments[i];
+        const sx = seg.x * GRID_SIZE + 2.5;
+        const sy = seg.y * GRID_SIZE + 2.5;
+        const t = i / Math.max(1, totalSegments - 1);
+
+        const r = Math.round(r0 * (1 - t) + r1 * t);
+        const g = Math.round(g0 * (1 - t) + g1 * t);
+        const b = Math.round(b0 * (1 - t) + b1 * t);
+        const isPulse = (i === pulseSegment);
+        const segColor = isPulse ? pal.pulse : `rgb(${r}, ${g}, ${b})`;
+
+        if (i === totalSegments - 1) {
+            ctx.fillStyle = segColor;
+            drawRoundRect(ctx, sx + 2, sy + 2, 11, 11, 5.5);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffea00';
+            drawRoundRect(ctx, sx + 4, sy + 4, 7, 7, 3.5);
+            ctx.fill();
+
+            if (Math.random() < 0.22 && GameState.gameRunning) {
+                createTailDust(sx + 7.5, sy + 7.5, pal.hex);
+            }
+        } else {
+            ctx.fillStyle = segColor;
+            drawRoundRect(ctx, sx, sy, segBoxSize, segBoxSize, 5);
+            ctx.fill();
+
+            ctx.fillStyle = isPulse ? '#ffffff' : 'rgba(255, 255, 255, 0.42)';
+            ctx.beginPath();
+            ctx.ellipse(sx + segBoxSize / 2, sy + 3.8, 4.2, 1.8, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = isPulse ? pal.pulse : 'rgba(0, 0, 0, 0.28)';
+            ctx.fillRect(sx + segBoxSize / 2 - 1.5, sy + segBoxSize / 2 - 1.5, 3, 3);
+        }
+    }
+
+    // 4. Cabeza Viperina Esculpida (Segmento 0)
+    const hSeg = snake.segments[0];
+    const hx = hSeg.x * GRID_SIZE + 2;
+    const hy = hSeg.y * GRID_SIZE + 2;
+    const headSize = 16;
+    const dx = snake.dir.x;
+    const dy = snake.dir.y;
+    const centerHx = hx + headSize / 2;
+    const centerHy = hy + headSize / 2;
+
+    // Resplandor neón ligero alrededor de la cabeza en su color
+    ctx.fillStyle = pal.hex;
+    ctx.globalAlpha = (snake.invulnerableTicks > 0 ? 0.14 : 0.20);
+    ctx.beginPath();
+    ctx.arc(centerHx, centerHy, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = snake.invulnerableTicks > 0 ? (0.65 + 0.35 * Math.sin(time / 60)) : 1.0;
+
+    ctx.fillStyle = pal.head;
+    drawRoundRect(ctx, hx, hy, headSize, headSize, 6);
+    ctx.fill();
+
+    // Placa dorsal de la cabeza
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.50)';
+    ctx.beginPath();
+    ctx.ellipse(centerHx, centerHy - 1, 5, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ojos de depredador calculados según dirección
+    let eye1, eye2;
+    if (dx === 1) {
+        eye1 = { x: centerHx + 3.5, y: centerHy - 4.2 };
+        eye2 = { x: centerHx + 3.5, y: centerHy + 4.2 };
+    } else if (dx === -1) {
+        eye1 = { x: centerHx - 3.5, y: centerHy - 4.2 };
+        eye2 = { x: centerHx - 3.5, y: centerHy + 4.2 };
+    } else if (dy === 1) {
+        eye1 = { x: centerHx - 4.2, y: centerHy + 3.5 };
+        eye2 = { x: centerHx + 4.2, y: centerHy + 3.5 };
+    } else {
+        eye1 = { x: centerHx - 4.2, y: centerHy - 3.5 };
+        eye2 = { x: centerHx + 4.2, y: centerHy - 3.5 };
+    }
+
+    [eye1, eye2].forEach(e => {
+        ctx.fillStyle = '#02180c';
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffea00';
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#000000';
+        const pupilW = Math.abs(dx) > 0 ? 0.9 : 1.8;
+        const pupilH = Math.abs(dx) > 0 ? 3.0 : 0.9;
+        ctx.fillRect(e.x - pupilW / 2 + dx * 0.6, e.y - pupilH / 2 + dy * 0.6, pupilW, pupilH);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(e.x - 0.7, e.y - 1.2, 1.2, 1.2);
+    });
+
+    // Lengua bífida animada
+    const tongueCycle = Math.sin(time / 70 + snake.slot);
+    if (tongueCycle > 0.25 && GameState.gameRunning) {
+        const tx = centerHx + dx * 8.5;
+        const ty = centerHy + dy * 8.5;
+        const tipX = tx + dx * 6.5;
+        const tipY = ty + dy * 6.5;
+
+        ctx.strokeStyle = '#ff0055';
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tipX, tipY);
+
+        const perpX = -dy;
+        const perpY = dx;
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX + dx * 2.8 + perpX * 2.8, tipY + dy * 2.8 + perpY * 2.8);
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX + dx * 2.8 - perpX * 2.8, tipY + dy * 2.8 - perpY * 2.8);
+        ctx.stroke();
+    }
+
+    // Escudo de invulnerabilidad (gracia inicial de 10 ticks)
+    if (snake.invulnerableTicks > 0) {
+        const shieldRadius = 15 + Math.sin(time / 80) * 1.5;
+        ctx.strokeStyle = pal.hex;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(centerHx, centerHy, shieldRadius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const shieldAngle = time / 90;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(centerHx, centerHy, shieldRadius, shieldAngle, shieldAngle + Math.PI * 0.65);
+        ctx.stroke();
+    }
+
+    // Etiqueta P1/P2/P3/P4 sobre la cabeza en modo Multijugador
+    if (GameState.isMultiplayer) {
+        const tagY = hy > GRID_SIZE + 12 ? hy - 3 : hy + headSize + 9;
+        ctx.font = '7px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 2.5;
+        ctx.strokeText(pal.tag, centerHx, tagY);
+        ctx.fillStyle = pal.hex;
+        ctx.fillText(pal.tag, centerHx, tagY);
+        ctx.textAlign = 'left';
+    }
+
+    ctx.restore();
 }
 
 function draw(time = performance.now()) {
@@ -1655,9 +2292,17 @@ function draw(time = performance.now()) {
     // Fondo opaco + rejilla + nodos + retículo pre-renderizados en cache estático
     ctx.drawImage(getStaticBgCanvas(), 0, 0);
 
-    // Detección de peligro por proximidad a los muros perimetrales
-    const head = GameState.snake[0];
-    const nearWall = head && (head.x <= 1 || head.x >= COLS - 2 || head.y <= 1 || head.y >= ROWS - 2);
+    // Detección de peligro por proximidad a los muros perimetrales (cualquier serpiente viva)
+    let nearWall = false;
+    for (let i = 0; i < GameState.snakes.length; i++) {
+        const s = GameState.snakes[i];
+        if (!s.alive || s.segments.length === 0) continue;
+        const h = s.segments[0];
+        if (h.x <= 1 || h.x >= COLS - 2 || h.y <= 1 || h.y >= ROWS - 2) {
+            nearWall = true;
+            break;
+        }
+    }
     const wallAlarm = nearWall && Math.floor(time / 110) % 2 === 0;
 
     // Pared perimetral de peligro (Grosor = 20px)
@@ -1709,22 +2354,21 @@ function draw(time = performance.now()) {
     });
 
     // ----------------------------------------------------
-    // Comida Principal: Manzana Neón 3D con Brillos y Sombra
+    // Comidas Principales: Manzanas Neón 3D (1 en 1P, hasta 3 en MP)
     // ----------------------------------------------------
-    if (GameState.food) {
-        const fx = GameState.food.x * GRID_SIZE;
-        const fy = GameState.food.y * GRID_SIZE;
-        const bob = Math.sin(time / 160) * 1.5;
+    for (let fIdx = 0; fIdx < GameState.foods.length; fIdx++) {
+        const food = GameState.foods[fIdx];
+        const fx = food.x * GRID_SIZE;
+        const fy = food.y * GRID_SIZE;
+        const bob = Math.sin(time / 160 + fIdx * 1.4) * 1.5;
         const appleX = fx + 10;
         const appleY = fy + 10 + bob;
 
-        // Sombra suave en el suelo
         ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
         ctx.beginPath();
         ctx.ellipse(appleX, fy + 17, Math.max(2, 6.5 - bob * 0.4), Math.max(1, 2.2 - bob * 0.15), 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Halo de resplandor ligero sin allocación de gradiente
         ctx.fillStyle = 'rgba(255, 42, 109, 0.16)';
         ctx.beginPath();
         ctx.arc(appleX, appleY, 15, 0, Math.PI * 2);
@@ -1734,7 +2378,6 @@ function draw(time = performance.now()) {
         ctx.arc(appleX, appleY, 10, 0, Math.PI * 2);
         ctx.fill();
 
-        // Cuerpo esférico 3D de la manzana (sombreado plano + brillo)
         ctx.fillStyle = '#d81b60';
         ctx.beginPath();
         ctx.arc(appleX - 2.8, appleY + 0.5, 5.0, 0, Math.PI * 2);
@@ -1745,19 +2388,16 @@ function draw(time = performance.now()) {
         ctx.arc(appleX, appleY + 1.5, 5.0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Reflejo especular blanco curvado
         ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
         ctx.beginPath();
         ctx.ellipse(appleX - 2.8, appleY - 2.2, 2.0, 1.2, -Math.PI / 6, 0, Math.PI * 2);
         ctx.fill();
 
-        // Reflejo verde ambiente en borde inferior derecho (rebote de luz de la arena)
         ctx.fillStyle = 'rgba(61, 255, 138, 0.35)';
         ctx.beginPath();
         ctx.arc(appleX + 3.2, appleY + 4.0, 1.4, 0, Math.PI * 2);
         ctx.fill();
 
-        // Tallo curvado de madera
         ctx.strokeStyle = '#8d6e63';
         ctx.lineWidth = 1.8;
         ctx.lineCap = 'round';
@@ -1766,7 +2406,6 @@ function draw(time = performance.now()) {
         ctx.quadraticCurveTo(appleX + 1.5, appleY - 6.5, appleX + 3.5, appleY - 7.5);
         ctx.stroke();
 
-        // Hoja verde esmeralda neón con nervio
         ctx.fillStyle = '#00e676';
         ctx.beginPath();
         ctx.ellipse(appleX + 4.5, appleY - 5.5, 3.2, 1.8, Math.PI / 4, 0, Math.PI * 2);
@@ -1789,13 +2428,11 @@ function draw(time = performance.now()) {
         const starX = bx + 10;
         const starY = by + 10 + bBob;
 
-        // Sombra proyectada
         ctx.fillStyle = 'rgba(0, 0, 0, 0.40)';
         ctx.beginPath();
         ctx.ellipse(starX, by + 17, 7, 2.2, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Halo dorado exterior ligero sin allocación de gradiente
         ctx.fillStyle = 'rgba(255, 183, 3, 0.18)';
         ctx.beginPath();
         ctx.arc(starX, starY, 19, 0, Math.PI * 2);
@@ -1805,7 +2442,6 @@ function draw(time = performance.now()) {
         ctx.arc(starX, starY, 12, 0, Math.PI * 2);
         ctx.fill();
 
-        // Anillo medidor de tiempo restante
         const timerFraction = Math.max(0, GameState.bonusTimer / 60);
         const ringCol = timerFraction > 0.4 ? '#ffea00' : '#ff4d6d';
         ctx.strokeStyle = ringCol;
@@ -1814,7 +2450,6 @@ function draw(time = performance.now()) {
         ctx.arc(starX, starY, 13.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * timerFraction);
         ctx.stroke();
 
-        // Estrella de 8 puntas facetada en oro brillante
         const outerR = 8.5;
         const innerR = 3.8;
         ctx.fillStyle = '#ffb300';
@@ -1829,18 +2464,15 @@ function draw(time = performance.now()) {
         ctx.closePath();
         ctx.fill();
 
-        // Faceta interna brillante
         ctx.fillStyle = '#fff59d';
         ctx.beginPath();
         ctx.arc(starX, starY, 3.8, 0, Math.PI * 2);
         ctx.fill();
 
-        // Destello de 4 rayos
         ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
         ctx.fillRect(starX - 5.5, starY - 0.75, 11, 1.5);
         ctx.fillRect(starX - 0.75, starY - 5.5, 1.5, 11);
 
-        // Orbes orbitales de plasma
         const orbitA = time / 110;
         const ox1 = starX + Math.cos(orbitA) * 11;
         const oy1 = starY + Math.sin(orbitA) * 11;
@@ -1859,203 +2491,10 @@ function draw(time = performance.now()) {
     }
 
     // ----------------------------------------------------
-    // La Cyber-Víbora (Cuerpo Orgánico, Segmentos Unidos y Cabeza)
+    // Las Cyber-Víboras (1 a 4 jugadores simultáneos)
     // ----------------------------------------------------
-    if (GameState.snake && GameState.snake.length > 0) {
-        ctx.save();
-        if (GameState.isInvulnerable) {
-            ctx.globalAlpha = 0.65 + 0.35 * Math.sin(time / 60);
-        }
-
-        const totalSegments = GameState.snake.length;
-        const pulseSegment = Math.floor((time / 70) % (totalSegments + 6));
-        const segBoxSize = 15;
-
-        // 1. Sombras del cuerpo entero sobre el asfalto
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.40)';
-        for (let i = totalSegments - 1; i >= 0; i--) {
-            const seg = GameState.snake[i];
-            const sx = seg.x * GRID_SIZE + 10;
-            const sy = seg.y * GRID_SIZE + 10;
-            ctx.beginPath();
-            ctx.ellipse(sx, sy + 2, 7.5, 6, 0, 0, Math.PI * 2);
-            ctx.fill();
-        }
-
-        // 2. Puentes continuos entre segmentos adyacentes para formar cuerpo sin costuras
-        for (let i = totalSegments - 1; i > 0; i--) {
-            const seg = GameState.snake[i];
-            const prev = GameState.snake[i - 1];
-            const pdx = prev.x - seg.x;
-            const pdy = prev.y - seg.y;
-            const sx = seg.x * GRID_SIZE + 10;
-            const sy = seg.y * GRID_SIZE + 10;
-
-            if (Math.abs(pdx) <= 1 && Math.abs(pdy) <= 1) {
-                const t = i / Math.max(1, totalSegments - 1);
-                const r = Math.round(61 * (1 - t) + 6 * t);
-                const g = Math.round(255 * (1 - t) + 120 * t);
-                const b = Math.round(138 * (1 - t) + 85 * t);
-                const bridgeCol = (i === pulseSegment) ? '#00f5d4' : `rgb(${r}, ${g}, ${b})`;
-
-                ctx.fillStyle = bridgeCol;
-                if (pdx === 1) ctx.fillRect(sx, sy - 6.5, GRID_SIZE, 13);
-                else if (pdx === -1) ctx.fillRect(sx - GRID_SIZE, sy - 6.5, GRID_SIZE, 13);
-                else if (pdy === 1) ctx.fillRect(sx - 6.5, sy, 13, GRID_SIZE);
-                else if (pdy === -1) ctx.fillRect(sx - 6.5, sy - GRID_SIZE, 13, GRID_SIZE);
-            }
-        }
-
-        // 3. Segmentos de cola a cuello (excluyendo la cabeza para dibujarla al final)
-        for (let i = totalSegments - 1; i > 0; i--) {
-            const seg = GameState.snake[i];
-            const sx = seg.x * GRID_SIZE + 2.5;
-            const sy = seg.y * GRID_SIZE + 2.5;
-            const t = i / Math.max(1, totalSegments - 1);
-
-            const r = Math.round(61 * (1 - t) + 6 * t);
-            const g = Math.round(255 * (1 - t) + 120 * t);
-            const b = Math.round(138 * (1 - t) + 85 * t);
-            const isPulse = (i === pulseSegment);
-            const segColor = isPulse ? '#00f5d4' : `rgb(${r}, ${g}, ${b})`;
-
-            if (i === totalSegments - 1) {
-                // Punta de la cola afinada
-                ctx.fillStyle = segColor;
-                drawRoundRect(ctx, sx + 2, sy + 2, 11, 11, 5.5);
-                ctx.fill();
-
-                // Sonajero tecnológico en la cola
-                ctx.fillStyle = '#ffea00';
-                drawRoundRect(ctx, sx + 4, sy + 4, 7, 7, 3.5);
-                ctx.fill();
-
-                if (Math.random() < 0.28 && GameState.gameRunning) {
-                    createTailDust(sx + 7.5, sy + 7.5);
-                }
-            } else {
-                // Segmento de cuerpo con relieve ligero (sin gradiente por segmento)
-                ctx.fillStyle = segColor;
-                drawRoundRect(ctx, sx, sy, segBoxSize, segBoxSize, 5);
-                ctx.fill();
-
-                // Escama dorsal reflectante
-                ctx.fillStyle = isPulse ? '#ffffff' : 'rgba(255, 255, 255, 0.45)';
-                ctx.beginPath();
-                ctx.ellipse(sx + segBoxSize / 2, sy + 3.8, 4.2, 1.8, 0, 0, Math.PI * 2);
-                ctx.fill();
-
-                // Núcleo espinal cibernético
-                ctx.fillStyle = isPulse ? '#00f5d4' : 'rgba(0, 0, 0, 0.28)';
-                ctx.fillRect(sx + segBoxSize / 2 - 1.5, sy + segBoxSize / 2 - 1.5, 3, 3);
-            }
-        }
-
-        // 4. Cabeza Viperina Esculpida (Segmento 0)
-        const hSeg = GameState.snake[0];
-        const hx = hSeg.x * GRID_SIZE + 2;
-        const hy = hSeg.y * GRID_SIZE + 2;
-        const headSize = 16;
-        const dx = GameState.dx;
-        const dy = GameState.dy;
-
-        // Cuerpo principal de la cabeza (sin asignación de gradiente por frame)
-        ctx.fillStyle = '#00e676';
-        drawRoundRect(ctx, hx, hy, headSize, headSize, 6);
-        ctx.fill();
-
-        // Placa dorsal de la cabeza
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.50)';
-        ctx.beginPath();
-        ctx.ellipse(hx + headSize / 2, hy + headSize / 2 - 1, 5, 2.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Ojos de depredador calculados según dirección
-        const centerHx = hx + headSize / 2;
-        const centerHy = hy + headSize / 2;
-        let eye1, eye2;
-
-        if (dx === 1) { // Derecha
-            eye1 = { x: centerHx + 3.5, y: centerHy - 4.2 };
-            eye2 = { x: centerHx + 3.5, y: centerHy + 4.2 };
-        } else if (dx === -1) { // Izquierda
-            eye1 = { x: centerHx - 3.5, y: centerHy - 4.2 };
-            eye2 = { x: centerHx - 3.5, y: centerHy + 4.2 };
-        } else if (dy === 1) { // Abajo
-            eye1 = { x: centerHx - 4.2, y: centerHy + 3.5 };
-            eye2 = { x: centerHx + 4.2, y: centerHy + 3.5 };
-        } else { // Arriba
-            eye1 = { x: centerHx - 4.2, y: centerHy - 3.5 };
-            eye2 = { x: centerHx + 4.2, y: centerHy - 3.5 };
-        }
-
-        [eye1, eye2].forEach(e => {
-            // Cuenca ocular
-            ctx.fillStyle = '#02180c';
-            ctx.beginPath();
-            ctx.arc(e.x, e.y, 3.2, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Esclerótica ámbar neón
-            ctx.fillStyle = '#ffea00';
-            ctx.beginPath();
-            ctx.arc(e.x, e.y, 2.4, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Pupila vertical rasgada orientada al frente
-            ctx.fillStyle = '#000000';
-            const pupilW = Math.abs(dx) > 0 ? 0.9 : 1.8;
-            const pupilH = Math.abs(dx) > 0 ? 3.0 : 0.9;
-            ctx.fillRect(e.x - pupilW / 2 + dx * 0.6, e.y - pupilH / 2 + dy * 0.6, pupilW, pupilH);
-
-            // Destello de mirada especular
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(e.x - 0.7, e.y - 1.2, 1.2, 1.2);
-        });
-
-        // Lengua bífida animada
-        const tongueCycle = Math.sin(time / 70);
-        if (tongueCycle > 0.25 && GameState.gameRunning) {
-            const tx = centerHx + dx * 8.5;
-            const ty = centerHy + dy * 8.5;
-            const tipX = tx + dx * 6.5;
-            const tipY = ty + dy * 6.5;
-
-            ctx.strokeStyle = '#ff0055';
-            ctx.lineWidth = 1.6;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(tx, ty);
-            ctx.lineTo(tipX, tipY);
-
-            // Dos puntas bífidas
-            const perpX = -dy;
-            const perpY = dx;
-            ctx.moveTo(tipX, tipY);
-            ctx.lineTo(tipX + dx * 2.8 + perpX * 2.8, tipY + dy * 2.8 + perpY * 2.8);
-            ctx.moveTo(tipX, tipY);
-            ctx.lineTo(tipX + dx * 2.8 - perpX * 2.8, tipY + dy * 2.8 - perpY * 2.8);
-            ctx.stroke();
-        }
-
-        // Escudo de invulnerabilidad
-        if (GameState.isInvulnerable) {
-            const shieldRadius = 16 + Math.sin(time / 80) * 1.5;
-            ctx.strokeStyle = '#00f5d4';
-            ctx.lineWidth = 1.8;
-            ctx.beginPath();
-            ctx.arc(centerHx, centerHy, shieldRadius, 0, Math.PI * 2);
-            ctx.stroke();
-
-            const shieldAngle = time / 90;
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 2.2;
-            ctx.beginPath();
-            ctx.arc(centerHx, centerHy, shieldRadius, shieldAngle, shieldAngle + Math.PI * 0.65);
-            ctx.stroke();
-        }
-
-        ctx.restore();
+    for (let s = 0; s < GameState.snakes.length; s++) {
+        drawSingleSnake(GameState.snakes[s], time);
     }
 
     // ----------------------------------------------------
@@ -2071,7 +2510,7 @@ function draw(time = performance.now()) {
     ctx.globalAlpha = 1.0;
 
     // ----------------------------------------------------
-    // Textos Flotantes (+10, +50 BONUS!)
+    // Textos Flotantes (+10, +50 BONUS!, +500 SURVIVOR!)
     // ----------------------------------------------------
     GameState.floatingTexts.forEach(ft => {
         ctx.font = '10px "Press Start 2P", monospace';
@@ -2093,8 +2532,14 @@ function draw(time = performance.now()) {
     // ----------------------------------------------------
     if (GameState.gameRunning) {
         ctx.font = '8px "Press Start 2P", monospace';
-        ctx.fillStyle = 'rgba(61, 255, 138, 0.75)';
-        ctx.fillText(`LEN:${GameState.snake.length}`, 28, CANVAS_HEIGHT - 6);
+        if (GameState.isMultiplayer) {
+            const aliveCount = GameState.snakes.filter(s => s.alive).length;
+            ctx.fillStyle = 'rgba(61, 255, 138, 0.85)';
+            ctx.fillText(`ALIVE:${aliveCount}/${GameState.snakes.length}`, 28, CANVAS_HEIGHT - 6);
+        } else if (GameState.snakes[0]) {
+            ctx.fillStyle = 'rgba(61, 255, 138, 0.75)';
+            ctx.fillText(`LEN:${GameState.snakes[0].segments.length}`, 28, CANVAS_HEIGHT - 6);
+        }
 
         if (GameState.bonusFood && GameState.bonusTimer > 0) {
             ctx.fillStyle = '#ffb703';
@@ -2109,12 +2554,32 @@ function draw(time = performance.now()) {
 }
 
 function updateScore() {
-    setHudText(scoreElement, 'score', `SCORE: ${GameState.score.toString().padStart(3, '0')}`);
+    if (GameState.isMultiplayer) {
+        const topScore = GameState.snakes.reduce((m, s) => Math.max(m, s.score), 0);
+        GameState.score = topScore;
+        if (mpScoreBar) {
+            const html = GameState.snakes.map(s => {
+                const deadCls = s.alive ? '' : ' dead';
+                const shortNick = escapeHtml(s.nickname.substring(0, 5));
+                return `<span class="mp-score-pill${deadCls}" style="color:${s.color};"><span class="pill-slot">${s.palette.tag}</span> ${shortNick} <span class="pill-score">${s.score}</span></span>`;
+            }).join('');
+            if (_hudCache.mpScoreBar !== html) {
+                _hudCache.mpScoreBar = html;
+                mpScoreBar.innerHTML = html;
+            }
+        }
+    } else {
+        const p1Score = GameState.snakes[0] ? GameState.snakes[0].score : 0;
+        GameState.score = p1Score;
+        setHudText(scoreElement, 'score', `SCORE: ${GameState.score.toString().padStart(3, '0')}`);
+    }
 }
 
 function startAttractMode() {
+    stopLobby();
     GameState.victory = false;
     if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
+    if (mpPodiumContainer) mpPodiumContainer.classList.add('hidden');
     stopAttractMode();
     if (window.resetTimeout) {
         clearTimeout(window.resetTimeout);
@@ -2131,8 +2596,7 @@ function startAttractMode() {
     GameState.gameOver = false;
     GameState.paused = false;
     GameState.isRespawning = false;
-    GameState.isInvulnerable = false;
-    GameState.lives = 3;
+    GameState.lives = 1;
     GameState.currentNickname = 'DEMO';
 
     if (window.parent && window.parent !== window) {
@@ -2154,43 +2618,102 @@ function stopAttractMode() {
     if (waitingOverlay) waitingOverlay.classList.add('hidden');
 }
 
-function gameOver(isVictory = false) {
+function endMatch(isVictory = false) {
     if (GameState.isDemo) {
         resetDemoSnakeSilently();
         return;
     }
-    if (isVictory && audio.playBonus) {
+    if (GameState.gameOver) return;
+
+    const ranked = [...GameState.snakes].sort((a, b) => {
+        if (a.alive !== b.alive) return a.alive ? -1 : 1;
+        if (b.score !== a.score) return b.score - a.score;
+        return b.deathOrder - a.deathOrder;
+    });
+
+    const winner = ranked[0] || { nickname: GameState.currentNickname || 'VIPER', score: GameState.score, color: PLAYER_PALETTE[0].hex };
+    const isMp = ranked.length > 1;
+
+    if ((isVictory || isMp) && audio.playBonus) {
         audio.playBonus();
     } else {
         audio.playGameOver();
     }
+
     GameState.gameRunning = false;
     GameState.running = false;
     GameState.gameOver = true;
-    GameState.victory = !!isVictory;
-    saveRanking(GameState.score, GameState.currentNickname);
-    
-    // Notificar a todos los controladores conectados
-    dataChannels.forEach(channel => {
-        if (channel.readyState === 'open') {
-            channel.send(JSON.stringify({ 
-                type: 'game_over',
-                score: GameState.score,
-                victory: !!isVictory
-            }));
+    GameState.victory = !!isVictory || isMp;
+
+    // Guardar el puntaje más alto en el Hall of Fame
+    saveRanking(winner.score, winner.nickname);
+
+    // Notificar individualmente a cada controlador conectado con su puntaje y posición
+    const notifiedIds = new Set();
+    ranked.forEach((p, idx) => {
+        if (p.playerId != null) {
+            const ch = dataChannels.get(p.playerId);
+            if (ch && ch.readyState === 'open') {
+                try {
+                    ch.send(JSON.stringify({
+                        type: 'game_over',
+                        score: p.score,
+                        rank: idx + 1,
+                        totalPlayers: ranked.length,
+                        winnerName: winner.nickname,
+                        victory: (idx === 0 && isMp) || !!isVictory
+                    }));
+                    notifiedIds.add(p.playerId);
+                } catch (_) {}
+            }
+        }
+    });
+
+    // Fallback para cualquier canal abierto no incluido en ranked
+    dataChannels.forEach((ch, pid) => {
+        if (!notifiedIds.has(pid) && ch && ch.readyState === 'open') {
+            try {
+                ch.send(JSON.stringify({
+                    type: 'game_over',
+                    score: winner.score,
+                    rank: 1,
+                    totalPlayers: ranked.length,
+                    winnerName: winner.nickname,
+                    victory: !!isVictory
+                }));
+            } catch (_) {}
         }
     });
 
     if (gameOverOverlay) {
         const titleEl = gameOverOverlay.querySelector('h2');
-        if (titleEl) {
-            titleEl.innerHTML = isVictory ? '¡FELICITACIONES!<br>¡GANASTE!' : 'GAME OVER';
-            titleEl.style.color = isVictory ? '#3dff8a' : '';
+        if (isMp) {
+            if (titleEl) {
+                titleEl.innerHTML = `🏆 ¡${escapeHtml(winner.nickname)} GANA!`;
+                titleEl.style.color = winner.color;
+            }
+            if (mpPodiumContainer && mpPodiumList) {
+                const medals = ['🥇 1°', '🥈 2°', '🥉 3°', '4°'];
+                mpPodiumList.innerHTML = ranked.map((p, idx) =>
+                    `<li class="podium-row" style="color:${p.color};">
+                        <span class="podium-left"><span>${medals[idx] || (idx + 1) + '°'}</span> <span>${p.palette.tag} ${escapeHtml(p.nickname.substring(0, 8))}</span></span>
+                        <span class="podium-score">${p.score.toString().padStart(3, '0')}</span>
+                    </li>`
+                ).join('');
+                mpPodiumContainer.classList.remove('hidden');
+            }
+        } else {
+            if (titleEl) {
+                titleEl.innerHTML = isVictory ? '¡FELICITACIONES!<br>¡GANASTE!' : 'GAME OVER';
+                titleEl.style.color = isVictory ? '#3dff8a' : '';
+            }
+            if (mpPodiumContainer) mpPodiumContainer.classList.add('hidden');
         }
-        gameOverOverlay.classList.toggle('victory-mode', !!isVictory);
+        gameOverOverlay.classList.toggle('victory-mode', !!isVictory || isMp);
         gameOverOverlay.classList.remove('hidden');
     }
 
+    const resetDelayMs = isMp ? 5000 : 3000;
     if (window.resetTimeout) clearTimeout(window.resetTimeout);
     window.resetTimeout = setTimeout(() => {
         if (!GameState.gameRunning && !GameState.adPlaying) {
@@ -2198,25 +2721,31 @@ function gameOver(isVictory = false) {
             if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
             resetSignaling();
         }
-    }, 3000);
+    }, resetDelayMs);
 }
 
-function startGame() {
+// Alias retrocompatible
+function gameOver(isVictory = false) {
+    endMatch(isVictory);
+}
+
+function startGame(roster = null) {
     if (GameState.isRespawning) return;
 
+    stopLobby();
     stopAttractMode();
     if (window.resetTimeout) {
         clearTimeout(window.resetTimeout);
         window.resetTimeout = null;
     }
 
-    init();
+    init(roster);
     GameState.isDemo = false;
     GameState.adPlaying = false;
     GameState.paused = false;
     GameState.gameOver = false;
-    GameState.lives = 3;
-    GameState.isInvulnerable = false;
+    GameState.victory = false;
+    GameState.lives = 1;
     updateLivesDisplay();
     GameState.gameRunning = true;
     GameState.running = true;
@@ -2230,7 +2759,7 @@ function startGame() {
     if (waitingOverlay) waitingOverlay.classList.add('hidden');
     if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
 
-    if (playerNickElement) {
+    if (playerNickElement && !GameState.isMultiplayer) {
         const nick = (!GameState.currentNickname || GameState.currentNickname === 'Player' || GameState.currentNickname === 'DEMO')
             ? 'VIPER'
             : GameState.currentNickname;
@@ -2257,26 +2786,41 @@ window.addEventListener('keydown', (e) => {
 
     const key = e.key.toLowerCase();
 
-    // Si está en modo demo, pausa o game over, Espacio/Enter inicia la partida real
+    // Si está en lobby, Espacio/Enter inicia la partida multijugador inmediatamente
+    if (GameState.inLobby) {
+        if (key === ' ' || key === 'enter') {
+            e.preventDefault();
+            startMatchFromLobby();
+        }
+        return;
+    }
+
+    // Si está en modo demo, pausa o game over, Espacio/Enter/Flechas/WASD inicia partida local 1P
     if (GameState.isDemo || !GameState.gameRunning || GameState.gameOver) {
         if ([' ', 'enter', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(key)) {
             e.preventDefault();
             GameState.currentNickname = 'VIPER';
             playPreGameAdThenStart('VIPER', () => {
                 startGame();
-                if (['arrowup', 'w'].includes(key) && GameState.dy !== 1) { GameState.nextDx = 0; GameState.nextDy = -1; }
-                if (['arrowdown', 's'].includes(key) && GameState.dy !== -1) { GameState.nextDx = 0; GameState.nextDy = 1; }
-                if (['arrowleft', 'a'].includes(key) && GameState.dx !== 1) { GameState.nextDx = -1; GameState.nextDy = 0; }
-                if (['arrowright', 'd'].includes(key) && GameState.dx !== -1) { GameState.nextDx = 1; GameState.nextDy = 0; }
+                const p1 = GameState.snakes[0];
+                if (p1) {
+                    if (['arrowup', 'w'].includes(key)) setSnakeDirection(p1, 0, -1);
+                    if (['arrowdown', 's'].includes(key)) setSnakeDirection(p1, 0, 1);
+                    if (['arrowleft', 'a'].includes(key)) setSnakeDirection(p1, -1, 0);
+                    if (['arrowright', 'd'].includes(key)) setSnakeDirection(p1, 1, 0);
+                }
             });
             return;
         }
     }
 
-    if (['arrowup', 'w'].includes(key) && GameState.dy !== 1) { GameState.nextDx = 0; GameState.nextDy = -1; }
-    if (['arrowdown', 's'].includes(key) && GameState.dy !== -1) { GameState.nextDx = 0; GameState.nextDy = 1; }
-    if (['arrowleft', 'a'].includes(key) && GameState.dx !== 1) { GameState.nextDx = -1; GameState.nextDy = 0; }
-    if (['arrowright', 'd'].includes(key) && GameState.dx !== -1) { GameState.nextDx = 1; GameState.nextDy = 0; }
+    const p1 = GameState.snakes[0];
+    if (p1 && p1.alive) {
+        if (['arrowup', 'w'].includes(key)) setSnakeDirection(p1, 0, -1);
+        if (['arrowdown', 's'].includes(key)) setSnakeDirection(p1, 0, 1);
+        if (['arrowleft', 'a'].includes(key)) setSnakeDirection(p1, -1, 0);
+        if (['arrowright', 'd'].includes(key)) setSnakeDirection(p1, 1, 0);
+    }
 });
 
 [mainScreen, gameOverOverlay].forEach(el => {
@@ -2284,6 +2828,10 @@ window.addEventListener('keydown', (e) => {
         el.addEventListener('click', () => {
             if (GameState.adPlaying) return;
             if (audio.init) audio.init();
+            if (GameState.inLobby) {
+                startMatchFromLobby();
+                return;
+            }
             if ((GameState.isDemo || !GameState.gameRunning || GameState.gameOver) && !GameState.isRespawning) {
                 GameState.currentNickname = 'VIPER';
                 playPreGameAdThenStart('VIPER', () => startGame());
@@ -2334,7 +2882,7 @@ function initDomAndAttract() {
     updateQrCode();
     autoScale();
     loadRanking();
-    if (!GameState.isDemo && !GameState.gameRunning && !GameState.adPlaying) {
+    if (!GameState.isDemo && !GameState.gameRunning && !GameState.adPlaying && !GameState.inLobby) {
         startAttractMode();
     }
 
@@ -2353,7 +2901,7 @@ function initDomAndAttract() {
     if (qrPanel) {
         qrPanel.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (GameState.adPlaying) return;
+            if (GameState.adPlaying || GameState.inLobby) return;
             audio.init();
             GameState.currentNickname = 'VIPER';
             playPreGameAdThenStart('VIPER', () => startGame());

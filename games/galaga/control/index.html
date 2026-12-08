@@ -6,7 +6,7 @@
     <title>Galaga Clon Control</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=21">
+    <link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
     <div id="status">Conectando...</div>
@@ -71,7 +71,22 @@
         <p class="small">Vuelve a escanear el código QR para jugar de nuevo.</p>
     </div>
 
+    <!-- Pantalla de Lobby Multijugador (1-4P) -->
+    <div id="lobby-screen" class="welcome-container" style="display: none;">
+        <div class="header-logo">
+            <h1>GALAGA<span>CLON</span></h1>
+        </div>
+        <div id="lobby-player-badge" class="lobby-player-badge">JUGADOR 1</div>
+        <div class="lobby-countdown-box">
+            INICIANDO EN: <span id="lobby-countdown">15s</span>
+        </div>
+        <div id="lobby-players-list" class="lobby-players-list"></div>
+        <button id="start-match-btn" class="start-match-btn" style="display: none;">▶ INICIAR PARTIDA AHORA</button>
+        <p id="lobby-wait-hint" class="footer-hint" style="margin-top: 4px;">Esperando a más pilotos o inicio del host...</p>
+    </div>
+
     <div class="joystick-container" id="joystick-container" style="display: none;">
+        <div id="player-slot-badge" class="player-slot-badge" style="display: none;">P1</div>
         <div class="trackpad-container" id="trackpad-container">
             <div class="trackpad-track">
                 <div class="trackpad-indicator" id="trackpad-indicator"></div>
@@ -101,6 +116,6 @@
 
     <script src="config.js?v=4"></script>
     <script src="reward.js"></script>
-    <script src="script.js?v=24"></script>
+    <script src="script.js?v=25"></script>
 </body>
 </html>

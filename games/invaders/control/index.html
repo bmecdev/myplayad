@@ -6,7 +6,7 @@
     <title>Space Invaders Clon Control</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20">
+    <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
     <div id="status">Conectando...</div>
@@ -19,9 +19,9 @@
         
         <div class="input-group">
             <p class="welcome-text">¡Bienvenido! Ingresa tu Nickname para empezar a jugar.</p>
-            <input type="text" id="nickname-input" placeholder="TU NOMBRE" maxlength="10">
+            <input type="text" id="nickname-input" placeholder="Escribe tu apodo..." maxlength="10" autocomplete="off">
             <input type="text" id="room-input" style="display: none;">
-            <button id="connect-btn">EMPEZAR A JUGAR</button>
+            <button id="connect-btn" disabled>EMPEZAR A JUGAR</button>
         </div>
         
         <p class="footer-hint">Desliza horizontalmente para moverte cuando esté conectado.</p>
@@ -72,7 +72,20 @@
         <p class="small">Vuelve a escanear el código QR para jugar de nuevo.</p>
     </div>
 
+    <!-- Sala de Espera Multijugador (1-4P) -->
+    <div id="lobby-screen" class="welcome-container" style="display: none;">
+        <div class="header-logo">
+            <h1>SALA<span>ARCADE</span></h1>
+        </div>
+        <div id="lobby-player-badge" class="player-slot-badge">JUGADOR 1</div>
+        <div id="lobby-countdown" class="lobby-countdown-text">INICIO EN 15s</div>
+        <div id="lobby-players-list" class="lobby-players-list"></div>
+        <button id="start-now-btn" class="start-now-btn" style="display: none;">▶ INICIAR PARTIDA AHORA</button>
+        <p id="lobby-wait-hint" class="footer-hint" style="margin-top: 6px;">Esperando a otros jugadores o al inicio del anfitrión...</p>
+    </div>
+
     <div class="joystick-container" id="joystick-container" style="display: none;">
+        <div id="player-hud-badge" class="player-hud-badge" style="display: none;">P1</div>
         <div class="trackpad-container" id="trackpad-container">
             <div class="trackpad-track">
                 <div class="trackpad-indicator" id="trackpad-indicator"></div>
@@ -102,6 +115,6 @@
 
     <script src="config.js"></script>
     <script src="reward.js"></script>
-    <script src="script.js?v=23"></script>
+    <script src="script.js?v=24"></script>
 </body>
 </html>

@@ -3,7 +3,8 @@
   "slug": "invaders",
   "icon": "👾",
   "genre": "Fixed Shooter",
-  "description": "Defensa de la Tierra contra oleadas alienígenas descendentes con búnkeres de protección destructibles.",
-  "controls": "Botones de dirección y disparo láser táctil / Flechas y Espacio"
+  "maxPlayers": 4,
+  "description": "Defensa cooperativa de la Tierra para 1-4 jugadores contra oleadas alienígenas descendentes con búnkeres destructibles y podio en vivo.",
+  "controls": "Botones de dirección y disparo láser táctil (1-4 jugadores) / Flechas y Espacio"
 }
 

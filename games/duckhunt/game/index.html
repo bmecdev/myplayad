@@ -6,7 +6,7 @@
     <title>Duck Hunt - Retro Arcade NES</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
     <div class="container">
@@ -41,6 +41,9 @@
                     </div>
                 </div>
 
+                <!-- Barra de Puntuación Multijugador (visible con 2-4 jugadores) -->
+                <div id="mp-score-bar" class="mp-score-bar hidden"></div>
+
                 <div class="canvas-wrapper">
                     <canvas id="gameCanvas" width="400" height="320"></canvas>
                 </div>
@@ -50,6 +53,10 @@
                     <div class="overlay-content">
                         <h2 id="game-over-title" class="blink">GAME OVER</h2>
                         <p id="game-over-subtitle" class="sub-msg">FIN DE LA TEMPORADA DE CAZA</p>
+                        <div id="mp-podium" class="mp-podium hidden">
+                            <h3>PODIO DE CAZADORES</h3>
+                            <ul id="mp-podium-list"></ul>
+                        </div>
                         <div id="ranking-container">
                             <h3>HALL OF FAME</h3>
                             <ul id="ranking-list"></ul>
@@ -74,9 +81,24 @@
                 <!-- Overlay de Modo Atracción & QR en Esquina -->
                 <div id="waiting-overlay">
                     <!-- Banner Superior de Modo Demostración -->
-                    <div class="attract-banner">
+                    <div class="attract-banner" id="attract-banner">
                         <span class="attract-live-dot">●</span>
-                        <span class="attract-text">ESCANEA Y JUEGA <span class="highlight">GRATIS</span></span>
+                        <span class="attract-text">ESCANEA Y JUEGA <span class="highlight">1-4P</span></span>
+                    </div>
+
+                    <!-- Panel de Lobby Multijugador (1-4 Jugadores junto al QR) -->
+                    <div id="lobby-panel" class="lobby-panel hidden">
+                        <div class="lobby-header">
+                            <span class="lobby-title">🦆 SALA MULTIJUGADOR</span>
+                            <span id="lobby-countdown" class="lobby-countdown">INICIO: 15s</span>
+                        </div>
+                        <div class="lobby-slots" id="lobby-slots">
+                            <div class="lobby-slot empty" data-slot="0"><span class="slot-tag" style="color:#3dff8a;border-color:#3dff8a;">P1</span><span class="slot-name">ESCANEA QR...</span></div>
+                            <div class="lobby-slot empty" data-slot="1"><span class="slot-tag" style="color:#ffb703;border-color:#ffb703;">P2</span><span class="slot-name">ESCANEA QR...</span></div>
+                            <div class="lobby-slot empty" data-slot="2"><span class="slot-tag" style="color:#00e5ff;border-color:#00e5ff;">P3</span><span class="slot-name">ESCANEA QR...</span></div>
+                            <div class="lobby-slot empty" data-slot="3"><span class="slot-tag" style="color:#ff4d94;border-color:#ff4d94;">P4</span><span class="slot-name">ESCANEA QR...</span></div>
+                        </div>
+                        <div class="lobby-hint">ESCANEA EL QR PARA UNIRTE • P1 PUEDE INICIAR YA</div>
                     </div>
 
                     <!-- Solo Código QR en la Esquina -->
@@ -98,8 +120,8 @@
 
     <!-- Scripts -->
     <script src="qrcode.min.js"></script>
-    <script src="config.js?v=2"></script>
-    <script src="script.js?v=9"></script>
+    <script src="config.js?v=3"></script>
+    <script src="script.js?v=10"></script>
 </body>
 </html>
 

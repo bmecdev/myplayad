@@ -4,7 +4,15 @@
 
 const statusEl = document.getElementById('status');
 const roomSelection = document.getElementById('room-selection');
+const lobbyScreen = document.getElementById('lobby-screen');
+const lobbyPlayerBadge = document.getElementById('lobby-player-badge');
+const lobbyCountdownEl = document.getElementById('lobby-countdown');
+const lobbyPlayersList = document.getElementById('lobby-players-list');
+const lobbyStartBtn = document.getElementById('lobby-start-btn');
+const lobbyWaitHint = document.getElementById('lobby-wait-hint');
 const gameContainer = document.getElementById('game-container');
+const controlHud = document.getElementById('control-hud');
+const hudPlayerBadge = document.getElementById('hud-player-badge');
 const thanksScreen = document.getElementById('thanks-screen');
 const adWaitingScreen = document.getElementById('ad-waiting-screen');
 const adPilotBadge = document.getElementById('ad-pilot-badge');
@@ -15,6 +23,7 @@ const hudAmmo = document.getElementById('hud-ammo');
 const aimPad = document.getElementById('aim-pad');
 const reticle = document.getElementById('reticle');
 const fireBtn = document.getElementById('fire-btn');
+const finalRankBadge = document.getElementById('final-rank-badge');
 const finalScoreText = document.getElementById('final-score-text');
 const audioBtn = document.getElementById('audio-btn');
 const hudLevel = document.getElementById('hud-level');
@@ -22,6 +31,34 @@ const hudLives = document.getElementById('hud-lives');
 const thanksIcon = document.getElementById('thanks-icon');
 const thanksTitle = document.getElementById('thanks-title');
 const thanksSubtitle = document.getElementById('thanks-subtitle');
+
+const PLAYER_COLORS = ['#3dff8a', '#ffb703', '#00e5ff', '#ff4d94'];
+let mySlot = 0;
+let myColor = PLAYER_COLORS[0];
+
+function applyPlayerTheme(slot, color) {
+    if (typeof slot === 'number' && slot >= 0 && slot <= 3) {
+        mySlot = slot;
+    }
+    myColor = color || PLAYER_COLORS[mySlot] || '#3dff8a';
+    document.documentElement.style.setProperty('--player-color', myColor);
+    if (hudPlayerBadge) {
+        hudPlayerBadge.textContent = `P${mySlot + 1}`;
+        hudPlayerBadge.style.background = myColor;
+    }
+    if (hudNick) hudNick.style.color = myColor;
+    if (controlHud) controlHud.style.borderColor = myColor;
+    if (aimPad) aimPad.style.borderColor = myColor;
+}
+
+if (lobbyStartBtn) {
+    lobbyStartBtn.addEventListener('click', () => {
+        mobileAudio.init();
+        if (dataChannel && dataChannel.readyState === 'open') {
+            try { dataChannel.send(JSON.stringify({ type: 'start_game' })); } catch (_) {}
+        }
+    });
+}
 
 // ==============================================================================
 // AUDIO SINTETIZADO WEB AUDIO API PARA SMARTPHONE (NES DUCK HUNT)
@@ -410,6 +447,7 @@ document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'hidden' && (dataChannel || socket || pc)) {
                 notifyControllerLeave();
                 if (gameContainer) gameContainer.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 if (adWaitingScreen) adWaitingScreen.style.display = 'none';
                 if (roomSelection && (!thanksScreen || thanksScreen.style.display === 'none' || thanksScreen.style.display === '')) {
                     roomSelection.style.display = 'flex';
@@ -517,9 +555,10 @@ function initSignaling() {
                 if (data.type === 'pong') return;
                 if (data.type === 'error') {
                     if (data.message === 'SALA_OCUPADA' || data.message === 'SALA_LLENA') {
-                        statusEl.textContent = 'SALA OCUPADA - INTENTA MÁS TARDE';
+                        statusEl.textContent = 'SALA LLENA (MÁX. 4 JUGADORES)';
                         statusEl.style.color = '#ffb703';
-                        alert('Esta sala ya tiene un cazador conectado.');
+                        connectBtn.disabled = false;
+                        alert('Esta sala ya está llena (máximo 4 jugadores).');
                     }
                     return;
                 }
@@ -634,11 +673,49 @@ async function setupWebRTC() {
                 }
                 return;
             }
-            if (msg.type === 'ad_playing') {
+            if (msg.type === 'lobby_update') {
+                isAdPlaying = false;
+                applyPlayerTheme(msg.slot, msg.color);
+                roomSelection.style.display = 'none';
+                if (gameContainer) gameContainer.style.display = 'none';
+                if (adWaitingScreen) adWaitingScreen.style.display = 'none';
+                if (thanksScreen) thanksScreen.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'flex';
+
+                statusEl.textContent = `SALA DE ESPERA • JUGADOR ${mySlot + 1}`;
+                statusEl.style.color = myColor;
+
+                if (lobbyPlayerBadge) {
+                    lobbyPlayerBadge.textContent = `JUGADOR ${mySlot + 1}`;
+                    lobbyPlayerBadge.style.borderColor = myColor;
+                    lobbyPlayerBadge.style.color = myColor;
+                }
+                if (lobbyCountdownEl && typeof msg.countdown === 'number') {
+                    lobbyCountdownEl.textContent = `INICIO AUTOMÁTICO EN ${Math.max(0, msg.countdown)}s`;
+                }
+                if (lobbyPlayersList && Array.isArray(msg.players)) {
+                    lobbyPlayersList.innerHTML = '';
+                    msg.players.forEach((p) => {
+                        const li = document.createElement('li');
+                        li.style.borderColor = p.color || '#3dff8a';
+                        li.innerHTML = `<span><span class="p-tag" style="color:${p.color}">${p.label || `P${p.slot + 1}`}</span>${p.nickname}</span>${p.isHost ? '<span class="p-host">HOST</span>' : ''}`;
+                        lobbyPlayersList.appendChild(li);
+                    });
+                }
+                if (lobbyStartBtn) {
+                    lobbyStartBtn.style.display = msg.isHost ? 'block' : 'none';
+                }
+                if (lobbyWaitHint) {
+                    lobbyWaitHint.textContent = msg.isHost
+                        ? 'Puedes iniciar ahora o esperar a más cazadores (máx. 4).'
+                        : 'Esperando a que P1 inicie o termine la cuenta regresiva...';
+                }
+            } else if (msg.type === 'ad_playing') {
                 isAdPlaying = true;
                 statusEl.textContent = '📺 MIRA LA PANTALLA';
                 statusEl.style.color = '#ffb703';
                 roomSelection.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 if (adWaitingScreen) {
                     adWaitingScreen.style.display = 'flex';
                     if (adPilotBadge && (msg.nickname || playerNickname)) {
@@ -648,14 +725,16 @@ async function setupWebRTC() {
                 if (gameContainer) gameContainer.style.display = 'none';
             } else if (msg.type === 'game_start') {
                 isAdPlaying = false;
-                statusEl.textContent = 'ZAPPER CONECTADO';
-                statusEl.style.color = '#3dff8a';
+                applyPlayerTheme(typeof msg.slot === 'number' ? msg.slot : mySlot, msg.color || myColor);
+                statusEl.textContent = `ZAPPER P${mySlot + 1} CONECTADO`;
+                statusEl.style.color = myColor;
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 if (adWaitingScreen) adWaitingScreen.style.display = 'none';
                 roomSelection.style.display = 'none';
                 if (gameContainer) gameContainer.style.display = 'flex';
                 if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
             } else if (msg.type === 'ammo') {
-                updateAmmoHUD(msg.count);
+                updateAmmoHUD(msg.count, msg.maxAmmo);
             } else if (msg.type === 'state') {
                 if (msg.round) updateLevelHUD(msg.round);
                 if (typeof msg.lives !== 'undefined') updateLivesHUD(msg.lives);
@@ -670,28 +749,74 @@ async function setupWebRTC() {
                 }
             } else if (msg.type === 'game_over') {
                 isAdPlaying = false;
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
+                if (adWaitingScreen) adWaitingScreen.style.display = 'none';
                 gameContainer.style.display = 'none';
                 thanksScreen.style.display = 'flex';
-                statusEl.textContent = 'PARTIDA FINALIZADA';
-                if (thanksIcon) thanksIcon.textContent = '🐕';
-                if (thanksTitle) thanksTitle.textContent = '¡FIN DEL JUEGO!';
-                if (thanksSubtitle) thanksSubtitle.textContent = 'Agotaste tus 3 oportunidades. Escanea de nuevo el código QR en la pantalla arcade para volver a jugar.';
-                if (finalScoreText) {
-                    finalScoreText.textContent = `PUNTUACIÓN FINAL: ${msg.score || 0}`;
-                if (typeof checkAndDisplayReward === 'function') checkAndDisplayReward(msg.score || 0, 'duckhunt');
+
+                const isVictory = Boolean(msg.victory);
+                const totalPlayers = msg.totalPlayers || 1;
+                const rank = msg.rank || 1;
+                const score = msg.score || 0;
+
+                statusEl.textContent = isVictory ? '¡MISIÓN CUMPLIDA!' : 'PARTIDA FINALIZADA';
+                if (thanksIcon) {
+                    thanksIcon.textContent = (isVictory || (totalPlayers > 1 && rank === 1)) ? '🏆' : '🐕';
                 }
+                if (thanksTitle) {
+                    if (totalPlayers > 1 && rank === 1) {
+                        thanksTitle.textContent = '¡GANASTE LA CACERÍA!';
+                    } else if (isVictory) {
+                        thanksTitle.textContent = '¡HAS GANADO!';
+                    } else {
+                        thanksTitle.textContent = '¡FIN DEL JUEGO!';
+                    }
+                }
+                if (finalRankBadge) {
+                    if (totalPlayers > 1) {
+                        finalRankBadge.style.display = 'inline-block';
+                        finalRankBadge.textContent = `PUESTO #${rank} DE ${totalPlayers}`;
+                    } else {
+                        finalRankBadge.style.display = 'none';
+                    }
+                }
+                if (thanksSubtitle) {
+                    if (totalPlayers > 1) {
+                        thanksSubtitle.textContent = rank === 1
+                            ? `¡Eres el #1 entre ${totalPlayers} cazadores! Escanea el QR para otra ronda.`
+                            : `Ganador: ${msg.winnerName || 'P1'}. Escanea de nuevo el QR en la pantalla para volver a jugar.`;
+                    } else if (isVictory) {
+                        thanksSubtitle.textContent = '¡Felicitaciones Cazador! Llegaste al Nivel 4 con éxito. Escanea el código QR para jugar otra partida.';
+                    } else {
+                        thanksSubtitle.textContent = 'Agotaste tus 3 oportunidades. Escanea de nuevo el código QR en la pantalla arcade para volver a jugar.';
+                    }
+                }
+                if (finalScoreText) {
+                    finalScoreText.textContent = `PUNTUACIÓN FINAL: ${score}`;
+                }
+                if (typeof checkAndDisplayReward === 'function') checkAndDisplayReward(score, 'duckhunt');
             } else if (msg.type === 'victory') {
                 isAdPlaying = false;
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
+                if (adWaitingScreen) adWaitingScreen.style.display = 'none';
                 gameContainer.style.display = 'none';
                 thanksScreen.style.display = 'flex';
                 statusEl.textContent = '¡MISIÓN CUMPLIDA!';
                 if (thanksIcon) thanksIcon.textContent = '🏆';
                 if (thanksTitle) thanksTitle.textContent = '¡HAS GANADO!';
+                if (finalRankBadge) finalRankBadge.style.display = 'none';
                 if (thanksSubtitle) thanksSubtitle.textContent = '¡Felicitaciones Cazador! Llegaste al Nivel 4 con éxito. Escanea el código QR para jugar otra partida.';
                 if (finalScoreText) {
                     finalScoreText.textContent = `¡LLEGASTE AL NIVEL 4! • SCORE: ${msg.score || 0}`;
-                if (typeof checkAndDisplayReward === 'function') checkAndDisplayReward(msg.score || 0, 'duckhunt');
                 }
+                if (typeof checkAndDisplayReward === 'function') checkAndDisplayReward(msg.score || 0, 'duckhunt');
+            } else if (msg.type === 'error') {
+                statusEl.textContent = msg.message === 'SALA_LLENA' ? 'SALA LLENA (4/4)' : 'PARTIDA EN CURSO';
+                statusEl.style.color = '#ffb703';
+                if (gameContainer) gameContainer.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
+                roomSelection.style.display = 'flex';
+                connectBtn.disabled = false;
             }
         } catch (_) {}
     };
@@ -710,6 +835,7 @@ async function setupWebRTC() {
             statusEl.textContent = 'DESCONECTADO';
             if (thanksScreen.style.display === 'none' || thanksScreen.style.display === '') {
                 if (gameContainer) gameContainer.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 if (adWaitingScreen) adWaitingScreen.style.display = 'none';
                 roomSelection.style.display = 'flex';
             }
@@ -726,13 +852,14 @@ async function setupWebRTC() {
     }));
 }
 
-function updateAmmoHUD(count) {
+function updateAmmoHUD(count, maxAmmo = 3) {
     if (!hudAmmo) return;
+    const total = Math.max(count || 0, maxAmmo || 3);
     let bullets = '';
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < (count || 0); i++) {
         bullets += '● ';
     }
-    for (let i = count; i < 4; i++) {
+    for (let i = (count || 0); i < total; i++) {
         bullets += '○ ';
     }
     hudAmmo.textContent = bullets.trim();

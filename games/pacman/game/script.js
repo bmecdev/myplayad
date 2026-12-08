@@ -14,6 +14,14 @@ const rankingList = document.getElementById('ranking-list');
 const videoRankingList = document.getElementById('video-ranking-list');
 const qrContainer = document.getElementById('qrcode');
 const iceRouteElement = document.getElementById('ice-route');
+const mpHudBar = document.getElementById('mp-hud-bar');
+const lobbyPanel = document.getElementById('lobby-panel');
+const lobbySlotsEl = document.getElementById('lobby-slots');
+const lobbyCountdownBadge = document.getElementById('lobby-countdown-badge');
+const attractBanner = document.getElementById('attract-banner');
+const mpPodium = document.getElementById('mp-podium');
+const mpPodiumList = document.getElementById('mp-podium-list');
+const gameOverTitle = document.getElementById('game-over-title');
 
 const adVideoOverlay = document.getElementById('ad-video-overlay');
 const adVideoPlayer = document.getElementById('ad-video-player');
@@ -22,9 +30,21 @@ const adPilotName = document.getElementById('ad-pilot-name');
 let cachedAdVideoUrl = null;
 let adVideoPromise = null;
 
+// Paleta Oficial 1-4P (Pac-Man Multijugador)
+const PLAYER_COLORS = ['#ffdf2b', '#3dff8a', '#00e5ff', '#ff4d94'];
+const PLAYER_LABELS = ['P1', 'P2', 'P3', 'P4'];
+const PLAYER_SPAWNS = [
+    { col: 12, row: 14, dirX: -1, dirY: 0 }, // P1: spawn clásico inferior-centro
+    { col: 12, row: 18, dirX: 1, dirY: 0 },  // P2: corredor inferior simétrico
+    { col: 5, row: 4, dirX: 1, dirY: 0 },    // P3: corredor superior-izquierdo
+    { col: 19, row: 4, dirX: -1, dirY: 0 }   // P4: corredor superior-derecho
+];
+
 // WebRTC State (Declarado al inicio para acceso global en broadcastSFX)
 const peerConnections = new Map();
 const dataChannels = new Map();
+const pendingCandidates = new Map();
+const lobbyPlayers = new Map();
 let socket = null;
 
 const CANVAS_WIDTH = 200;
@@ -313,6 +333,10 @@ const BASE_MAZE = [
 const GameState = {
     running: false,
     isDemo: false,
+    inLobby: false,
+    lobbyCountdown: 15,
+    lobbyTimerId: null,
+    activeLobbyRoster: null,
     gameOver: false,
     adPlaying: false,
     paused: false,
@@ -328,22 +352,26 @@ const GameState = {
     // Maze grid copy for current level
     maze: [],
     dotsRemaining: 0,
+    dotsEatenThisLevel: 0,
     
-    // Oso Polar (Hero)
-    bear: {
+    // Bonus Fruit (spawns at center corridor col 12, row 12)
+    fruit: {
+        active: false,
         x: 12 * TILE_SIZE + 4,
-        y: 14 * TILE_SIZE + 4,
-        dirX: 0,
-        dirY: 0,
-        nextDirX: 0,
-        nextDirY: 0,
-        speed: 55, // px/s
-        mouthAngle: 0.2,
-        mouthOpening: true,
-        invulnerableTimer: 0
+        y: 12 * TILE_SIZE + 4,
+        timer: 0,
+        points: 200
     },
 
-    // The Coca-Cola Gang (Ghosts)
+    // Active Pac-Man Players (1 to 4 simultaneous)
+    players: [],
+
+    // Legacy alias pointing to players[0] for safety
+    get bear() {
+        return this.players[0] || null;
+    },
+
+    // The Ghosts (Osos Pardos)
     cokes: [],
 
     // Power Pellet Timer
@@ -351,6 +379,35 @@ const GameState = {
     cokesEatenInStreak: 0,
     scorePopups: []
 };
+
+function createPlayerEntity({ playerId, slot, nickname, color }) {
+    const safeSlot = Math.max(0, Math.min(3, slot || 0));
+    const sp = PLAYER_SPAWNS[safeSlot];
+    return {
+        playerId: playerId !== undefined ? playerId : 'local',
+        slot: safeSlot,
+        nickname: (nickname || `P${safeSlot + 1}`).toUpperCase().substring(0, 10),
+        color: color || PLAYER_COLORS[safeSlot],
+        x: sp.col * TILE_SIZE + 4,
+        y: sp.row * TILE_SIZE + 4,
+        spawnX: sp.col * TILE_SIZE + 4,
+        spawnY: sp.row * TILE_SIZE + 4,
+        spawnDirX: sp.dirX,
+        spawnDirY: sp.dirY,
+        dirX: sp.dirX,
+        dirY: sp.dirY,
+        nextDirX: sp.dirX,
+        nextDirY: sp.dirY,
+        speed: 55, // px/s
+        lives: 3,
+        score: 0,
+        alive: true,
+        disconnected: false,
+        invulnerableTimer: 1.5,
+        mouthAngle: 0.2,
+        mouthOpening: true
+    };
+}
 
 function initCokes() {
     return [
@@ -444,8 +501,11 @@ function loadMaze() {
     }
 }
 
-function startNewGame() {
+function startNewGame(roster = null) {
     stopAttractMode();
+    stopLobbyTimer();
+    exitLobbyUI();
+    GameState.inLobby = false;
     GameState.isDemo = false;
     GameState.adPlaying = false;
     GameState.paused = false;
@@ -454,12 +514,30 @@ function startNewGame() {
         try { window.parent.postMessage({ type: 'GAME_PLAY_START' }, '*'); } catch (_) {}
     }
 
+    let playerConfigs = Array.isArray(roster) && roster.length > 0 ? roster : null;
+    if (!playerConfigs && lobbyPlayers.size > 0) {
+        playerConfigs = Array.from(lobbyPlayers.values()).sort((a, b) => a.slot - b.slot);
+    }
+    if (!playerConfigs || playerConfigs.length === 0) {
+        playerConfigs = [{
+            playerId: 'local',
+            slot: 0,
+            nickname: GameState.currentNickname || 'PACMAN',
+            color: PLAYER_COLORS[0]
+        }];
+    }
+
+    GameState.players = playerConfigs.map(cfg => createPlayerEntity(cfg));
+    GameState.currentNickname = GameState.players[0].nickname;
     GameState.score = 0;
     GameState.lives = 3;
     GameState.level = 1;
     GameState.gameOver = false;
     GameState.running = true;
     GameState.scorePopups = [];
+    GameState.dotsEatenThisLevel = 0;
+    GameState.fruit.active = false;
+    GameState.fruit.timer = 0;
     
     loadMaze();
     resetRoundPositions();
@@ -471,14 +549,22 @@ function startNewGame() {
     updateUI();
 }
 
+function resetPlayerToSpawn(p, invulnSeconds = 1.5) {
+    p.x = p.spawnX;
+    p.y = p.spawnY;
+    p.dirX = p.spawnDirX;
+    p.dirY = p.spawnDirY;
+    p.nextDirX = p.spawnDirX;
+    p.nextDirY = p.spawnDirY;
+    p.invulnerableTimer = invulnSeconds;
+}
+
 function resetRoundPositions() {
-    GameState.bear.x = 12 * TILE_SIZE + 4;
-    GameState.bear.y = 14 * TILE_SIZE + 4;
-    GameState.bear.dirX = -1; // Oso inicia moviéndose hacia la izquierda
-    GameState.bear.dirY = 0;
-    GameState.bear.nextDirX = -1;
-    GameState.bear.nextDirY = 0;
-    GameState.bear.invulnerableTimer = 1.5;
+    GameState.players.forEach(p => {
+        if (p.alive) {
+            resetPlayerToSpawn(p, 1.5);
+        }
+    });
 
     GameState.cokes = initCokes();
     GameState.frightenedTimer = 0;
@@ -507,125 +593,138 @@ function isWall(tileX, tileY, isGhost = false, isEaten = false) {
     return false;
 }
 
-function updateBear(dt) {
-    const bear = GameState.bear;
+function updateSinglePlayer(p, dt) {
+    if (!p || !p.alive) return;
 
-    if (bear.invulnerableTimer > 0) {
-        bear.invulnerableTimer -= dt;
+    if (p.invulnerableTimer > 0) {
+        p.invulnerableTimer -= dt;
     }
 
-    const currentTileX = Math.floor(bear.x / TILE_SIZE);
-    const currentTileY = Math.floor(bear.y / TILE_SIZE);
+    const currentTileX = Math.floor(p.x / TILE_SIZE);
+    const currentTileY = Math.floor(p.y / TILE_SIZE);
     const centerX = currentTileX * TILE_SIZE + 4;
     const centerY = currentTileY * TILE_SIZE + 4;
 
     // Immediate 180 reverse in corridor
-    if (bear.nextDirX !== 0 && bear.nextDirX === -bear.dirX) {
-        bear.dirX = bear.nextDirX;
-        bear.dirY = 0;
-        bear.nextDirX = 0;
-    } else if (bear.nextDirY !== 0 && bear.nextDirY === -bear.dirY) {
-        bear.dirY = bear.nextDirY;
-        bear.dirX = 0;
-        bear.nextDirY = 0;
+    if (p.nextDirX !== 0 && p.nextDirX === -p.dirX) {
+        p.dirX = p.nextDirX;
+        p.dirY = 0;
+        p.nextDirX = 0;
+    } else if (p.nextDirY !== 0 && p.nextDirY === -p.dirY) {
+        p.dirY = p.nextDirY;
+        p.dirX = 0;
+        p.nextDirY = 0;
     }
 
     // If stopped, try queued direction
-    if (bear.dirX === 0 && bear.dirY === 0) {
-        const tryX = bear.nextDirX;
-        const tryY = bear.nextDirY;
+    if (p.dirX === 0 && p.dirY === 0) {
+        const tryX = p.nextDirX;
+        const tryY = p.nextDirY;
         if (tryX !== 0 || tryY !== 0) {
             if (!isWall(currentTileX + tryX, currentTileY + tryY)) {
-                bear.dirX = tryX;
-                bear.dirY = tryY;
-                bear.nextDirX = 0;
-                bear.nextDirY = 0;
+                p.dirX = tryX;
+                p.dirY = tryY;
+                p.nextDirX = 0;
+                p.nextDirY = 0;
             }
         }
     }
 
-    const step = bear.speed * dt;
+    const step = p.speed * dt;
 
-    if (bear.dirX !== 0) {
-        bear.y = centerY;
-        const prevX = bear.x;
-        bear.x += bear.dirX * step;
+    if (p.dirX !== 0) {
+        p.y = centerY;
+        const prevX = p.x;
+        p.x += p.dirX * step;
 
-        const crossed = (bear.dirX > 0 && prevX < centerX && bear.x >= centerX) ||
-                        (bear.dirX < 0 && prevX > centerX && bear.x <= centerX);
+        const crossed = (p.dirX > 0 && prevX < centerX && p.x >= centerX) ||
+                        (p.dirX < 0 && prevX > centerX && p.x <= centerX);
 
         if (crossed) {
-            if (bear.nextDirY !== 0 && !isWall(currentTileX, currentTileY + bear.nextDirY)) {
-                bear.x = centerX;
-                bear.dirY = bear.nextDirY;
-                bear.dirX = 0;
-                bear.nextDirX = 0;
+            if (p.nextDirY !== 0 && !isWall(currentTileX, currentTileY + p.nextDirY)) {
+                p.x = centerX;
+                p.dirY = p.nextDirY;
+                p.dirX = 0;
+                p.nextDirX = 0;
             }
         }
 
-        const nextTileX = currentTileX + bear.dirX;
+        const nextTileX = currentTileX + p.dirX;
         if (isWall(nextTileX, currentTileY)) {
-            if ((bear.dirX > 0 && bear.x >= centerX) || (bear.dirX < 0 && bear.x <= centerX)) {
-                bear.x = centerX;
-                bear.dirX = 0;
+            if ((p.dirX > 0 && p.x >= centerX) || (p.dirX < 0 && p.x <= centerX)) {
+                p.x = centerX;
+                p.dirX = 0;
             }
         }
-    } else if (bear.dirY !== 0) {
-        bear.x = centerX;
-        const prevY = bear.y;
-        bear.y += bear.dirY * step;
+    } else if (p.dirY !== 0) {
+        p.x = centerX;
+        const prevY = p.y;
+        p.y += p.dirY * step;
 
-        const crossed = (bear.dirY > 0 && prevY < centerY && bear.y >= centerY) ||
-                        (bear.dirY < 0 && prevY > centerY && bear.y <= centerY);
+        const crossed = (p.dirY > 0 && prevY < centerY && p.y >= centerY) ||
+                        (p.dirY < 0 && prevY > centerY && p.y <= centerY);
 
         if (crossed) {
-            if (bear.nextDirX !== 0 && !isWall(currentTileX + bear.nextDirX, currentTileY)) {
-                bear.y = centerY;
-                bear.dirX = bear.nextDirX;
-                bear.dirY = 0;
-                bear.nextDirX = 0;
+            if (p.nextDirX !== 0 && !isWall(currentTileX + p.nextDirX, currentTileY)) {
+                p.y = centerY;
+                p.dirX = p.nextDirX;
+                p.dirY = 0;
+                p.nextDirX = 0;
             }
         }
 
-        const nextTileY = currentTileY + bear.dirY;
+        const nextTileY = currentTileY + p.dirY;
         if (isWall(currentTileX, nextTileY)) {
-            if ((bear.dirY > 0 && bear.y >= centerY) || (bear.dirY < 0 && bear.y <= centerY)) {
-                bear.y = centerY;
-                bear.dirY = 0;
+            if ((p.dirY > 0 && p.y >= centerY) || (p.dirY < 0 && p.y <= centerY)) {
+                p.y = centerY;
+                p.dirY = 0;
             }
         }
     }
 
     // Mouth chomp animation
-    if (bear.dirX !== 0 || bear.dirY !== 0) {
-        if (bear.mouthOpening) {
-            bear.mouthAngle += dt * 7;
-            if (bear.mouthAngle >= 0.5) bear.mouthOpening = false;
+    if (p.dirX !== 0 || p.dirY !== 0) {
+        if (p.mouthOpening) {
+            p.mouthAngle += dt * 7;
+            if (p.mouthAngle >= 0.5) p.mouthOpening = false;
         } else {
-            bear.mouthAngle -= dt * 7;
-            if (bear.mouthAngle <= 0.05) bear.mouthOpening = true;
+            p.mouthAngle -= dt * 7;
+            if (p.mouthAngle <= 0.05) p.mouthOpening = true;
         }
     }
 
     // Side tunnel wrap
-    if (bear.x < -4) bear.x = CANVAS_WIDTH + 2;
-    if (bear.x > CANVAS_WIDTH + 4) bear.x = -2;
+    if (p.x < -4) p.x = CANVAS_WIDTH + 2;
+    if (p.x > CANVAS_WIDTH + 4) p.x = -2;
+
+    // Eat bonus fruit
+    if (GameState.fruit.active && Math.hypot(p.x - GameState.fruit.x, p.y - GameState.fruit.y) < 7) {
+        GameState.fruit.active = false;
+        p.score += GameState.fruit.points;
+        audio.playCatchBear();
+        addScorePopup(GameState.fruit.x, GameState.fruit.y, `+${GameState.fruit.points}`, p.color);
+        updateUI();
+    }
 
     // Eat dots
-    const finalTileX = Math.floor(bear.x / TILE_SIZE);
-    const finalTileY = Math.floor(bear.y / TILE_SIZE);
+    const finalTileX = Math.floor(p.x / TILE_SIZE);
+    const finalTileY = Math.floor(p.y / TILE_SIZE);
     if (finalTileX >= 0 && finalTileX < COLS && finalTileY >= 0 && finalTileY < ROWS) {
         const tile = GameState.maze[finalTileY][finalTileX];
         if (tile === 2) {
             GameState.maze[finalTileY][finalTileX] = 0;
-            GameState.score += 10;
+            p.score += 10;
             GameState.dotsRemaining--;
+            GameState.dotsEatenThisLevel++;
+            maybeSpawnFruit();
             audio.playChomp();
             checkStageProgress();
         } else if (tile === 3) {
             GameState.maze[finalTileY][finalTileX] = 0;
-            GameState.score += 50;
+            p.score += 50;
             GameState.dotsRemaining--;
+            GameState.dotsEatenThisLevel++;
+            maybeSpawnFruit();
             GameState.frightenedTimer = 7.0;
             GameState.cokesEatenInStreak = 0;
             GameState.cokes.forEach(c => {
@@ -641,6 +740,30 @@ function updateBear(dt) {
             audio.playPowerChomp();
             checkStageProgress();
         }
+    }
+}
+
+function maybeSpawnFruit() {
+    if (GameState.fruit.active) return;
+    if (GameState.dotsEatenThisLevel === 40 || GameState.dotsEatenThisLevel === 110) {
+        GameState.fruit.active = true;
+        GameState.fruit.x = 12 * TILE_SIZE + 4;
+        GameState.fruit.y = 12 * TILE_SIZE + 4;
+        GameState.fruit.timer = 10.0;
+        GameState.fruit.points = 200 * Math.min(GameState.level, 5);
+    }
+}
+
+function updatePlayers(dt) {
+    if (GameState.fruit.active) {
+        GameState.fruit.timer -= dt;
+        if (GameState.fruit.timer <= 0) {
+            GameState.fruit.active = false;
+        }
+    }
+    for (let i = 0; i < GameState.players.length; i++) {
+        updateSinglePlayer(GameState.players[i], dt);
+        if (!GameState.running || GameState.gameOver) break;
     }
 }
 
@@ -770,8 +893,23 @@ function updateCokes(dt) {
             coke.lastTile = null;
         }
 
-        checkBearCokeCollision(coke);
+        checkPlayersCokeCollision(coke);
     });
+}
+
+function getNearestAlivePlayer(x, y) {
+    let nearest = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < GameState.players.length; i++) {
+        const p = GameState.players[i];
+        if (!p.alive) continue;
+        const d = Math.hypot(p.x - x, p.y - y);
+        if (d < bestDist) {
+            bestDist = d;
+            nearest = p;
+        }
+    }
+    return nearest;
 }
 
 function chooseNextCokeDirection(coke) {
@@ -807,29 +945,30 @@ function chooseNextCokeDirection(coke) {
         return;
     }
 
-    let targetX = GameState.bear.x;
-    let targetY = GameState.bear.y;
+    const targetPlayer = getNearestAlivePlayer(coke.x, coke.y);
+    let targetX = targetPlayer ? targetPlayer.x : (12 * TILE_SIZE + 4);
+    let targetY = targetPlayer ? targetPlayer.y : (14 * TILE_SIZE + 4);
 
     if (isEaten) {
         targetX = 12 * TILE_SIZE + 4;
         targetY = 7 * TILE_SIZE + 4;
-    } else if (coke.name === 'Kodiak') {
+    } else if (targetPlayer && coke.name === 'Kodiak') {
         // Kodiak (Pinky): Emboscada 3 casillas por delante
-        targetX += (GameState.bear.dirX || 0) * 24;
-        targetY += (GameState.bear.dirY || 0) * 24;
-    } else if (coke.name === 'Boris') {
+        targetX += (targetPlayer.dirX || 0) * 24;
+        targetY += (targetPlayer.dirY || 0) * 24;
+    } else if (targetPlayer && coke.name === 'Boris') {
         // Boris (Inky): Maniobra en pinza usando a Bruno
         const bruno = GameState.cokes.find(c => c.name === 'Bruno');
         if (bruno) {
-            const pivotX = GameState.bear.x + (GameState.bear.dirX || 0) * 16;
-            const pivotY = GameState.bear.y + (GameState.bear.dirY || 0) * 16;
+            const pivotX = targetPlayer.x + (targetPlayer.dirX || 0) * 16;
+            const pivotY = targetPlayer.y + (targetPlayer.dirY || 0) * 16;
             targetX = pivotX * 2 - bruno.x;
             targetY = pivotY * 2 - bruno.y;
         }
-    } else if (coke.name === 'Barnaby') {
+    } else if (targetPlayer && coke.name === 'Barnaby') {
         // Barnaby (Clyde): Caza lejana, retirada al rincón si está a menos de 40px
-        const distToBear = Math.hypot(coke.x - GameState.bear.x, coke.y - GameState.bear.y);
-        if (distToBear < 40) {
+        const distToTarget = Math.hypot(coke.x - targetPlayer.x, coke.y - targetPlayer.y);
+        if (distToTarget < 40) {
             targetX = 2 * TILE_SIZE + 4;
             targetY = 18 * TILE_SIZE + 4;
         }
@@ -852,47 +991,62 @@ function chooseNextCokeDirection(coke) {
     coke.dirY = bestDir.dy;
 }
 
-function checkBearCokeCollision(coke) {
+function checkPlayersCokeCollision(coke) {
     if (coke.state === 'eaten') return;
-    const dist = Math.hypot(GameState.bear.x - coke.x, GameState.bear.y - coke.y);
+    for (let i = 0; i < GameState.players.length; i++) {
+        const p = GameState.players[i];
+        if (!p.alive) continue;
+        const dist = Math.hypot(p.x - coke.x, p.y - coke.y);
 
-    if (dist < 6) {
-        if (coke.state === 'frightened') {
-            // El Oso Polar atrapa al Oso Pardo asustado!
-            coke.state = 'eaten';
-            GameState.cokesEatenInStreak++;
-            const points = 200 * Math.pow(2, GameState.cokesEatenInStreak - 1);
-            GameState.score += points;
-            audio.playCatchBear();
-            addScorePopup(coke.x, coke.y, `+${points}`);
-            updateUI();
-        } else if (GameState.bear.invulnerableTimer <= 0) {
-            // Polar Bear gets caught by a Brown Bear!
-            killBear();
+        if (dist < 6) {
+            if (coke.state === 'frightened') {
+                coke.state = 'eaten';
+                GameState.cokesEatenInStreak++;
+                const points = 200 * Math.pow(2, GameState.cokesEatenInStreak - 1);
+                p.score += points;
+                audio.playCatchBear();
+                addScorePopup(coke.x, coke.y, `+${points}`, p.color);
+                updateUI();
+                return;
+            } else if (p.invulnerableTimer <= 0) {
+                killPlayer(p);
+                if (!GameState.running || GameState.gameOver) return;
+            }
         }
     }
 }
 
-function killBear() {
+function killPlayer(p) {
     if (GameState.isDemo) {
         startAttractMode();
         return;
     }
     audio.playDeath();
-    GameState.lives--;
-    updateUI();
+    p.lives = Math.max(0, p.lives - 1);
 
-    if (GameState.lives <= 0) {
-        endGame();
-    } else {
+    if (p.lives <= 0) {
+        p.alive = false;
+    } else if (GameState.players.length === 1) {
         resetRoundPositions();
         GameState.stageIntroTimer = 1.5;
+    } else {
+        // Multijugador: reaparece solo este jugador con invulnerabilidad sin congelar a los demás
+        resetPlayerToSpawn(p, 2.5);
+    }
+
+    updateUI();
+
+    const anyAlive = GameState.players.some(pl => pl.alive);
+    if (!anyAlive) {
+        endGame();
     }
 }
 
 function checkStageProgress() {
-    if (!GameState.isDemo && GameState.score > GameState.highScore) {
-        GameState.highScore = GameState.score;
+    const topScore = GameState.players.reduce((m, p) => Math.max(m, p.score), 0);
+    GameState.score = topScore;
+    if (!GameState.isDemo && topScore > GameState.highScore) {
+        GameState.highScore = topScore;
     }
     updateUI();
 
@@ -902,8 +1056,12 @@ function checkStageProgress() {
             return;
         }
         audio.playLevelClear();
-        GameState.score += 1000;
+        GameState.players.forEach(p => {
+            if (p.alive) p.score += (GameState.players.length > 1 ? 500 : 1000);
+        });
         GameState.level++;
+        GameState.dotsEatenThisLevel = 0;
+        GameState.fruit.active = false;
         updateUI();
         loadMaze();
         resetRoundPositions();
@@ -912,11 +1070,12 @@ function checkStageProgress() {
     }
 }
 
-function addScorePopup(x, y, text) {
+function addScorePopup(x, y, text, color = '#ffea00') {
     GameState.scorePopups.push({
         x: x,
         y: y,
         text: text,
+        color: color,
         timer: 0.9
     });
 }
@@ -965,23 +1124,45 @@ function render() {
         }
     }
 
-    // 3. Draw The Brown Bears (Osos Pardos)
+    // 2.5. Draw Bonus Fruit if active
+    if (GameState.fruit.active) {
+        const fx = Math.floor(GameState.fruit.x);
+        const fy = Math.floor(GameState.fruit.y);
+        ctx.fillStyle = '#ff2a55';
+        ctx.beginPath();
+        ctx.arc(fx - 1.5, fy + 1, 2.2, 0, Math.PI * 2);
+        ctx.arc(fx + 1.8, fy + 1.4, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#3dff8a';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(fx - 1.5, fy - 1);
+        ctx.lineTo(fx + 0.5, fy - 3.5);
+        ctx.lineTo(fx + 1.8, fy - 0.6);
+        ctx.stroke();
+    }
+
+    // 3. Draw The Ghosts (Osos Pardos)
     GameState.cokes.forEach(bear => {
         drawBrownBear(bear);
     });
 
-    // 4. Draw Polar Bear (Hero)
+    // 4. Draw Pac-Man Players (1 to 4 simultaneous)
     if (GameState.running) {
-        if (GameState.bear.invulnerableTimer <= 0 || Math.floor(GameState.bear.invulnerableTimer * 10) % 2 === 0) {
-            drawPolarBear(GameState.bear);
-        }
+        const showTag = GameState.players.length > 1 && !GameState.isDemo;
+        GameState.players.forEach(p => {
+            if (!p.alive) return;
+            if (p.invulnerableTimer <= 0 || Math.floor(p.invulnerableTimer * 10) % 2 === 0) {
+                drawPacman(p, showTag);
+            }
+        });
     }
 
     // 5. Draw Floating Score Popups
     ctx.font = '8px "Press Start 2P", monospace';
-    ctx.fillStyle = '#ffea00';
     for (let i = GameState.scorePopups.length - 1; i >= 0; i--) {
         const sp = GameState.scorePopups[i];
+        ctx.fillStyle = sp.color || '#ffea00';
         ctx.fillText(sp.text, sp.x - 6, sp.y);
         sp.y -= 0.3;
         sp.timer -= 0.016;
@@ -1000,52 +1181,52 @@ function render() {
     }
 }
 
-// Draw Polar Bear with animated chomp jaws and cute ears
-function drawPolarBear(bear) {
-    const x = Math.floor(bear.x);
-    const y = Math.floor(bear.y);
-    const radius = 4.5;
+// Draw Neon Pac-Man with animated chomp jaws and optional P1..P4 tag
+function drawPacman(p, showTag = false) {
+    const x = Math.floor(p.x);
+    const y = Math.floor(p.y);
+    const radius = 4.4;
+    const bodyColor = p.color || PLAYER_COLORS[p.slot || 0] || '#ffdf2b';
 
     ctx.save();
     ctx.translate(x, y);
 
     // Rotate towards movement direction
     let angle = 0;
-    if (bear.dirX === 1) angle = 0;
-    else if (bear.dirX === -1) angle = Math.PI;
-    else if (bear.dirY === -1) angle = -Math.PI / 2;
-    else if (bear.dirY === 1) angle = Math.PI / 2;
+    if (p.dirX === 1) angle = 0;
+    else if (p.dirX === -1) angle = Math.PI;
+    else if (p.dirY === -1) angle = -Math.PI / 2;
+    else if (p.dirY === 1) angle = Math.PI / 2;
     ctx.rotate(angle);
 
-    // Polar Bear Head with mouth wedge
-    ctx.fillStyle = '#ffffff';
+    // Pac-Man Body with chomp wedge
+    ctx.fillStyle = bodyColor;
     ctx.beginPath();
-    ctx.arc(0, 0, radius, bear.mouthAngle, Math.PI * 2 - bear.mouthAngle);
+    ctx.arc(0, 0, radius, p.mouthAngle, Math.PI * 2 - p.mouthAngle);
     ctx.lineTo(0, 0);
     ctx.closePath();
     ctx.fill();
 
-    // Cute Round Bear Ears
-    ctx.fillStyle = '#ffffff';
+    // Crisp Eye
+    ctx.fillStyle = '#060b08';
     ctx.beginPath();
-    ctx.arc(-2, -radius + 1, 1.8, 0, Math.PI * 2);
+    ctx.arc(0.8, -2.1, 0.95, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ffccd5'; // Inner pink ear
-    ctx.beginPath();
-    ctx.arc(-2, -radius + 1, 0.9, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Cute Dark Eye
-    ctx.fillStyle = '#111111';
-    ctx.beginPath();
-    ctx.arc(1, -2, 1, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Black Button Nose
-    ctx.fillStyle = '#111111';
-    ctx.fillRect(radius - 1.5, -0.8, 1.5, 1.5);
 
     ctx.restore();
+
+    // Tiny P1..P4 Tag in Multiplayer
+    if (showTag) {
+        const tag = PLAYER_LABELS[p.slot] || `P${(p.slot || 0) + 1}`;
+        ctx.save();
+        ctx.font = 'bold 5px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#060b08';
+        ctx.fillRect(x - 6, y - 11, 12, 6);
+        ctx.fillStyle = bodyColor;
+        ctx.fillText(tag, x, y - 6.2);
+        ctx.restore();
+    }
 }
 
 // Draw Brown Bears (Osos Pardos) - Retro Pixel Art
@@ -1223,7 +1404,8 @@ function findNearestPelletDistance(startX, startY) {
 
 function updateDemoPacmanAI() {
     if (!GameState.isDemo) return;
-    const bear = GameState.bear;
+    const bear = GameState.players[0];
+    if (!bear || !bear.alive) return;
     const tileX = Math.floor(bear.x / TILE_SIZE);
     const tileY = Math.floor(bear.y / TILE_SIZE);
     const centerX = tileX * TILE_SIZE + 4;
@@ -1314,6 +1496,10 @@ function startAttractMode() {
     GameState.victory = false;
     if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
     stopAttractMode();
+    stopLobbyTimer();
+    exitLobbyUI();
+    GameState.inLobby = false;
+    GameState.activeLobbyRoster = null;
     _demoLastDecisionTile = null;
     loadRanking();
 
@@ -1327,21 +1513,30 @@ function startAttractMode() {
         try { window.parent.postMessage({ type: 'GAME_PLAY_END' }, '*'); } catch (_) {}
     }
 
+    GameState.players = [createPlayerEntity({
+        playerId: 'demo',
+        slot: 0,
+        nickname: 'DEMO',
+        color: PLAYER_COLORS[0]
+    })];
     GameState.score = 0;
     GameState.lives = 3;
     GameState.level = 1;
     GameState.scorePopups = [];
+    GameState.dotsEatenThisLevel = 0;
+    GameState.fruit.active = false;
     GameState.currentNickname = 'DEMO';
 
     loadMaze();
     resetRoundPositions();
     GameState.stageIntroTimer = 0;
-    GameState.bear.invulnerableTimer = 0;
+    if (GameState.players[0]) GameState.players[0].invulnerableTimer = 0;
 
     updateUI();
 
     if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
     if (waitingOverlay) waitingOverlay.classList.remove('hidden');
+    if (attractBanner) attractBanner.classList.remove('hidden');
     const qrPanel = document.getElementById('waiting-qr-panel');
     if (qrPanel) qrPanel.classList.remove('hidden');
 }
@@ -1379,7 +1574,7 @@ function gameLoop(timestamp) {
             if (GameState.isDemo) {
                 updateDemoPacmanAI();
             }
-            updateBear(dt);
+            updatePlayers(dt);
             updateCokes(dt);
         }
     }
@@ -1391,21 +1586,79 @@ function endGame() {
         startAttractMode();
         return;
     }
+    if (GameState.gameOver) return;
     audio.playGameOver();
     GameState.gameOver = true;
     GameState.running = false;
     gameOverOverlay.classList.remove('hidden');
 
-    saveScore(GameState.currentNickname, GameState.score);
+    const ranked = [...GameState.players].sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        if (b.lives !== a.lives) return b.lives - a.lives;
+        return a.slot - b.slot;
+    });
 
-    // Notify mobile controller
-    dataChannels.forEach(ch => {
+    const totalPlayers = ranked.length;
+    const winner = ranked[0] || { nickname: GameState.currentNickname || 'PACMAN', score: GameState.score };
+
+    // Save top score to Hall of Fame
+    saveScore(winner.nickname, winner.score);
+
+    // Render Multiplayer Podium if >1 player
+    if (totalPlayers > 1) {
+        if (gameOverTitle) {
+            gameOverTitle.textContent = `🏆 ${winner.nickname.toUpperCase()} GANA!`;
+        }
+        if (mpPodium && mpPodiumList) {
+            const medals = ['🥇 1°', '🥈 2°', '🥉 3°', '4°'];
+            mpPodiumList.innerHTML = ranked.map((p, idx) => `
+                <li style="border-left: 3px solid ${p.color};">
+                    <span class="podium-rank">${medals[idx] || `${idx + 1}°`}</span>
+                    <span class="podium-badge" style="background: ${p.color};">${PLAYER_LABELS[p.slot] || `P${p.slot + 1}`}</span>
+                    <span class="podium-name" style="color: ${p.color};">${p.nickname.toUpperCase().substring(0, 10)}</span>
+                    <span class="podium-score">${p.score.toString().padStart(3, '0')}</span>
+                </li>
+            `).join('');
+            mpPodium.classList.remove('hidden');
+        }
+    } else {
+        if (gameOverTitle) gameOverTitle.textContent = 'GAME OVER';
+        if (mpPodium) mpPodium.classList.add('hidden');
+    }
+
+    // Send individualized game_over payload to each player's DataChannel
+    const notifiedIds = new Set();
+    ranked.forEach((p, idx) => {
+        const ch = dataChannels.get(p.playerId);
         if (ch && ch.readyState === 'open') {
+            notifiedIds.add(p.playerId);
             try {
-                ch.send(JSON.stringify({ type: 'game_over', score: GameState.score }));
+                ch.send(JSON.stringify({
+                    type: 'game_over',
+                    score: p.score,
+                    rank: idx + 1,
+                    totalPlayers: totalPlayers,
+                    winnerName: winner.nickname
+                }));
             } catch (e) {}
         }
     });
+    // Fallback for any other connected channel
+    dataChannels.forEach((ch, pid) => {
+        if (!notifiedIds.has(pid) && ch && ch.readyState === 'open') {
+            try {
+                ch.send(JSON.stringify({
+                    type: 'game_over',
+                    score: GameState.score,
+                    rank: totalPlayers,
+                    totalPlayers: totalPlayers,
+                    winnerName: winner.nickname
+                }));
+            } catch (e) {}
+        }
+    });
+
+    const resetDelayMs = totalPlayers > 1 ? 6000 : 3000;
 
     const videoOverlay = document.getElementById('video-ranking-overlay');
     if (videoOverlay) {
@@ -1415,29 +1668,68 @@ function endGame() {
         }
         setTimeout(() => {
             if (!GameState.running) videoOverlay.classList.add('hidden');
-        }, 3000);
+        }, resetDelayMs);
     }
 
     if (GameState._gameOverTimeout) clearTimeout(GameState._gameOverTimeout);
     GameState._gameOverTimeout = setTimeout(() => {
         GameState._gameOverTimeout = null;
-        if (!GameState.running && !GameState.adPlaying) {
+        if (!GameState.running && !GameState.adPlaying && !GameState.inLobby) {
             resetSignalingAndRoom();
         }
-    }, 3000);
+    }, resetDelayMs);
 }
 
 function updateUI() {
+    const isMulti = !GameState.isDemo && GameState.players.length > 1;
+    const p0 = GameState.players[0];
+    const topScore = GameState.players.reduce((m, p) => Math.max(m, p.score), 0);
+    GameState.score = topScore;
+    if (p0) GameState.lives = p0.lives;
+
     scoreElement.textContent = `SCORE: ${GameState.score.toString().padStart(3, '0')}`;
     highScoreElement.textContent = `HI: ${GameState.highScore.toString().padStart(3, '0')}`;
-    livesCountElement.textContent = GameState.lives;
-    if (playerNickElement) {
-        if (GameState.isDemo) {
-            playerNickElement.textContent = 'PLAYER: DEMO';
-            playerNickElement.style.color = 'var(--amber)';
-        } else {
-            playerNickElement.textContent = `PLAYER: ${GameState.currentNickname.toUpperCase().substring(0, 8)}`;
-            playerNickElement.style.color = '';
+
+    if (isMulti) {
+        const aliveCount = GameState.players.filter(p => p.alive).length;
+        livesCountElement.textContent = `${aliveCount}/${GameState.players.length}`;
+        if (playerNickElement) {
+            playerNickElement.textContent = `MULTI: ${GameState.players.length}P`;
+            playerNickElement.style.color = '#00e5ff';
+        }
+        if (mpHudBar) {
+            mpHudBar.classList.remove('hidden');
+            mpHudBar.innerHTML = GameState.players.map(p => {
+                const hearts = p.alive ? '♥'.repeat(Math.max(0, p.lives)) : 'KO';
+                return `
+                    <div class="mp-hud-card ${p.alive ? '' : 'dead'}" style="--p-color: ${p.color};">
+                        <div class="mp-hud-top">
+                            <span class="mp-hud-tag">${PLAYER_LABELS[p.slot] || `P${p.slot + 1}`}</span>
+                            <span class="mp-hud-nick">${p.nickname.substring(0, 6)}</span>
+                        </div>
+                        <div class="mp-hud-bottom">
+                            <span>${p.score.toString().padStart(3, '0')}</span>
+                            <span class="mp-hud-lives">${hearts}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    } else {
+        livesCountElement.textContent = GameState.lives;
+        if (mpHudBar) {
+            mpHudBar.classList.add('hidden');
+            mpHudBar.innerHTML = '';
+        }
+        if (playerNickElement) {
+            if (GameState.isDemo) {
+                playerNickElement.textContent = 'PLAYER: DEMO';
+                playerNickElement.style.color = 'var(--amber)';
+            } else {
+                const nick = (p0 ? p0.nickname : GameState.currentNickname) || 'PACMAN';
+                playerNickElement.textContent = `PLAYER: ${nick.toUpperCase().substring(0, 8)}`;
+                playerNickElement.style.color = '';
+            }
         }
     }
 }
@@ -1613,6 +1905,222 @@ function refreshIceRoute(pc) {
     });
 }
 
+// ==========================================
+// 👥 Multiplayer 1-4P Lobby System
+// ==========================================
+function getNextFreeSlot() {
+    const used = new Set();
+    lobbyPlayers.forEach(p => used.add(p.slot));
+    const maxP = CONFIG.MAX_PLAYERS || 4;
+    for (let s = 0; s < maxP; s++) {
+        if (!used.has(s)) return s;
+    }
+    return -1;
+}
+
+function getLobbyHostPlayerId() {
+    let best = null;
+    lobbyPlayers.forEach(p => {
+        if (!best || p.slot < best.slot) best = p;
+    });
+    return best ? best.playerId : null;
+}
+
+function stopLobbyTimer() {
+    if (GameState.lobbyTimerId) {
+        clearInterval(GameState.lobbyTimerId);
+        GameState.lobbyTimerId = null;
+    }
+}
+
+function exitLobbyUI() {
+    if (lobbyPanel) lobbyPanel.classList.add('hidden');
+    if (waitingOverlay) waitingOverlay.classList.remove('lobby-active');
+    if (attractBanner) attractBanner.classList.remove('hidden');
+}
+
+function renderLobbyUI() {
+    if (!lobbyPanel || !lobbySlotsEl) return;
+    if (lobbyCountdownBadge) {
+        lobbyCountdownBadge.textContent = `INICIA EN ${GameState.lobbyCountdown}s`;
+    }
+    const bySlot = new Map();
+    lobbyPlayers.forEach(p => bySlot.set(p.slot, p));
+    const hostId = getLobbyHostPlayerId();
+    const maxP = CONFIG.MAX_PLAYERS || 4;
+
+    let html = '';
+    for (let s = 0; s < maxP; s++) {
+        const p = bySlot.get(s);
+        const color = PLAYER_COLORS[s];
+        if (p) {
+            const isHost = p.playerId === hostId;
+            html += `
+                <div class="lobby-slot-row occupied" style="--slot-color: ${color};">
+                    <div class="lobby-slot-left">
+                        <span class="lobby-slot-badge">${PLAYER_LABELS[s]}</span>
+                        <span class="lobby-slot-name">${p.nickname}</span>
+                    </div>
+                    <span class="lobby-slot-host">${isHost ? '★ HOST' : 'LISTO'}</span>
+                </div>
+            `;
+        } else {
+            html += `
+                <div class="lobby-slot-row" style="--slot-color: ${color};">
+                    <div class="lobby-slot-left">
+                        <span class="lobby-slot-badge" style="opacity:0.45;">${PLAYER_LABELS[s]}</span>
+                        <span class="lobby-slot-empty">ESPERANDO JUGADOR...</span>
+                    </div>
+                </div>
+            `;
+        }
+    }
+    lobbySlotsEl.innerHTML = html;
+}
+
+function broadcastLobbyUpdate() {
+    const sorted = Array.from(lobbyPlayers.values()).sort((a, b) => a.slot - b.slot);
+    const hostId = getLobbyHostPlayerId();
+    const playersPayload = sorted.map(p => ({
+        slot: p.slot,
+        label: PLAYER_LABELS[p.slot],
+        nickname: p.nickname,
+        color: p.color,
+        isHost: p.playerId === hostId
+    }));
+
+    sorted.forEach(p => {
+        const dc = dataChannels.get(p.playerId);
+        if (dc && dc.readyState === 'open') {
+            try {
+                dc.send(JSON.stringify({
+                    type: 'lobby_update',
+                    slot: p.slot,
+                    color: p.color,
+                    isHost: p.playerId === hostId,
+                    players: playersPayload,
+                    countdown: GameState.lobbyCountdown
+                }));
+            } catch (_) {}
+        }
+    });
+}
+
+function enterOrUpdateLobby(playerId, rawNick) {
+    // If game is already actively playing (not demo, not lobby, not game over), ignore late joins
+    if ((GameState.running && !GameState.isDemo) || GameState.adPlaying) {
+        return;
+    }
+
+    const cleanNick = (rawNick || 'PACMAN').toString().trim().toUpperCase().substring(0, 10) || 'PACMAN';
+    let entry = lobbyPlayers.get(playerId);
+    if (!entry) {
+        const slot = getNextFreeSlot();
+        if (slot === -1) return; // Room full
+        entry = {
+            playerId,
+            slot,
+            nickname: cleanNick,
+            color: PLAYER_COLORS[slot]
+        };
+        lobbyPlayers.set(playerId, entry);
+    } else {
+        entry.nickname = cleanNick;
+    }
+
+    if (GameState._gameOverTimeout) {
+        clearTimeout(GameState._gameOverTimeout);
+        GameState._gameOverTimeout = null;
+    }
+    if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
+
+    if (!GameState.inLobby) {
+        GameState.inLobby = true;
+        GameState.lobbyCountdown = 15;
+        if (waitingOverlay) {
+            waitingOverlay.classList.remove('hidden');
+            waitingOverlay.classList.add('lobby-active');
+        }
+        if (attractBanner) attractBanner.classList.add('hidden');
+        if (lobbyPanel) lobbyPanel.classList.remove('hidden');
+        const qrPanel = document.getElementById('waiting-qr-panel');
+        if (qrPanel) qrPanel.classList.remove('hidden');
+
+        stopLobbyTimer();
+        GameState.lobbyTimerId = setInterval(() => {
+            if (!GameState.inLobby) {
+                stopLobbyTimer();
+                return;
+            }
+            GameState.lobbyCountdown--;
+            if (GameState.lobbyCountdown <= 0) {
+                startLobbyGame();
+            } else {
+                renderLobbyUI();
+                broadcastLobbyUpdate();
+            }
+        }, 1000);
+    }
+
+    renderLobbyUI();
+    broadcastLobbyUpdate();
+
+    // Auto-start immediately when all 4 players join
+    if (lobbyPlayers.size >= (CONFIG.MAX_PLAYERS || 4)) {
+        startLobbyGame();
+    }
+}
+
+function startLobbyGame() {
+    if (!GameState.inLobby || lobbyPlayers.size === 0) return;
+    stopLobbyTimer();
+    exitLobbyUI();
+    GameState.inLobby = false;
+
+    const sortedRoster = Array.from(lobbyPlayers.values()).sort((a, b) => a.slot - b.slot);
+    GameState.activeLobbyRoster = sortedRoster;
+    const hostNick = sortedRoster[0]?.nickname || 'PACMAN';
+    GameState.currentNickname = hostNick;
+
+    playPreGameAdThenStart(hostNick, () => {
+        startNewGame(GameState.activeLobbyRoster);
+    });
+}
+
+function sendGameStartToControllers() {
+    const roster = (GameState.activeLobbyRoster && GameState.activeLobbyRoster.length > 0)
+        ? GameState.activeLobbyRoster
+        : Array.from(lobbyPlayers.values()).sort((a, b) => a.slot - b.slot);
+
+    const sentIds = new Set();
+    roster.forEach(p => {
+        const dc = dataChannels.get(p.playerId);
+        if (dc && dc.readyState === 'open') {
+            sentIds.add(p.playerId);
+            try {
+                dc.send(JSON.stringify({
+                    type: 'game_start',
+                    slot: p.slot,
+                    color: p.color,
+                    nickname: p.nickname
+                }));
+            } catch (_) {}
+        }
+    });
+
+    dataChannels.forEach((dc, pid) => {
+        if (!sentIds.has(pid) && dc && dc.readyState === 'open') {
+            try {
+                dc.send(JSON.stringify({
+                    type: 'game_start',
+                    slot: 0,
+                    color: PLAYER_COLORS[0]
+                }));
+            } catch (_) {}
+        }
+    });
+}
+
 function handleControllerDisconnect(playerId, force = false) {
     const dc = dataChannels.get(playerId);
     const pc = peerConnections.get(playerId);
@@ -1626,12 +2134,50 @@ function handleControllerDisconnect(playerId, force = false) {
     try { if (pc) pc.close(); } catch (_) {}
     peerConnections.delete(playerId);
     dataChannels.delete(playerId);
+    pendingCandidates.delete(playerId);
 
-    // Preservar la transición de GAME OVER / Victoria hasta que termine su temporizador (3s)
+    const wasInLobby = lobbyPlayers.delete(playerId);
+
+    // Preservar la transición de GAME OVER / Victoria hasta que termine su temporizador
     if (GameState.gameOver || GameState.victory) {
         return;
     }
-    if (peerConnections.size === 0 && !GameState.isDemo) {
+
+    // Si estamos en lobby y aún quedan jugadores, actualizar lobby
+    if (GameState.inLobby && lobbyPlayers.size > 0) {
+        renderLobbyUI();
+        broadcastLobbyUpdate();
+        return;
+    }
+
+    // Si estamos en partida activa, marcar solo al jugador desconectado como eliminado
+    if (GameState.running && !GameState.isDemo && !GameState.inLobby) {
+        const activePlayer = GameState.players.find(p => p.playerId === playerId);
+        if (activePlayer) {
+            activePlayer.alive = false;
+            activePlayer.lives = 0;
+            activePlayer.disconnected = true;
+            updateUI();
+        }
+        const anyAlive = GameState.players.some(p => p.alive);
+        if (peerConnections.size > 0) {
+            if (!anyAlive) endGame();
+            return;
+        }
+        // Si todos los celulares se desconectaron pero era partida multijugador y todos quedaron KO:
+        if (!anyAlive && GameState.players.some(p => p.playerId !== 'local')) {
+            // Fall through to reset room below
+        } else if (GameState.players.some(p => p.playerId === 'local' && p.alive)) {
+            return;
+        }
+    }
+
+    if (peerConnections.size === 0 && (!GameState.isDemo || GameState.inLobby || wasInLobby)) {
+        stopLobbyTimer();
+        exitLobbyUI();
+        GameState.inLobby = false;
+        GameState.activeLobbyRoster = null;
+
         // Cancelar cualquier publicidad pre-juego en curso y restaurar estado inicial con nuevo QR
         if (typeof window._abortCurrentAd === 'function') {
             window._abortCurrentAd();
@@ -1662,7 +2208,7 @@ function handleControllerDisconnect(playerId, force = false) {
                     type: 'register',
                     role: 'host',
                     roomId: GameState.roomId,
-                    maxPlayers: CONFIG.MAX_PLAYERS || 1
+                    maxPlayers: CONFIG.MAX_PLAYERS || 4
                 }));
             } catch (_) {}
         }
@@ -1672,23 +2218,26 @@ function handleControllerDisconnect(playerId, force = false) {
 
 // Watchdog de desconexión silenciosa (si el celular cierra/pierde señal sin avisar)
 setInterval(() => {
-    if (peerConnections.size === 0 || GameState.isDemo || GameState.gameOver || GameState.victory) return;
+    if (peerConnections.size === 0 || (GameState.isDemo && !GameState.inLobby) || GameState.gameOver || GameState.victory) return;
     const now = Date.now();
     for (const [playerId, dc] of Array.from(dataChannels.entries())) {
         if (!dc || dc.readyState === 'closed' || dc.readyState === 'closing') {
             handleControllerDisconnect(playerId, true);
         } else if (dc._lastSeen && now - dc._lastSeen > 9000) {
-            console.log(`[watchdog] Controlador ${playerId} inactivo >9s, regresando a QR`);
+            console.log(`[watchdog] Controlador ${playerId} inactivo >9s, desconectando`);
             handleControllerDisconnect(playerId, true);
         }
     }
 }, 2000);
 
 async function handleOffer(data) {
-    const { playerId, type, sdp } = data;
+    const { playerId, type } = data;
+    const sdp = typeof data.sdp === 'string' ? data.sdp : (data.sdp?.sdp || '');
     const rtcConfig = (window.GAME_CONFIG && window.GAME_CONFIG.getIceConfig) ? window.GAME_CONFIG.getIceConfig() : getIceConfig();
     const pc = new RTCPeerConnection(rtcConfig);
-    pc._pendingCandidates = [];
+    if (!pendingCandidates.has(playerId)) {
+        pendingCandidates.set(playerId, []);
+    }
     
     if (window.GAME_CONFIG && window.GAME_CONFIG.attachPCDiagnostics) {
         try { window.GAME_CONFIG.attachPCDiagnostics(pc, `pc-${playerId}`); } catch (e) {}
@@ -1733,10 +2282,11 @@ async function handleOffer(data) {
         }
     };
 
-    await pc.setRemoteDescription(new RTCSessionDescription({ type, sdp }));
-    while (pc._pendingCandidates && pc._pendingCandidates.length > 0) {
+    await pc.setRemoteDescription(new RTCSessionDescription({ type: type || 'offer', sdp }));
+    const queued = pendingCandidates.get(playerId) || [];
+    while (queued.length > 0) {
         try {
-            await pc.addIceCandidate(new RTCIceCandidate(pc._pendingCandidates.shift()));
+            await pc.addIceCandidate(new RTCIceCandidate(queued.shift()));
         } catch (_) {}
     }
     const answer = await pc.createAnswer();
@@ -1751,10 +2301,17 @@ async function handleOffer(data) {
 }
 
 function resetSignalingAndRoom() {
-    dataChannels.forEach(ch => ch.close());
-    peerConnections.forEach(pc => pc.close());
+    stopLobbyTimer();
+    exitLobbyUI();
+    GameState.inLobby = false;
+    GameState.activeLobbyRoster = null;
+
+    dataChannels.forEach(ch => { try { ch.close(); } catch (_) {} });
+    peerConnections.forEach(pc => { try { pc.close(); } catch (_) {} });
     dataChannels.clear();
     peerConnections.clear();
+    pendingCandidates.clear();
+    lobbyPlayers.clear();
 
     GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
     gameOverOverlay.classList.add('hidden');
@@ -1766,7 +2323,7 @@ function resetSignalingAndRoom() {
             type: 'register',
             role: 'host',
             roomId: GameState.roomId,
-            maxPlayers: CONFIG.MAX_PLAYERS || 1
+            maxPlayers: CONFIG.MAX_PLAYERS || 4
         }));
     } else {
         connectSignaling();
@@ -1791,7 +2348,7 @@ function connectSignaling() {
                 type: 'register',
                 role: 'host',
                 roomId: GameState.roomId,
-                maxPlayers: CONFIG.MAX_PLAYERS || 1
+                maxPlayers: CONFIG.MAX_PLAYERS || 4
             }));
         };
 
@@ -1803,15 +2360,19 @@ function connectSignaling() {
                     await handleOffer(data);
                 } else if (data.type === 'candidate') {
                     const pc = peerConnections.get(data.playerId);
-                    if (pc && data.candidate) {
-                        if (pc.remoteDescription) {
+                    if (data.candidate) {
+                        if (pc && pc.remoteDescription) {
                             try { await pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch (_) {}
-                        } else if (pc._pendingCandidates) {
-                            pc._pendingCandidates.push(data.candidate);
+                        } else {
+                            if (!pendingCandidates.has(data.playerId)) {
+                                pendingCandidates.set(data.playerId, []);
+                            }
+                            pendingCandidates.get(data.playerId).push(data.candidate);
                         }
                     }
                 } else if (data.type === 'controller_connected') {
-                    waitingOverlay.classList.add('hidden');
+                    // Mantener QR visible en lobby para que puedan unirse jugadores 2-4
+                    console.log(`[signaling] Controlador conectado (playerId=${data.playerId})`);
                 } else if (data.type === 'controller_disconnected') {
                     const targetId = data.playerId;
                     if (data.reason === 'leave') {
@@ -1947,7 +2508,7 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
         GameState.adPlaying = false;
         GameState.paused = false;
         audio.setMutedForAd(false);
-        broadcastToControllers({ type: 'game_start' });
+        sendGameStartToControllers();
         startGameCallback();
     };
 
@@ -2023,7 +2584,7 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
                 try { window.parent.postMessage({ type: 'GAME_AD_END' }, '*'); } catch (_) {}
             }
 
-            broadcastToControllers({ type: 'game_start' });
+            sendGameStartToControllers();
             startGameCallback();
         };
 
@@ -2095,7 +2656,6 @@ function setupDataChannel(channel, playerId) {
     channel.onopen = () => {
         channel._lastSeen = Date.now();
         console.log(`WebRTC DataChannel conectado con Pacman (Player ${playerId})`);
-        waitingOverlay.classList.add('hidden');
         refreshIceRoute(peerConnections.get(playerId));
     };
 
@@ -2113,26 +2673,23 @@ function setupDataChannel(channel, playerId) {
                 return;
             }
             if (msg.type === 'join' || msg.type === 'nickname') {
-                GameState.currentNickname = msg.nickname || msg.value || 'PACMAN';
-                if (playerNickElement) {
-                    playerNickElement.textContent = `PLAYER: ${GameState.currentNickname.toUpperCase().substring(0, 8)}`;
-                    playerNickElement.style.color = '';
+                enterOrUpdateLobby(playerId, msg.nickname || msg.value || 'PACMAN');
+            } else if (msg.type === 'start_game') {
+                if (GameState.inLobby && playerId === getLobbyHostPlayerId()) {
+                    startLobbyGame();
                 }
-                playPreGameAdThenStart(GameState.currentNickname, () => {
-                    startNewGame();
-                });
             } else if (msg.dir) {
-                // Discrete Directional Swipe / D-Pad
-                handleDirection(msg.dir);
+                // Discrete Directional Swipe / D-Pad routed ONLY to this playerId
+                handleDirection(msg.dir, playerId);
             } else if (msg.type === 'input' || (msg.x !== undefined && msg.y !== undefined)) {
-                // Joystick angle to discrete direction
+                // Joystick angle to discrete direction routed ONLY to this playerId
                 const x = msg.x || 0;
                 const y = msg.y || 0;
                 if (Math.abs(x) > 0.4 || Math.abs(y) > 0.4) {
                     if (Math.abs(x) > Math.abs(y)) {
-                        handleDirection(x > 0 ? 'RIGHT' : 'LEFT');
+                        handleDirection(x > 0 ? 'RIGHT' : 'LEFT', playerId);
                     } else {
-                        handleDirection(y > 0 ? 'DOWN' : 'UP');
+                        handleDirection(y > 0 ? 'DOWN' : 'UP', playerId);
                     }
                 }
             } else if (msg.type === 'restart' && GameState.gameOver) {
@@ -2142,27 +2699,35 @@ function setupDataChannel(channel, playerId) {
     };
 }
 
-function handleDirection(dir) {
-    if (GameState.adPlaying || GameState.isDemo) return;
+function handleDirection(dir, playerId = null) {
+    if (GameState.adPlaying || GameState.isDemo || GameState.inLobby) return;
     if (!GameState.running || GameState.gameOver) {
-        startNewGame();
+        if (playerId === null) startNewGame();
+        return;
     }
+
+    const target = playerId !== null
+        ? GameState.players.find(p => p.playerId === playerId)
+        : GameState.players[0];
+
+    if (!target || !target.alive) return;
+
     if (dir === 'UP') {
-        GameState.bear.nextDirX = 0;
-        GameState.bear.nextDirY = -1;
+        target.nextDirX = 0;
+        target.nextDirY = -1;
     } else if (dir === 'DOWN') {
-        GameState.bear.nextDirX = 0;
-        GameState.bear.nextDirY = 1;
+        target.nextDirX = 0;
+        target.nextDirY = 1;
     } else if (dir === 'LEFT') {
-        GameState.bear.nextDirX = -1;
-        GameState.bear.nextDirY = 0;
+        target.nextDirX = -1;
+        target.nextDirY = 0;
     } else if (dir === 'RIGHT') {
-        GameState.bear.nextDirX = 1;
-        GameState.bear.nextDirY = 0;
+        target.nextDirX = 1;
+        target.nextDirY = 0;
     }
 }
 
-// Keyboard controls fallback for desktop browser testing
+// Keyboard controls fallback for desktop browser testing (1P local & P1 control)
 window.addEventListener('keydown', (e) => {
     if (GameState.adPlaying) {
         if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
@@ -2175,25 +2740,40 @@ window.addEventListener('keydown', (e) => {
 
     audio.init();
     const key = e.key.toLowerCase();
+
+    if (GameState.inLobby) {
+        if (key === 'enter' || key === ' ') {
+            startLobbyGame();
+        }
+        return;
+    }
     
-    // Auto-iniciar partida real al presionar cualquier tecla direccional, espacio o enter
+    // Auto-iniciar partida real local 1P al presionar cualquier tecla direccional, espacio o enter
     if (['arrowup', 'w', 'arrowdown', 's', 'arrowleft', 'a', 'arrowright', 'd', 'enter', ' '].includes(key)) {
         if (GameState.isDemo || !GameState.running || GameState.gameOver) {
+            GameState.activeLobbyRoster = null;
+            lobbyPlayers.clear();
             playPreGameAdThenStart('PACMAN', () => startNewGame());
             return;
         }
     }
 
-    if (key === 'arrowup' || key === 'w') handleDirection('UP');
-    if (key === 'arrowdown' || key === 's') handleDirection('DOWN');
-    if (key === 'arrowleft' || key === 'a') handleDirection('LEFT');
-    if (key === 'arrowright' || key === 'd') handleDirection('RIGHT');
+    if (key === 'arrowup' || key === 'w') handleDirection('UP', null);
+    if (key === 'arrowdown' || key === 's') handleDirection('DOWN', null);
+    if (key === 'arrowleft' || key === 'a') handleDirection('LEFT', null);
+    if (key === 'arrowright' || key === 'd') handleDirection('RIGHT', null);
 });
 
 mainScreen.addEventListener('click', () => {
     if (GameState.adPlaying) return;
     audio.init();
+    if (GameState.inLobby) {
+        startLobbyGame();
+        return;
+    }
     if (GameState.isDemo || !GameState.running || GameState.gameOver) {
+        GameState.activeLobbyRoster = null;
+        lobbyPlayers.clear();
         playPreGameAdThenStart('PACMAN', () => startNewGame());
     }
 });
@@ -2265,6 +2845,12 @@ function initDomAndAttract() {
             e.stopPropagation();
             if (GameState.adPlaying) return;
             audio.init();
+            if (GameState.inLobby) {
+                startLobbyGame();
+                return;
+            }
+            GameState.activeLobbyRoster = null;
+            lobbyPlayers.clear();
             playPreGameAdThenStart('PACMAN', () => startNewGame());
         });
     }

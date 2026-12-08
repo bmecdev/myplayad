@@ -6,10 +6,10 @@
     <title>Snake Clon Control</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20">
+    <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
-    <div id="status">Conectando...</div>
+    <div id="status">INGRESA TU NICKNAME</div>
     
     <div id="room-selection" class="welcome-container">
         <div class="header-logo">
@@ -18,13 +18,25 @@
         </div>
         
         <div class="input-group">
-            <p class="welcome-text">¡Bienvenido! Ingresa tu Nickname para empezar a jugar.</p>
-            <input type="text" id="nickname-input" placeholder="TU NOMBRE" maxlength="10">
+            <p class="welcome-text">¡Bienvenido! Ingresa tu Nickname para unirte a la partida (1-4P).</p>
+            <input type="text" id="nickname-input" placeholder="Escribe tu apodo..." maxlength="10" autocomplete="off">
             <input type="text" id="room-input" style="display: none;">
-            <button id="connect-btn">EMPEZAR A JUGAR</button>
+            <button id="connect-btn" disabled>EMPEZAR A JUGAR</button>
         </div>
         
         <p class="footer-hint">Usa el joystick para moverte una vez conectado.</p>
+    </div>
+
+    <!-- Pantalla de Sala de Espera Multijugador (Lobby 1-4P) -->
+    <div id="lobby-screen" class="welcome-container" style="display: none;">
+        <div class="header-logo">
+            <h1>SNAKE<span>CLON</span></h1>
+        </div>
+        <div id="lobby-player-badge" class="lobby-player-badge">JUGADOR 1</div>
+        <div id="lobby-countdown-text" class="lobby-countdown-text">INICIANDO EN 15s...</div>
+        <div id="lobby-players-list" class="lobby-players-list"></div>
+        <button id="start-match-btn" class="start-match-btn" style="display: none;">▶ INICIAR PARTIDA AHORA</button>
+        <p id="lobby-wait-note" class="lobby-wait-note" style="display: none;">Esperando a que P1 inicie o termine la cuenta regresiva...</p>
     </div>
 
     <!-- Pantalla de Espera durante Publicidad en Pantalla -->
@@ -93,13 +105,14 @@
     </div>
 
     <div class="joystick-container" id="joystick-container" style="display: none;">
-        <div class="joystick-base">
+        <div id="player-hud-badge" class="player-hud-badge">P1</div>
+        <div class="joystick-base" id="joystick-base">
             <div class="joystick-stick" id="stick"></div>
         </div>
     </div>
 
     <script src="config.js"></script>
     <script src="reward.js"></script>
-    <script src="script.js?v=24"></script>
+    <script src="script.js?v=25"></script>
 </body>
 </html>

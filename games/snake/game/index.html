@@ -6,7 +6,7 @@
     <title>Snake Clon - Retro Arcade</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=17">
+    <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
     <div class="container">
@@ -15,14 +15,15 @@
             <div class="lcd-screen" id="main-screen">
                 <div class="scanlines"></div>
                 
-                <div class="game-header">
-                    <div class="header-left">
+                <div class="game-header" id="game-header">
+                    <div class="header-left" id="single-hud-left">
                         <span id="player-nick">PLAYER: ----</span>
                         <span id="score">SCORE: 000</span>
                     </div>
                     <div id="lives-container">
-                        LIVES: <span id="lives-count">3</span>
+                        LIVES: <span id="lives-count">1</span>
                     </div>
+                    <div id="mp-score-bar" class="mp-score-bar hidden"></div>
                     <div class="header-right">
                         <span id="high-score">HI: 000</span>
                         <div class="room-ice-row">
@@ -40,7 +41,11 @@
                 <!-- Mensaje de Fin de Juego -->
                 <div id="game-over-overlay" class="hidden">
                     <div class="overlay-content">
-                        <h2 class="blink">GAME OVER</h2>
+                        <h2 id="game-over-title" class="blink">GAME OVER</h2>
+                        <div id="mp-podium-container" class="hidden">
+                            <h3>PODIO FINAL</h3>
+                            <ul id="mp-podium-list"></ul>
+                        </div>
                         <div id="ranking-container">
                             <h3>HALL OF FAME</h3>
                             <ul id="ranking-list"></ul>
@@ -62,19 +67,30 @@
                     </div>
                 </div>
 
-                <!-- Overlay de Modo Atracción & QR en Esquina -->
+                <!-- Overlay de Modo Atracción, Lobby 1-4P & QR -->
                 <div id="waiting-overlay">
                     <!-- Banner Superior de Modo Demostración -->
-                    <div class="attract-banner">
+                    <div class="attract-banner" id="attract-banner">
                         <span class="attract-live-dot">●</span>
-                        <span class="attract-text">ESCANEA Y JUEGA <span class="highlight">GRATIS</span></span>
+                        <span class="attract-text">ESCANEA Y JUEGA <span class="highlight">1-4P</span></span>
                     </div>
 
-                    <!-- Solo Código QR en la Esquina -->
+                    <!-- Panel de Lobby Multijugador (visible al conectar P1) -->
+                    <div class="lobby-panel hidden" id="lobby-panel">
+                        <div class="lobby-header">
+                            <span class="lobby-title">🐍 SALA MULTIJUGADOR</span>
+                            <span class="lobby-countdown" id="lobby-countdown">INICIO: 15s</span>
+                        </div>
+                        <div class="lobby-roster" id="lobby-roster"></div>
+                        <div class="lobby-hint">ESCANEA EL QR PARA UNIRTE (HASTA 4P) • P1 PUEDE INICIAR YA</div>
+                    </div>
+
+                    <!-- Código QR (Esquina en Demo, Lado Derecho en Lobby) -->
                     <div class="corner-qr-card" id="waiting-qr-panel" title="Escanea para jugar o haz clic aquí">
                         <div class="corner-qr-wrapper">
                             <div id="qrcode"></div>
                         </div>
+                        <div class="qr-lobby-caption">ESCANEA AQUÍ</div>
                     </div>
                 </div>
 
@@ -89,7 +105,7 @@
 
     <!-- Scripts -->     
     <script src="qrcode.min.js"></script>
-    <script src="config.js?v=7"></script>
-    <script src="script.js?v=18"></script>
+    <script src="config.js?v=8"></script>
+    <script src="script.js?v=19"></script>
 </body>
 </html>

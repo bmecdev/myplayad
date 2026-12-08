@@ -6,9 +6,18 @@ const roomInput = document.getElementById('room-input');
 const nicknameInput = document.getElementById('nickname-input');
 const connectBtn = document.getElementById('connect-btn');
 const roomSelection = document.getElementById('room-selection');
+const lobbyScreen = document.getElementById('lobby-screen');
+const lobbyPlayerBadge = document.getElementById('lobby-player-badge');
+const lobbyCountdown = document.getElementById('lobby-countdown');
+const lobbyPlayersList = document.getElementById('lobby-players-list');
+const startNowBtn = document.getElementById('start-now-btn');
+const playerColorBadge = document.getElementById('player-color-badge');
 const thanksScreen = document.getElementById('thanks-screen');
 const adWaitingScreen = document.getElementById('ad-waiting-screen');
 const adPilotBadge = document.getElementById('ad-pilot-badge');
+
+const PLAYER_COLORS = ['#ffdf2b', '#3dff8a', '#00e5ff', '#ff4d94'];
+const PLAYER_LABELS = ['P1', 'P2', 'P3', 'P4'];
 
 container.style.touchAction = 'none';
 
@@ -17,6 +26,8 @@ let dataChannel;
 let socket;
 let currentRoomId = null;
 let nickname = 'Pacman';
+let mySlot = 0;
+let myColor = PLAYER_COLORS[0];
 let pendingCandidates = [];
 let isAdPlaying = false;
 let hasLeftSession = false;
@@ -49,6 +60,7 @@ document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'hidden' && (currentRoomId || dataChannel || socket)) {
                 notifyControllerLeave();
                 if (container) container.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 if (adWaitingScreen) adWaitingScreen.style.display = 'none';
                 if (roomSelection && (!thanksScreen || thanksScreen.style.display === 'none' || thanksScreen.style.display === '')) {
                     roomSelection.style.display = 'flex';
@@ -302,6 +314,79 @@ window.addEventListener('load', () => {
     }
 });
 
+function syncConnectBtnState() {
+    if (!connectBtn || !nicknameInput) return;
+    const valid = nicknameInput.value.trim().length >= 2;
+    connectBtn.disabled = !valid;
+}
+
+if (nicknameInput) {
+    nicknameInput.addEventListener('input', syncConnectBtnState);
+    syncConnectBtnState();
+}
+
+if (startNowBtn) {
+    startNowBtn.addEventListener('click', () => {
+        unlockAudio();
+        if (dataChannel && dataChannel.readyState === 'open') {
+            try {
+                dataChannel.send(JSON.stringify({ type: 'start_game' }));
+            } catch (_) {}
+            if (navigator.vibrate) navigator.vibrate(25);
+        }
+    });
+}
+
+function applyPlayerTheme(slot, color) {
+    mySlot = typeof slot === 'number' ? slot : 0;
+    myColor = color || PLAYER_COLORS[mySlot] || PLAYER_COLORS[0];
+    if (container) {
+        container.style.setProperty('--player-color', myColor);
+    }
+    if (playerColorBadge) {
+        const label = PLAYER_LABELS[mySlot] || `P${mySlot + 1}`;
+        playerColorBadge.textContent = `${label} · ${nickname.toUpperCase()}`;
+        playerColorBadge.style.background = myColor;
+        playerColorBadge.style.boxShadow = `0 0 14px ${myColor}66`;
+    }
+}
+
+function renderLobbyScreen(data) {
+    applyPlayerTheme(data.slot, data.color);
+    isAdPlaying = false;
+    roomSelection.style.display = 'none';
+    if (adWaitingScreen) adWaitingScreen.style.display = 'none';
+    if (container) container.style.display = 'none';
+    if (lobbyScreen) lobbyScreen.style.display = 'flex';
+
+    status.textContent = `SALA 1-4P · JUGADOR ${mySlot + 1}`;
+    status.style.color = myColor;
+
+    if (lobbyPlayerBadge) {
+        lobbyPlayerBadge.textContent = `JUGADOR ${mySlot + 1}`;
+        lobbyPlayerBadge.style.background = myColor;
+        lobbyPlayerBadge.style.boxShadow = `0 0 16px ${myColor}66`;
+    }
+    if (lobbyCountdown) {
+        const secs = typeof data.countdown === 'number' ? data.countdown : 15;
+        lobbyCountdown.textContent = `INICIANDO EN ${secs}s...`;
+    }
+    if (lobbyPlayersList && Array.isArray(data.players)) {
+        lobbyPlayersList.innerHTML = data.players.map(p => `
+            <div class="lobby-player-row" style="--row-color: ${p.color || PLAYER_COLORS[p.slot] || '#ffdf2b'};">
+                <div class="lobby-row-left">
+                    <span class="lobby-row-tag">${p.label || `P${p.slot + 1}`}</span>
+                    <span>${(p.nickname || '').toUpperCase()}</span>
+                </div>
+                <span class="lobby-row-host">${p.isHost ? '★ HOST' : 'LISTO'}</span>
+            </div>
+        `).join('');
+    }
+    if (startNowBtn) {
+        startNowBtn.style.display = data.isHost ? 'block' : 'none';
+    }
+}
+
 connectBtn.addEventListener('click', () => {
     unlockAudio();
     const roomId = roomInput.value.trim().toUpperCase();
@@ -353,9 +438,9 @@ function connectSignaling(roomId) {
                 if (data.type === 'pong') return;
                 if (data.type === 'error') {
                     if (data.message === 'SALA_OCUPADA' || data.message === 'SALA_LLENA') {
-                        status.textContent = 'SALA OCUPADA - ESPERA UN MOMENTO';
+                        status.textContent = 'SALA LLENA - ESPERA UN MOMENTO';
                         status.style.color = '#ffb703';
-                        alert('Esta partida ya tiene un jugador conectado.');
+                        alert('Esta sala ya está llena (máx. 4 jugadores).');
                     }
                     return;
                 }
@@ -366,11 +451,10 @@ function connectSignaling(roomId) {
                 } else if (data.type === 'answer') {
                     const sdp = typeof data.sdp === 'string' ? data.sdp : (data.sdp?.sdp || '');
                     await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp }));
-                    status.textContent = '📺 MIRA LA PANTALLA...';
+                    status.textContent = 'CONECTANDO A LA SALA...';
                     status.style.color = '#ffb703';
                     roomSelection.style.display = 'none';
                     if (adWaitingScreen) adWaitingScreen.style.display = 'none';
-                    if (container) container.style.display = 'none';
                     while (pendingCandidates.length > 0) {
                         try { await pc.addIceCandidate(new RTCIceCandidate(pendingCandidates.shift())); } catch (_) {}
                     }
@@ -440,11 +524,14 @@ async function startWebRTC() {
                 }
                 return;
             }
-            if (data.type === 'ad_playing') {
+            if (data.type === 'lobby_update') {
+                renderLobbyScreen(data);
+            } else if (data.type === 'ad_playing') {
                 isAdPlaying = true;
                 status.textContent = '📺 MIRA LA PANTALLA';
                 status.style.color = '#ffb703';
                 roomSelection.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 if (adWaitingScreen) {
                     adWaitingScreen.style.display = 'flex';
                     if (adPilotBadge && (data.nickname || nickname)) {
@@ -454,8 +541,10 @@ async function startWebRTC() {
                 if (container) container.style.display = 'none';
             } else if (data.type === 'game_start') {
                 isAdPlaying = false;
-                status.textContent = 'PACMAN LISTO';
-                status.style.color = '#3dff8a';
+                applyPlayerTheme(data.slot, data.color);
+                status.textContent = `PACMAN LISTO · ${PLAYER_LABELS[mySlot] || 'P1'}`;
+                status.style.color = myColor;
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 if (adWaitingScreen) adWaitingScreen.style.display = 'none';
                 roomSelection.style.display = 'none';
                 if (container) container.style.display = 'flex';
@@ -464,7 +553,7 @@ async function startWebRTC() {
                 isAdPlaying = false;
                 if (navigator.vibrate) navigator.vibrate([100, 50, 150]);
                 mobileAudio.play('gameover');
-                showThanks(data.score || 0);
+                showThanks(data);
             } else if (data.type === 'sfx') {
                 if (isAdPlaying) return;
                 mobileAudio.play(data.sound, data.param);
@@ -507,8 +596,9 @@ async function startWebRTC() {
             status.style.color = '#ffb703';
             if (thanksScreen.style.display === 'none' || thanksScreen.style.display === '') {
                 container.style.display = 'none';
+                if (lobbyScreen) lobbyScreen.style.display = 'none';
                 if (adWaitingScreen) adWaitingScreen.style.display = 'none';
-                roomSelection.style.display = 'block';
+                roomSelection.style.display = 'flex';
             }
         }
     };
@@ -522,15 +612,27 @@ async function startWebRTC() {
     }));
 }
 
-function showThanks(finalScore) {
+function showThanks(payload) {
+    const data = typeof payload === 'object' && payload !== null ? payload : { score: Number(payload) || 0 };
+    const finalScore = data.score || 0;
+    const rank = data.rank || 1;
+    const totalPlayers = data.totalPlayers || 1;
+    const winnerName = data.winnerName || '';
+
     if (typeof checkAndDisplayReward === 'function') checkAndDisplayReward(finalScore, 'pacman');
     container.style.display = 'none';
+    if (lobbyScreen) lobbyScreen.style.display = 'none';
+    if (adWaitingScreen) adWaitingScreen.style.display = 'none';
     roomSelection.style.display = 'none';
-    thanksScreen.style.display = 'block';
+    thanksScreen.style.display = 'flex';
 
     const thanksText = thanksScreen.querySelector('p');
     if (thanksText) {
-        thanksText.innerHTML = `¡Bien jugado, <span style="color: var(--primary);">${nickname.toUpperCase()}</span>!<br>Puntuación:<br><span style="font-size: 46px; color: var(--accent); font-weight: 900; display: block; margin: 10px 0;">${finalScore.toString().padStart(3, '0')}</span>`;
+        const rankHtml = totalPlayers > 1
+            ? `<div style="margin: 8px 0; font-family: 'Press Start 2P', monospace; font-size: 13px; color: ${rank === 1 ? '#ffdf2b' : myColor};">${rank === 1 ? '🏆 ¡1° LUGAR — GANADOR!' : `PUESTO #${rank} DE ${totalPlayers}`}</div>` +
+              (rank > 1 && winnerName ? `<div style="font-size: 13px; color: #aaa; margin-bottom: 4px;">Ganador: ${winnerName.toUpperCase()}</div>` : '')
+            : '';
+        thanksText.innerHTML = `¡Bien jugado, <span style="color: ${myColor};">${nickname.toUpperCase()}</span>!${rankHtml}<br>Puntuación:<br><span style="font-size: 46px; color: var(--accent); font-weight: 900; display: block; margin: 10px 0;">${finalScore.toString().padStart(3, '0')}</span>`;
     }
 
     status.textContent = 'Partida terminada';

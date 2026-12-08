@@ -18,8 +18,17 @@ const adVideoOverlay = document.getElementById('ad-video-overlay');
 const adVideoPlayer = document.getElementById('ad-video-player');
 const adCountdown = document.getElementById('ad-countdown');
 const adPilotName = document.getElementById('ad-pilot-name');
+const lobbyOverlay = document.getElementById('lobby-overlay');
+const lobbyRoster = document.getElementById('lobby-roster');
+const lobbyCountdownEl = document.getElementById('lobby-countdown');
+const multiplayerHud = document.getElementById('multiplayer-hud');
+const podiumContainer = document.getElementById('podium-container');
+const podiumList = document.getElementById('podium-list');
 let cachedAdVideoUrl = null;
 let adVideoPromise = null;
+
+const PLAYER_COLORS = ['#3dff8a', '#ffb703', '#00e5ff', '#ff4d94'];
+const LOBBY_COUNTDOWN_SECONDS = 15;
 
 const CANVAS_WIDTH = 200;
 const CANVAS_HEIGHT = 160;
@@ -335,16 +344,55 @@ function broadcastSFX(sound, param = null) {
 const PLAYER_WIDTH = 15;
 const PLAYER_HEIGHT = 13;
 const PLAYER_SPEED = 240;
-const MAX_PLAYER_BULLETS = 16; // Permite disparos rápidos continuos sin bloquear los toques rápidos
+const MAX_PLAYER_BULLETS_PER_SHIP = 16; // Permite disparos rápidos continuos por nave
 
 let gameOverRestartTimer = null;
+let lobbyTimerInterval = null;
+let pendingRoster = null;
+
+function getSpawnX(index, totalCount) {
+    if (totalCount <= 1) return (CANVAS_WIDTH - PLAYER_WIDTH) / 2;
+    const margin = totalCount === 2 ? 40 : (totalCount === 3 ? 22 : 12);
+    const span = CANVAS_WIDTH - margin * 2 - PLAYER_WIDTH;
+    return margin + (span / (totalCount - 1)) * index;
+}
+
+function createPlayerShip(slot, playerId, nickname, index = 0, totalCount = 1) {
+    const spawnX = getSpawnX(index, totalCount);
+    return {
+        slot: slot,
+        playerId: playerId,
+        nickname: (nickname || `P${slot + 1}`).toUpperCase().substring(0, 10),
+        color: PLAYER_COLORS[slot % PLAYER_COLORS.length],
+        spawnX: spawnX,
+        x: spawnX,
+        y: CANVAS_HEIGHT - 19,
+        vx: 0,
+        lives: 3,
+        score: 0,
+        alive: true,
+        disconnected: false,
+        bankAngle: 0,
+        invulnerableTimer: 1.8,
+        isCaptured: false,
+        captureProgress: 0,
+        captureRotation: 0,
+        captureContactTimer: 0,
+        fireCooldown: 0,
+        muzzleFlashTimer: 0,
+        input: { moveX: 0, left: false, right: false }
+    };
+}
 
 const GameState = {
     running: false,
     isDemo: false,
+    inLobby: false,
+    lobbyCountdown: LOBBY_COUNTDOWN_SECONDS,
     gameOver: false,
     adPlaying: false,
     paused: false,
+    isLocalKeyboard: false,
     score: 0,
     highScore: 0,
     lives: 3,
@@ -355,19 +403,8 @@ const GameState = {
     roomId: Math.random().toString(36).substring(2, 6).toUpperCase(),
     lastTime: 0,
     
-    // Player
-    player: {
-        x: (CANVAS_WIDTH - 15) / 2,
-        y: CANVAS_HEIGHT - 17,
-        dx: 0,
-        bankAngle: 0,
-        invulnerableTimer: 0,
-        isCaptured: false,
-        captureProgress: 0,
-        captureRotation: 0,
-        fireCooldown: 0,
-        muzzleFlashTimer: 0
-    },
+    // Players (1 to 4 simultaneous ships)
+    players: [createPlayerShip(0, 'local', 'PILOT', 0, 1)],
     
     // Bullets & Objects
     bullets: [],       // Player torpedoes
@@ -388,8 +425,32 @@ const GameState = {
     screenShake: 0,
     
     // Active Tractor Beam from a Boss
-    tractorBeam: null // { bossId, x, y, width, timer, state: 'expanding'|'holding'|'closing' }
+    tractorBeam: null // { boss, x, y, width, timer, state }
 };
+
+function getAliveShips() {
+    return GameState.players.filter(p => p.alive && p.lives > 0 && !p.isCaptured);
+}
+
+function getShipByPlayerId(playerId) {
+    return GameState.players.find(p => p.playerId === playerId) || null;
+}
+
+function syncAggregateStats() {
+    if (!GameState.players || GameState.players.length === 0) return;
+    let topScore = 0;
+    let totalLives = 0;
+    for (let i = 0; i < GameState.players.length; i++) {
+        const p = GameState.players[i];
+        if (p.score > topScore) topScore = p.score;
+        if (p.lives > 0) totalLives += p.lives;
+    }
+    GameState.score = topScore;
+    GameState.lives = GameState.players.length === 1 ? GameState.players[0].lives : totalLives;
+    if (!GameState.isDemo && GameState.score > GameState.highScore) {
+        GameState.highScore = GameState.score;
+    }
+}
 
 // 🌌 High-Fidelity 3-Tier Parallax Starfield Generator
 function initStarfield(count = 75) {
@@ -554,13 +615,18 @@ function generateEntrancePath(col, row, delay = 0) {
 // ==========================================
 // 🚀 Game Setup & Reset
 // ==========================================
-function startNewGame() {
+function startNewGame(roster = null) {
     if (gameOverRestartTimer) {
         clearTimeout(gameOverRestartTimer);
         gameOverRestartTimer = null;
     }
+    if (lobbyTimerInterval) {
+        clearInterval(lobbyTimerInterval);
+        lobbyTimerInterval = null;
+    }
     stopAttractMode();
     GameState.isDemo = false;
+    GameState.inLobby = false;
     GameState.adPlaying = false;
     GameState.paused = false;
     GameState.score = 0;
@@ -574,16 +640,38 @@ function startNewGame() {
     GameState.scorePopups = [];
     GameState.tractorBeam = null;
 
-    if (!GameState.currentNickname || GameState.currentNickname === 'DEMO') {
-        GameState.currentNickname = 'PILOT';
+    if (lobbyOverlay) lobbyOverlay.classList.add('hidden');
+    if (podiumContainer) podiumContainer.classList.add('hidden');
+
+    const activeRoster = (Array.isArray(roster) && roster.length > 0)
+        ? roster
+        : (pendingRoster && pendingRoster.length > 0 ? pendingRoster : null);
+    pendingRoster = null;
+
+    if (activeRoster && activeRoster.length > 0) {
+        GameState.isLocalKeyboard = false;
+        const sorted = [...activeRoster].sort((a, b) => a.slot - b.slot).slice(0, 4);
+        GameState.players = sorted.map((p, idx) =>
+            createPlayerShip(p.slot, p.playerId, p.nickname, idx, sorted.length)
+        );
+        GameState.currentNickname = GameState.players[0].nickname;
+    } else {
+        GameState.isLocalKeyboard = true;
+        if (!GameState.currentNickname || GameState.currentNickname === 'DEMO') {
+            GameState.currentNickname = 'PILOT';
+        }
+        GameState.players = [
+            createPlayerShip(0, 'local', GameState.currentNickname, 0, 1)
+        ];
     }
+
+    syncAggregateStats();
 
     if (window.parent && window.parent !== window) {
         try { window.parent.postMessage({ type: 'GAME_PLAY_START' }, '*'); } catch (_) {}
     }
 
     audio.setMutedForAd(false);
-    resetPlayerPosition();
     startStage(1);
     
     if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
@@ -604,71 +692,104 @@ function startStage(stageNum) {
     audio.playStageIntro();
 }
 
-function resetPlayerPosition() {
-    GameState.player.x = (CANVAS_WIDTH - PLAYER_WIDTH) / 2;
-    GameState.player.y = CANVAS_HEIGHT - 17;
-    GameState.player.dx = 0;
-    GameState.player.bankAngle = 0;
-    GameState.player.invulnerableTimer = 1.8;
-    GameState.player.isCaptured = false;
-    GameState.player.captureProgress = 0;
-    GameState.player.captureRotation = 0;
-    GameState.player.muzzleFlashTimer = 0;
+function resetPlayerPosition(ship) {
+    const target = ship || GameState.players[0];
+    if (!target) return;
+    target.x = target.spawnX !== undefined ? target.spawnX : (CANVAS_WIDTH - PLAYER_WIDTH) / 2;
+    target.y = CANVAS_HEIGHT - 19;
+    target.vx = 0;
+    target.bankAngle = 0;
+    target.invulnerableTimer = 1.8;
+    target.isCaptured = false;
+    target.captureProgress = 0;
+    target.captureRotation = 0;
+    target.captureContactTimer = 0;
+    target.muzzleFlashTimer = 0;
 }
 
 // ==========================================
 // 🕹️ Input & Update Loop
 // ==========================================
 function handleInput(dt) {
-    if (!GameState.running || GameState.gameOver || GameState.player.isCaptured) return;
-    
-    GameState.player.x += GameState.player.dx * dt;
-    if (GameState.player.x < 2) GameState.player.x = 2;
-    if (GameState.player.x + PLAYER_WIDTH > CANVAS_WIDTH - 2) {
-        GameState.player.x = CANVAS_WIDTH - 2 - PLAYER_WIDTH;
-    }
+    if (!GameState.running || GameState.gameOver) return;
 
-    if (GameState.player.fireCooldown > 0) {
-        GameState.player.fireCooldown -= dt;
+    for (let i = 0; i < GameState.players.length; i++) {
+        const ship = GameState.players[i];
+        if (!ship.alive || ship.lives <= 0) continue;
+
+        if (ship.invulnerableTimer > 0) {
+            ship.invulnerableTimer = Math.max(0, ship.invulnerableTimer - dt);
+        }
+        if (ship.muzzleFlashTimer > 0) {
+            ship.muzzleFlashTimer = Math.max(0, ship.muzzleFlashTimer - dt);
+        }
+        if (ship.fireCooldown > 0) {
+            ship.fireCooldown = Math.max(0, ship.fireCooldown - dt);
+        }
+
+        if (ship.isCaptured) continue;
+
+        ship.x += ship.vx * dt;
+        if (ship.x < 2) ship.x = 2;
+        if (ship.x + PLAYER_WIDTH > CANVAS_WIDTH - 2) {
+            ship.x = CANVAS_WIDTH - 2 - PLAYER_WIDTH;
+        }
+
+        const targetBank = ship.vx < -10 ? -0.16 : (ship.vx > 10 ? 0.16 : 0);
+        ship.bankAngle += (targetBank - ship.bankAngle) * Math.min(1, dt * 18);
     }
 }
 
-function shootTorpedo() {
-    if (!GameState.running || GameState.gameOver || GameState.player.isCaptured) return;
-    if (GameState.bullets.length >= MAX_PLAYER_BULLETS) return;
-    if (GameState.player.fireCooldown > 0) return;
+function shootTorpedo(ship = null) {
+    const shooter = ship || GameState.players[0];
+    if (!GameState.running || GameState.gameOver || !shooter) return;
+    if (!shooter.alive || shooter.lives <= 0 || shooter.isCaptured) return;
+
+    let shipBullets = 0;
+    for (let i = 0; i < GameState.bullets.length; i++) {
+        if (GameState.bullets[i].ownerId === shooter.playerId) shipBullets++;
+    }
+    if (shipBullets >= MAX_PLAYER_BULLETS_PER_SHIP) return;
+    if (shooter.fireCooldown > 0) return;
 
     // Enfriamiento ultra-rápido (40ms): la nave dispara tan rápido como el usuario toque el botón
-    GameState.player.fireCooldown = 0.04;
-    GameState.player.muzzleFlashTimer = 0.08;
+    shooter.fireCooldown = 0.04;
+    shooter.muzzleFlashTimer = 0.08;
     audio.playLaser();
 
     // Twin Torpedoes launched from wing cannons
-    const pX = GameState.player.x;
-    const pY = GameState.player.y;
+    const pX = shooter.x;
+    const pY = shooter.y;
     GameState.bullets.push({
         x: pX + 1,
         y: pY - 2,
         w: 2,
         h: 6,
-        speed: 380
+        speed: 380,
+        ownerSlot: shooter.slot,
+        ownerId: shooter.playerId,
+        color: shooter.color
     });
     GameState.bullets.push({
         x: pX + PLAYER_WIDTH - 3,
         y: pY - 2,
         w: 2,
         h: 6,
-        speed: 380
+        speed: 380,
+        ownerSlot: shooter.slot,
+        ownerId: shooter.playerId,
+        color: shooter.color
     });
 }
 
 let demoFireTimer = 0;
 
 function updateDemoAI(dt) {
-    if (!GameState.isDemo || !GameState.running || GameState.gameOver || GameState.paused || GameState.adPlaying || GameState.player.isCaptured) return;
+    const ship = GameState.players[0];
+    if (!ship || !GameState.isDemo || !GameState.running || GameState.gameOver || GameState.paused || GameState.adPlaying || ship.isCaptured) return;
 
-    const shipCenterX = GameState.player.x + PLAYER_WIDTH / 2;
-    const shipY = GameState.player.y;
+    const shipCenterX = ship.x + PLAYER_WIDTH / 2;
+    const shipY = ship.y;
     let dodgeDir = 0;
 
     // 1. Evaluar amenazas inminentes: rayos tractores, balas enemigas y aliens en picada
@@ -723,7 +844,7 @@ function updateDemoAI(dt) {
     }
 
     if (dodgeDir !== 0) {
-        GameState.player.dx = dodgeDir * PLAYER_SPEED * 0.85;
+        ship.vx = dodgeDir * PLAYER_SPEED * 0.85;
     } else if (GameState.aliens.length > 0) {
         // 2. Alinear con el enemigo más peligroso (diving primero, luego el más cercano)
         let target = null;
@@ -745,13 +866,13 @@ function updateDemoAI(dt) {
             const diff = targetCenterX - shipCenterX;
             if (Math.abs(diff) > 3) {
                 const factor = Math.min(1, Math.abs(diff) / 14);
-                GameState.player.dx = Math.sign(diff) * PLAYER_SPEED * 0.65 * factor;
+                ship.vx = Math.sign(diff) * PLAYER_SPEED * 0.65 * factor;
             } else {
-                GameState.player.dx = 0;
+                ship.vx = 0;
             }
         }
     } else {
-        GameState.player.dx = 0;
+        ship.vx = 0;
     }
 
     // 3. Disparo láser continuo mientras esté alineado con enemigos
@@ -759,7 +880,7 @@ function updateDemoAI(dt) {
     if (demoFireTimer <= 0 && GameState.aliens.length > 0 && GameState.bullets.length < 8) {
         const aligned = GameState.aliens.some(a => a.y > 0 && Math.abs((a.x + a.width / 2) - shipCenterX) < 22);
         if (aligned || Math.random() < 0.35) {
-            shootTorpedo();
+            shootTorpedo(ship);
             demoFireTimer = 0.22 + Math.random() * 0.14;
         }
     }
@@ -794,15 +915,6 @@ function updateGame(dt) {
         updateDemoAI(dt);
     }
 
-    // Player bank angle interpolation
-    const targetBank = GameState.player.dx < -10 ? -0.16 : (GameState.player.dx > 10 ? 0.16 : 0);
-    GameState.player.bankAngle += (targetBank - GameState.player.bankAngle) * Math.min(1, dt * 18);
-
-    // Muzzle flash timer decay
-    if (GameState.player.muzzleFlashTimer > 0) {
-        GameState.player.muzzleFlashTimer -= dt;
-    }
-
     // 4-phase wing flapping & pulsing animation
     GameState.animTimerTotal += dt;
     GameState.animFrame = Math.floor((GameState.animTimerTotal * 8) % 4);
@@ -815,11 +927,6 @@ function updateGame(dt) {
     // Formation swaying
     GameState.formationTimer += dt * 2.2;
     GameState.formationSway = Math.sin(GameState.formationTimer) * 10;
-
-    // Player invulnerability flash
-    if (GameState.player.invulnerableTimer > 0) {
-        GameState.player.invulnerableTimer -= dt;
-    }
 
     handleInput(dt);
 
@@ -838,15 +945,20 @@ function updateGame(dt) {
         ab.x += ab.vx * dt;
         ab.y += ab.vy * dt;
 
-        // Player Collision
-        if (!GameState.player.isCaptured && GameState.player.invulnerableTimer <= 0) {
-            if (ab.x > GameState.player.x && ab.x < GameState.player.x + PLAYER_WIDTH &&
-                ab.y > GameState.player.y && ab.y < GameState.player.y + PLAYER_HEIGHT) {
-                killPlayer();
+        // Player Collision (any alive non-invulnerable ship)
+        let hitShip = false;
+        for (let pi = 0; pi < GameState.players.length; pi++) {
+            const ship = GameState.players[pi];
+            if (!ship.alive || ship.lives <= 0 || ship.isCaptured || ship.invulnerableTimer > 0) continue;
+            if (ab.x > ship.x && ab.x < ship.x + PLAYER_WIDTH &&
+                ab.y > ship.y && ab.y < ship.y + PLAYER_HEIGHT) {
+                killPlayer(ship);
                 GameState.alienBullets.splice(i, 1);
-                continue;
+                hitShip = true;
+                break;
             }
         }
+        if (hitShip) continue;
 
         if (ab.y > CANVAS_HEIGHT + 10 || ab.x < -10 || ab.x > CANVAS_WIDTH + 10) {
             GameState.alienBullets.splice(i, 1);
@@ -920,7 +1032,10 @@ function updateGame(dt) {
     if (GameState.aliens.length === 0 && GameState.running && !GameState.gameOver) {
         if (GameState.stageClearTimer === 0) {
             audio.playStageClear();
-            GameState.score += 1000; // Stage bonus
+            GameState.players.forEach(p => {
+                if (p.alive && p.lives > 0) p.score += 1000;
+            });
+            syncAggregateStats();
             updateUI();
         }
         GameState.stageClearTimer += dt;
@@ -999,7 +1114,12 @@ function launchDive(alien, isBoss = false, leader = null) {
     alien.diveStartTime = performance.now();
     alien.startX = alien.x;
     alien.startY = alien.y;
-    alien.targetX = GameState.player.x + (leader ? (alien.col % 2 === 0 ? -14 : 14) : 0);
+    const aliveShips = getAliveShips();
+    const targetShip = aliveShips.length > 0
+        ? aliveShips[Math.floor(Math.random() * aliveShips.length)]
+        : GameState.players[0];
+    const baseTargetX = targetShip ? targetShip.x : (CANVAS_WIDTH - PLAYER_WIDTH) / 2;
+    alien.targetX = baseTargetX + (leader ? (alien.col % 2 === 0 ? -14 : 14) : 0);
     alien.hasShot = false;
     alien.loopT = 0;
     alien.canBeam = isBoss && Math.random() < 0.45 && !GameState.tractorBeam;
@@ -1068,7 +1188,13 @@ function updateAlienReturning(alien, dt) {
 }
 
 function fireAlienBullet(alien) {
-    const angle = Math.atan2(GameState.player.y - alien.y, GameState.player.x - alien.x);
+    const aliveShips = getAliveShips();
+    const targetShip = aliveShips.length > 0
+        ? aliveShips[Math.floor(Math.random() * aliveShips.length)]
+        : GameState.players[0];
+    const tx = targetShip ? targetShip.x + PLAYER_WIDTH / 2 : CANVAS_WIDTH / 2;
+    const ty = targetShip ? targetShip.y : CANVAS_HEIGHT - 19;
+    const angle = Math.atan2(ty - alien.y, tx - alien.x);
     const speed = 100 + GameState.stage * 10;
     GameState.alienBullets.push({
         x: alien.x + alien.width / 2,
@@ -1140,17 +1266,21 @@ function updateTractorBeam(dt) {
     } else if (tb.state === 'holding') {
         tb.timer -= dt;
         // Solo captura en el núcleo interno del rayo (72% del ancho) y tras 0.22s de contacto continuo
-        const pX = GameState.player.x + PLAYER_WIDTH / 2;
-        const pY = GameState.player.y;
-        if (!GameState.player.isCaptured && GameState.player.invulnerableTimer <= 0) {
+        for (let pi = 0; pi < GameState.players.length; pi++) {
+            const ship = GameState.players[pi];
+            if (!ship.alive || ship.lives <= 0 || ship.isCaptured || ship.invulnerableTimer > 0) continue;
+            const pX = ship.x + PLAYER_WIDTH / 2;
+            const pY = ship.y;
             const captureHalfW = (tb.width * 0.72) * ((pY - tb.y) / (CANVAS_HEIGHT - tb.y));
             if (pX >= tb.x - captureHalfW && pX <= tb.x + captureHalfW) {
-                tb.captureContactTimer += dt;
-                if (tb.captureContactTimer >= 0.22) {
-                    capturePlayer(tb.boss);
+                ship.captureContactTimer = (ship.captureContactTimer || 0) + dt;
+                if (ship.captureContactTimer >= 0.22) {
+                    ship.captureContactTimer = 0;
+                    capturePlayer(tb.boss, ship);
+                    break;
                 }
             } else {
-                tb.captureContactTimer = Math.max(0, tb.captureContactTimer - dt * 2);
+                ship.captureContactTimer = Math.max(0, (ship.captureContactTimer || 0) - dt * 2);
             }
         }
         if (tb.timer <= 0) {
@@ -1166,31 +1296,41 @@ function updateTractorBeam(dt) {
     }
 }
 
-function capturePlayer(boss) {
+function capturePlayer(boss, ship) {
+    const target = ship || GameState.players[0];
+    if (!target) return;
+
     if (GameState.isDemo) {
-        addExplosion(GameState.player.x + PLAYER_WIDTH / 2, GameState.player.y + PLAYER_HEIGHT / 2, true);
+        addExplosion(target.x + PLAYER_WIDTH / 2, target.y + PLAYER_HEIGHT / 2, true);
         GameState.tractorBeam = null;
         if (boss) boss.state = 'diving';
-        resetPlayerPosition();
+        resetPlayerPosition(target);
+        target.lives = 3;
         GameState.lives = 3;
         return;
     }
-    GameState.player.isCaptured = true;
+    target.isCaptured = true;
     audio.playPlayerExplosion();
-    addExplosion(GameState.player.x + PLAYER_WIDTH / 2, GameState.player.y + PLAYER_HEIGHT / 2, true);
+    addExplosion(target.x + PLAYER_WIDTH / 2, target.y + PLAYER_HEIGHT / 2, true);
     
     setTimeout(() => {
-        if (GameState.isDemo || GameState.adPlaying) return;
-        GameState.lives--;
-        updateUI();
-        if (GameState.lives <= 0) {
-            endGame();
+        if (GameState.isDemo || GameState.adPlaying || GameState.gameOver) return;
+        target.lives = Math.max(0, target.lives - 1);
+        if (target.lives <= 0) {
+            target.alive = false;
+            target.isCaptured = false;
         } else {
-            resetPlayerPosition();
+            resetPlayerPosition(target);
+        }
+        syncAggregateStats();
+        updateUI();
+        const anyAlive = GameState.players.some(p => p.alive && p.lives > 0);
+        if (!anyAlive) {
+            endGame();
         }
         if (GameState.tractorBeam) {
             GameState.tractorBeam = null;
-            boss.state = 'diving';
+            if (boss) boss.state = 'diving';
         }
     }, 1200);
 }
@@ -1220,16 +1360,20 @@ function checkBulletAlienCollisions() {
 
                     if (alien.state === 'beaming') points = 1000; // Huge bonus for saving from beam!
 
-                    GameState.score += points;
-                    if (!GameState.isDemo && GameState.score > GameState.highScore) {
-                        GameState.highScore = GameState.score;
+                    const owner = GameState.players.find(p => p.playerId === b.ownerId)
+                        || GameState.players.find(p => p.slot === b.ownerSlot)
+                        || GameState.players[0];
+                    if (owner) {
+                        owner.score += points;
                     }
+                    syncAggregateStats();
 
                     audio.playAlienExplosion();
                     addExplosion(alien.x + alien.width / 2, alien.y + alien.height / 2, alien.type === 'boss');
                     
                     if (isDiving) {
-                        addScorePopup(alien.x, alien.y, points);
+                        const popupColor = (GameState.players.length > 1 && owner) ? owner.color : '#ffea00';
+                        addScorePopup(alien.x, alien.y, points, popupColor);
                     }
 
                     if (GameState.tractorBeam && GameState.tractorBeam.boss === alien) {
@@ -1254,42 +1398,54 @@ function checkBulletAlienCollisions() {
 }
 
 function checkAlienPlayerCollisions() {
-    if (!GameState.running || GameState.gameOver || GameState.player.isCaptured || GameState.player.invulnerableTimer > 0) return;
+    if (!GameState.running || GameState.gameOver) return;
 
-    const p = GameState.player;
     for (let i = GameState.aliens.length - 1; i >= 0; i--) {
         const alien = GameState.aliens[i];
-        if (alien.state === 'diving' || alien.state === 'beaming') {
+        if (alien.state !== 'diving' && alien.state !== 'beaming') continue;
+
+        for (let pi = 0; pi < GameState.players.length; pi++) {
+            const p = GameState.players[pi];
+            if (!p.alive || p.lives <= 0 || p.isCaptured || p.invulnerableTimer > 0) continue;
+
             if (p.x + PLAYER_WIDTH > alien.x && p.x < alien.x + alien.width &&
                 p.y + PLAYER_HEIGHT > alien.y && p.y < alien.y + alien.height) {
-                
                 // Kamikaze crash!
                 addExplosion(alien.x + alien.width / 2, alien.y + alien.height / 2, alien.type === 'boss');
                 GameState.aliens.splice(i, 1);
-                killPlayer();
+                killPlayer(p);
                 break;
             }
         }
     }
 }
 
-function killPlayer() {
+function killPlayer(ship) {
+    const target = ship || GameState.players[0];
+    if (!target) return;
+
     if (GameState.isDemo) {
-        addExplosion(GameState.player.x + PLAYER_WIDTH / 2, GameState.player.y + PLAYER_HEIGHT / 2, true);
+        addExplosion(target.x + PLAYER_WIDTH / 2, target.y + PLAYER_HEIGHT / 2, true);
         GameState.alienBullets = [];
+        target.lives = 3;
         GameState.lives = 3;
-        resetPlayerPosition();
+        resetPlayerPosition(target);
         return;
     }
     audio.playPlayerExplosion();
-    addExplosion(GameState.player.x + PLAYER_WIDTH / 2, GameState.player.y + PLAYER_HEIGHT / 2, true);
-    GameState.lives--;
+    addExplosion(target.x + PLAYER_WIDTH / 2, target.y + PLAYER_HEIGHT / 2, true);
+    target.lives = Math.max(0, target.lives - 1);
+    if (target.lives <= 0) {
+        target.alive = false;
+    } else {
+        resetPlayerPosition(target);
+    }
+    syncAggregateStats();
     updateUI();
 
-    if (GameState.lives <= 0) {
+    const anyAlive = GameState.players.some(p => p.alive && p.lives > 0);
+    if (!anyAlive) {
         endGame();
-    } else {
-        resetPlayerPosition();
     }
 }
 
@@ -1371,7 +1527,7 @@ function drawExplosionFX(exp) {
     ctx.globalAlpha = 1.0;
 }
 
-function addScorePopup(x, y, points) {
+function addScorePopup(x, y, points, color = '#ffea00') {
     if (GameState.scorePopups.length >= MAX_SCORE_POPUPS) {
         GameState.scorePopups.shift();
     }
@@ -1379,6 +1535,7 @@ function addScorePopup(x, y, points) {
         x: x,
         y: y,
         text: `+${points}`,
+        color: color,
         timer: 0.85
     });
 }
@@ -1436,21 +1593,23 @@ function render() {
         drawAlien(alien);
     });
 
-    // 4. Player Twin Torpedoes
+    // 4. Player Twin Torpedoes (colored by owner)
     GameState.bullets.forEach(b => {
-        // Plasma tail glow
-        ctx.fillStyle = 'rgba(255, 60, 0, 0.4)';
+        const bColor = b.color || '#3dff8a';
+        // Colored plasma tail glow
+        ctx.save();
+        ctx.globalAlpha = 0.38;
+        ctx.fillStyle = bColor;
         ctx.fillRect(b.x - 1, b.y + 2, b.w + 2, b.h);
+        ctx.restore();
 
-        // Torpedo missile body (Red-Yellow gradient)
-        ctx.fillStyle = '#ff2a4b';
-        ctx.fillRect(b.x, b.y + 2, b.w, b.h - 2);
-        ctx.fillStyle = '#ffea00';
-        ctx.fillRect(b.x, b.y + 1, b.w, 2);
+        // Torpedo missile body in player's neon color
+        ctx.fillStyle = bColor;
+        ctx.fillRect(b.x, b.y + 1, b.w, b.h - 1);
 
         // White-hot warhead tip
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(b.x, b.y, b.w, 1);
+        ctx.fillRect(b.x, b.y, b.w, 2);
     });
 
     // 5. Alien Energy Bullets
@@ -1468,9 +1627,14 @@ function render() {
         ctx.fillRect(ab.x, ab.y + 1, 1, ab.h - 2);
     });
 
-    // 6. Player Fighter
-    if (GameState.running && !GameState.player.isCaptured) {
-        drawPlayerShip(GameState.player.x, GameState.player.y);
+    // 6. Player Fighters (1 to 4 simultaneous ships)
+    if (GameState.running) {
+        for (let i = 0; i < GameState.players.length; i++) {
+            const ship = GameState.players[i];
+            if (ship.alive && ship.lives > 0 && !ship.isCaptured) {
+                drawPlayerShip(ship);
+            }
+        }
     }
 
     // 7. Explosions & Shockwaves
@@ -1484,8 +1648,8 @@ function render() {
         // Black drop shadow
         ctx.fillStyle = '#000000';
         ctx.fillText(sp.text, sp.x - 3, sp.y + 1);
-        // Yellow retro text
-        ctx.fillStyle = '#ffea00';
+        // Retro colored text
+        ctx.fillStyle = sp.color || '#ffea00';
         ctx.fillText(sp.text, sp.x - 4, sp.y);
     });
 
@@ -1616,32 +1780,35 @@ function drawTractorBeamFX(tb) {
     ctx.restore();
 }
 
-// 🚀 Pixel Art Drawing: Iconic Galaga Fighter Ship (15x13)
-function drawPlayerShip(x, y) {
+// 🚀 Pixel Art Drawing: Iconic Galaga Fighter Ship (15x13) tinted by player color
+function drawPlayerShip(ship) {
+    const x = ship.x;
+    const y = ship.y;
     const cx = Math.floor(x + 7.5);
     const cy = Math.floor(y + 6.5);
+    const accentColor = ship.color || '#3dff8a';
 
     // Blinking if invulnerable
-    if (GameState.player.invulnerableTimer > 0) {
-        if (Math.floor(GameState.player.invulnerableTimer * 12) % 2 === 0) return;
+    if (ship.invulnerableTimer > 0) {
+        if (Math.floor(ship.invulnerableTimer * 12) % 2 === 0) return;
     }
 
     ctx.save();
     ctx.translate(cx, cy);
 
     // Banking rotation when dodging left/right
-    ctx.rotate(GameState.player.bankAngle || 0);
+    ctx.rotate(ship.bankAngle || 0);
 
     // Trailing Engine Thruster Flames (animated & responsive)
     const flameFlicker = Math.sin(performance.now() * 0.04) * 1.5;
-    const isAccelerating = Math.abs(GameState.player.dx) > 10;
-    const flameLen = isAccelerating ? (4 + flameFlicker) : (2.5 + flameFlicker * 0.6);
+    const isAccelerating = Math.abs(ship.vx) > 10;
+    const flameLen = isAccelerating ? (3.5 + flameFlicker) : (2.2 + flameFlicker * 0.5);
 
     // Left Thruster Flame (at x: -3)
     ctx.fillStyle = '#ff3300';
     ctx.fillRect(-3, 6, 2, flameLen + 1);
     ctx.fillStyle = '#ffea00';
-    ctx.fillRect(-3, 6, 2, flameLen - 1);
+    ctx.fillRect(-3, 6, 2, Math.max(1, flameLen - 1));
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-2, 6, 1, 2);
 
@@ -1649,20 +1816,20 @@ function drawPlayerShip(x, y) {
     ctx.fillStyle = '#ff3300';
     ctx.fillRect(2, 6, 2, flameLen + 1);
     ctx.fillStyle = '#ffea00';
-    ctx.fillRect(2, 6, 2, flameLen - 1);
+    ctx.fillRect(2, 6, 2, Math.max(1, flameLen - 1));
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(2, 6, 1, 2);
 
-    // Outer Blue Stabilizer Wings
-    ctx.fillStyle = '#0055d4';
+    // Outer Stabilizer Wings (tinted with player neon color)
+    ctx.fillStyle = accentColor;
     ctx.fillRect(-7, 0, 2, 6);
     ctx.fillRect(5, 0, 2, 6);
-    ctx.fillStyle = '#0033aa';
-    ctx.fillRect(-6, 2, 2, 4);
-    ctx.fillRect(4, 2, 2, 4);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillRect(-6, 3, 2, 3);
+    ctx.fillRect(4, 3, 2, 3);
 
-    // Wingtip Missile Tips (Red Needles)
-    ctx.fillStyle = '#ff2a4b';
+    // Wingtip Missile Tips
+    ctx.fillStyle = accentColor;
     ctx.fillRect(-6, -2, 1, 3);
     ctx.fillRect(5, -2, 1, 3);
 
@@ -1676,23 +1843,21 @@ function drawPlayerShip(x, y) {
     ctx.fillStyle = '#b0c4de';
     ctx.fillRect(-4, 4, 8, 2);
 
-    // Crimson Fuselage Stripes
-    ctx.fillStyle = '#e63946';
+    // Fuselage Stripes & Nose Accent (player color)
+    ctx.fillStyle = accentColor;
     ctx.fillRect(-3, 1, 1, 4);
     ctx.fillRect(2, 1, 1, 4);
-    ctx.fillRect(-1, -6, 2, 1); // nose tip red
+    ctx.fillRect(-1, -6, 2, 1);
 
-    // Cockpit Canopy (Glass with Cyan Reflection)
-    ctx.fillStyle = '#00f5d4';
+    // Cockpit Canopy (Glass with Reflection)
+    ctx.fillStyle = accentColor;
     ctx.fillRect(-1, -3, 2, 3);
-    ctx.fillStyle = '#0077b6';
-    ctx.fillRect(0, -2, 1, 2);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-1, -3, 1, 1); // glint
 
     // Muzzle Flash Effect (Twin wing cannons)
-    if (GameState.player.muzzleFlashTimer > 0) {
-        ctx.fillStyle = '#ffff00';
+    if (ship.muzzleFlashTimer > 0) {
+        ctx.fillStyle = accentColor;
         ctx.fillRect(-7, -4, 3, 3);
         ctx.fillRect(4, -4, 3, 3);
         ctx.fillStyle = '#ffffff';
@@ -1703,14 +1868,15 @@ function drawPlayerShip(x, y) {
     ctx.restore();
 
     // Invulnerability Electric Forcefield Ring
-    if (GameState.player.invulnerableTimer > 0) {
+    if (ship.invulnerableTimer > 0) {
         const pulse = 0.5 + Math.sin(performance.now() * 0.02) * 0.3;
         const radiusX = 11;
         const radiusY = 10;
         ctx.save();
         ctx.beginPath();
         ctx.ellipse(cx, cy, radiusX, radiusY, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(0, 243, 255, ${pulse})`;
+        ctx.strokeStyle = accentColor;
+        ctx.globalAlpha = pulse;
         ctx.lineWidth = 1;
         ctx.stroke();
 
@@ -1720,9 +1886,24 @@ function drawPlayerShip(x, y) {
             const a = angleRot + (i * Math.PI * 2 / 3);
             const sx = cx + Math.cos(a) * radiusX;
             const sy = cy + Math.sin(a) * radiusY;
+            ctx.globalAlpha = 1;
             ctx.fillStyle = '#ffea00';
             ctx.fillRect(Math.floor(sx - 0.5), Math.floor(sy - 0.5), 2, 2);
         }
+        ctx.restore();
+    }
+
+    // Tiny P1..P4 marker underneath ship
+    if (!GameState.isDemo) {
+        ctx.save();
+        ctx.font = '5px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        const label = `P${ship.slot + 1}`;
+        const labelY = Math.min(CANVAS_HEIGHT - 1, Math.floor(y + PLAYER_HEIGHT + 5));
+        ctx.fillStyle = '#000000';
+        ctx.fillText(label, cx + 1, labelY + 1);
+        ctx.fillStyle = accentColor;
+        ctx.fillText(label, cx, labelY);
         ctx.restore();
     }
 }
@@ -1975,6 +2156,12 @@ function gameLoop(timestamp) {
 function startAttractMode() {
     GameState.victory = false;
     if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
+    if (podiumContainer) podiumContainer.classList.add('hidden');
+    if (lobbyOverlay) lobbyOverlay.classList.add('hidden');
+    if (lobbyTimerInterval) {
+        clearInterval(lobbyTimerInterval);
+        lobbyTimerInterval = null;
+    }
     stopAttractMode();
     if (gameOverRestartTimer) {
         clearTimeout(gameOverRestartTimer);
@@ -1982,6 +2169,8 @@ function startAttractMode() {
     }
 
     GameState.isDemo = true;
+    GameState.inLobby = false;
+    GameState.isLocalKeyboard = false;
     GameState.adPlaying = false;
     GameState.running = true;
     GameState.gameOver = false;
@@ -2004,8 +2193,8 @@ function startAttractMode() {
         try { window.parent.postMessage({ type: 'GAME_PLAY_END' }, '*'); } catch (_) {}
     }
 
-    resetPlayerPosition();
-    GameState.player.invulnerableTimer = 0;
+    GameState.players = [createPlayerShip(0, 'demo', 'DEMO', 0, 1)];
+    GameState.players[0].invulnerableTimer = 0;
 
     // Formar la escuadra inmediatamente en posición de combate para lucir vibrante desde el primer frame
     GameState.aliens = createSwarmFormation(1);
@@ -2025,6 +2214,8 @@ function startAttractMode() {
 
     if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
     if (waitingOverlay) waitingOverlay.classList.remove('hidden');
+    const attractBanner = waitingOverlay ? waitingOverlay.querySelector('.attract-banner') : null;
+    if (attractBanner) attractBanner.classList.remove('hidden');
     const qrPanel = document.getElementById('waiting-qr-panel');
     if (qrPanel) qrPanel.classList.remove('hidden');
 }
@@ -2039,29 +2230,68 @@ function endGame() {
         startAttractMode();
         return;
     }
+    if (GameState.gameOver) return;
+
     audio.playGameOver();
     GameState.gameOver = true;
     GameState.running = false;
     if (gameOverOverlay) gameOverOverlay.classList.remove('hidden');
 
-    saveScore(GameState.currentNickname, GameState.score);
+    // Rank players by score desc, then slot asc
+    const ranked = [...GameState.players].sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return a.slot - b.slot;
+    });
 
-    // Notify mobile controller
-    dataChannels.forEach(ch => {
+    const totalPlayers = ranked.length;
+    const winner = ranked[0] || { nickname: GameState.currentNickname, score: GameState.score };
+    const winnerName = winner.nickname || 'PILOT';
+
+    if (winner.score > GameState.highScore) {
+        GameState.highScore = winner.score;
+    }
+    saveScore(winnerName, winner.score);
+    updateUI();
+
+    // Show ranked podium when >1 player participated
+    if (podiumContainer && podiumList) {
+        if (totalPlayers > 1) {
+            podiumList.innerHTML = ranked.map((p, idx) => `
+                <li>
+                    <span class="podium-rank">${idx + 1}°</span>
+                    <span class="podium-name"><span class="podium-badge" style="background:${p.color};"></span>P${p.slot + 1} ${p.nickname.substring(0, 8)}</span>
+                    <span class="podium-score">${p.score.toString().padStart(3, '0')}</span>
+                </li>
+            `).join('');
+            podiumContainer.classList.remove('hidden');
+        } else {
+            podiumContainer.classList.add('hidden');
+        }
+    }
+
+    // Notify each connected mobile controller individually with their rank & score
+    ranked.forEach((p, idx) => {
+        const ch = dataChannels.get(p.playerId);
         if (ch && ch.readyState === 'open') {
             try {
-                ch.send(JSON.stringify({ type: 'game_over', score: GameState.score }));
+                ch.send(JSON.stringify({
+                    type: 'game_over',
+                    score: p.score,
+                    rank: idx + 1,
+                    totalPlayers: totalPlayers,
+                    winnerName: winnerName
+                }));
             } catch (e) {}
         }
     });
 
-    // Auto-restart countdown (3s Game Over display)
+    // Auto-restart countdown (5s for multiplayer podium, 3s for 1P)
     if (gameOverRestartTimer) clearTimeout(gameOverRestartTimer);
     gameOverRestartTimer = setTimeout(() => {
         if (!GameState.running && !GameState.adPlaying) {
             resetSignalingAndRoom();
         }
-    }, 3000);
+    }, totalPlayers > 1 ? 5000 : 3000);
 }
 
 const _hudCache = {
@@ -2070,7 +2300,8 @@ const _hudCache = {
     lives: null,
     nick: null,
     nickColor: null,
-    roomId: null
+    roomId: null,
+    mpHtml: null
 };
 
 function setHudText(el, key, text) {
@@ -2080,18 +2311,43 @@ function setHudText(el, key, text) {
 }
 
 function updateUI() {
+    syncAggregateStats();
+    const isMulti = !GameState.isDemo && GameState.players.length > 1;
     setHudText(scoreElement, 'score', `SCORE: ${GameState.score.toString().padStart(3, '0')}`);
     setHudText(highScoreElement, 'highScore', `HI: ${GameState.highScore.toString().padStart(3, '0')}`);
     setHudText(livesCountElement, 'lives', String(GameState.lives));
     if (playerNickElement) {
         const nickText = GameState.isDemo
             ? 'PLAYER: DEMO'
-            : `PLAYER: ${(GameState.currentNickname || 'PILOT').toUpperCase().substring(0, 8)}`;
+            : (isMulti
+                ? `SQUAD: ${GameState.players.length}P`
+                : `PLAYER: ${(GameState.currentNickname || 'PILOT').toUpperCase().substring(0, 8)}`);
         const nickColor = GameState.isDemo ? 'var(--amber)' : '';
         setHudText(playerNickElement, 'nick', nickText);
         if (_hudCache.nickColor !== nickColor) {
             _hudCache.nickColor = nickColor;
             playerNickElement.style.color = nickColor;
+        }
+    }
+
+    if (multiplayerHud) {
+        if (isMulti) {
+            multiplayerHud.classList.remove('hidden');
+            const mpHtml = GameState.players.map(p => {
+                const deadClass = (!p.alive || p.lives <= 0) ? ' dead' : '';
+                const hearts = p.lives > 0 ? `♥${p.lives}` : 'KO';
+                return `<div class="mp-hud-slot${deadClass}" style="color:${p.color};">` +
+                    `<div class="mp-hud-top"><span>P${p.slot + 1}</span><span class="mp-hud-name">${p.nickname.substring(0, 6)}</span></div>` +
+                    `<div class="mp-hud-bottom"><span>${hearts}</span><span>${p.score.toString().padStart(3, '0')}</span></div>` +
+                    `</div>`;
+            }).join('');
+            if (_hudCache.mpHtml !== mpHtml) {
+                _hudCache.mpHtml = mpHtml;
+                multiplayerHud.innerHTML = mpHtml;
+            }
+        } else {
+            multiplayerHud.classList.add('hidden');
+            _hudCache.mpHtml = null;
         }
     }
 }
@@ -2153,10 +2409,12 @@ function displayRanking(ranking) {
 }
 
 // ==========================================
-// 📡 WebRTC Signaling & Host Setup
+// 📡 WebRTC Signaling, Lobby & Host Setup (1-4P)
 // ==========================================
 const peerConnections = new Map();
 const dataChannels = new Map();
+const pendingCandidates = new Map();
+const lobbyPlayers = new Map(); // playerId -> { playerId, slot, nickname, color }
 let socket = null;
 
 const signalingState = {
@@ -2219,10 +2477,14 @@ function resetSignalingAndRoom() {
         clearTimeout(gameOverRestartTimer);
         gameOverRestartTimer = null;
     }
+    cancelLobby();
+    pendingRoster = null;
     dataChannels.forEach(ch => { try { ch.close(); } catch (_) {} });
     peerConnections.forEach(pc => { try { pc.close(); } catch (_) {} });
     dataChannels.clear();
     peerConnections.clear();
+    pendingCandidates.clear();
+    lobbyPlayers.clear();
 
     GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
     updateQrCode();
@@ -2233,7 +2495,7 @@ function resetSignalingAndRoom() {
             type: 'register',
             role: 'host',
             roomId: GameState.roomId,
-            maxPlayers: CONFIG.MAX_PLAYERS || 1
+            maxPlayers: CONFIG.MAX_PLAYERS || 4
         }));
     } else {
         connectSignaling();
@@ -2259,7 +2521,7 @@ function connectSignaling() {
                 type: 'register',
                 role: 'host',
                 roomId: GameState.roomId,
-                maxPlayers: CONFIG.MAX_PLAYERS || 1
+                maxPlayers: CONFIG.MAX_PLAYERS || 4
             }));
         };
 
@@ -2272,18 +2534,18 @@ function connectSignaling() {
                 } else if (data.type === 'candidate') {
                     const playerId = data.playerId || 'controller';
                     const pc = peerConnections.get(playerId);
-                    if (pc && data.candidate) {
-                        if (pc.remoteDescription) {
+                    if (data.candidate) {
+                        if (pc && pc.remoteDescription) {
                             try {
                                 await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
                             } catch (_) {}
-                        } else if (pc._pendingCandidates) {
-                            pc._pendingCandidates.push(data.candidate);
+                        } else {
+                            if (!pendingCandidates.has(playerId)) pendingCandidates.set(playerId, []);
+                            pendingCandidates.get(playerId).push(data.candidate);
                         }
                     }
                 } else if (data.type === 'controller_connected') {
                     console.log('Controlador conectado:', data.playerId);
-                    waitingOverlay.classList.add('hidden');
                 } else if (data.type === 'controller_disconnected') {
                     const targetId = data.playerId || 'controller';
                     if (data.reason === 'leave') {
@@ -2319,13 +2581,13 @@ function connectSignaling() {
 }
 
 async function handleOffer(data) {
-    const { playerId, type, sdp } = data;
-    const targetPlayerId = playerId || 'controller';
+    const targetPlayerId = data.playerId || 'controller';
+    const sdp = typeof data.sdp === 'string' ? data.sdp : (data.sdp?.sdp || '');
     const rtcConfig = (window.GAME_CONFIG && window.GAME_CONFIG.getIceConfig) 
         ? window.GAME_CONFIG.getIceConfig() 
         : { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
     const pc = new RTCPeerConnection(rtcConfig);
-    pc._pendingCandidates = [];
+    if (!pendingCandidates.has(targetPlayerId)) pendingCandidates.set(targetPlayerId, []);
     peerConnections.set(targetPlayerId, pc);
 
     if (window.GAME_CONFIG && window.GAME_CONFIG.attachPCDiagnostics) {
@@ -2366,10 +2628,11 @@ async function handleOffer(data) {
         }
     };
 
-    await pc.setRemoteDescription(new RTCSessionDescription({ type, sdp }));
-    while (pc._pendingCandidates && pc._pendingCandidates.length > 0) {
+    await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp }));
+    const queued = pendingCandidates.get(targetPlayerId) || [];
+    while (queued.length > 0) {
         try {
-            await pc.addIceCandidate(new RTCIceCandidate(pc._pendingCandidates.shift()));
+            await pc.addIceCandidate(new RTCIceCandidate(queued.shift()));
         } catch (_) {}
     }
     const answer = await pc.createAnswer();
@@ -2381,6 +2644,210 @@ async function handleOffer(data) {
         roomId: GameState.roomId,
         playerId: targetPlayerId
     }));
+}
+
+// ==========================================
+// 👥 Lobby Multijugador (1-4P)
+// ==========================================
+function getLowestAvailableSlot() {
+    const used = new Set();
+    lobbyPlayers.forEach(p => used.add(p.slot));
+    const maxP = (typeof CONFIG !== 'undefined' && CONFIG.MAX_PLAYERS) ? CONFIG.MAX_PLAYERS : 4;
+    for (let s = 0; s < maxP; s++) {
+        if (!used.has(s)) return s;
+    }
+    return -1;
+}
+
+function getLobbyPlayersList() {
+    return Array.from(lobbyPlayers.values())
+        .sort((a, b) => a.slot - b.slot)
+        .map(p => ({
+            slot: p.slot,
+            nickname: p.nickname,
+            color: p.color,
+            isHost: p.slot === 0
+        }));
+}
+
+function renderLobbyUI() {
+    if (!lobbyOverlay || !lobbyRoster) return;
+    if (lobbyCountdownEl) {
+        lobbyCountdownEl.textContent = `${GameState.lobbyCountdown}s`;
+    }
+    const bySlot = new Map();
+    lobbyPlayers.forEach(p => bySlot.set(p.slot, p));
+
+    let html = '';
+    for (let s = 0; s < 4; s++) {
+        const p = bySlot.get(s);
+        const col = PLAYER_COLORS[s];
+        if (p) {
+            html += `<div class="lobby-slot occupied" style="border-color:${col};">` +
+                `<div class="lobby-slot-left">` +
+                `<span class="lobby-badge" style="background:${col};">P${s + 1}</span>` +
+                `<span class="lobby-nick">${p.nickname}</span>` +
+                `</div>` +
+                (s === 0 ? `<span class="lobby-host-tag">HOST</span>` : `<span style="color:${col};font-size:7px;">LISTO</span>`) +
+                `</div>`;
+        } else {
+            html += `<div class="lobby-slot empty">` +
+                `<div class="lobby-slot-left">` +
+                `<span class="lobby-badge" style="background:${col};">P${s + 1}</span>` +
+                `<span class="lobby-nick">ESPERANDO...</span>` +
+                `</div>` +
+                `</div>`;
+        }
+    }
+    lobbyRoster.innerHTML = html;
+}
+
+function broadcastLobbyUpdate() {
+    const playersList = getLobbyPlayersList();
+    lobbyPlayers.forEach((info, pid) => {
+        const dc = dataChannels.get(pid);
+        if (dc && dc.readyState === 'open') {
+            try {
+                dc.send(JSON.stringify({
+                    type: 'lobby_update',
+                    slot: info.slot,
+                    color: info.color,
+                    isHost: info.slot === 0,
+                    players: playersList,
+                    countdown: GameState.lobbyCountdown
+                }));
+            } catch (_) {}
+        }
+    });
+}
+
+function cancelLobby() {
+    if (lobbyTimerInterval) {
+        clearInterval(lobbyTimerInterval);
+        lobbyTimerInterval = null;
+    }
+    GameState.inLobby = false;
+    GameState.lobbyCountdown = LOBBY_COUNTDOWN_SECONDS;
+    if (lobbyOverlay) lobbyOverlay.classList.add('hidden');
+}
+
+function enterOrUpdateLobby(playerId, rawNick) {
+    const cleanNick = (rawNick || 'PILOT').toUpperCase().substring(0, 10);
+    let info = lobbyPlayers.get(playerId);
+    if (!info) {
+        const slot = getLowestAvailableSlot();
+        if (slot === -1) return; // Sala llena (4/4)
+        info = {
+            playerId: playerId,
+            slot: slot,
+            nickname: cleanNick,
+            color: PLAYER_COLORS[slot % PLAYER_COLORS.length]
+        };
+        lobbyPlayers.set(playerId, info);
+    } else {
+        info.nickname = cleanNick;
+    }
+
+    if (!GameState.inLobby) {
+        GameState.inLobby = true;
+        GameState.lobbyCountdown = LOBBY_COUNTDOWN_SECONDS;
+        if (waitingOverlay) waitingOverlay.classList.remove('hidden');
+        const attractBanner = waitingOverlay ? waitingOverlay.querySelector('.attract-banner') : null;
+        if (attractBanner) attractBanner.classList.add('hidden');
+        if (lobbyOverlay) lobbyOverlay.classList.remove('hidden');
+
+        if (lobbyTimerInterval) clearInterval(lobbyTimerInterval);
+        lobbyTimerInterval = setInterval(() => {
+            if (!GameState.inLobby) {
+                clearInterval(lobbyTimerInterval);
+                lobbyTimerInterval = null;
+                return;
+            }
+            GameState.lobbyCountdown--;
+            renderLobbyUI();
+            broadcastLobbyUpdate();
+            if (GameState.lobbyCountdown <= 0) {
+                startLobbyMatch();
+            }
+        }, 1000);
+    }
+
+    renderLobbyUI();
+    broadcastLobbyUpdate();
+
+    const maxP = (typeof CONFIG !== 'undefined' && CONFIG.MAX_PLAYERS) ? CONFIG.MAX_PLAYERS : 4;
+    if (lobbyPlayers.size >= maxP) {
+        setTimeout(() => {
+            if (GameState.inLobby && lobbyPlayers.size >= maxP) {
+                startLobbyMatch();
+            }
+        }, 350);
+    }
+}
+
+function startLobbyMatch() {
+    if (!GameState.inLobby || GameState.adPlaying) return;
+    if (lobbyTimerInterval) {
+        clearInterval(lobbyTimerInterval);
+        lobbyTimerInterval = null;
+    }
+    GameState.inLobby = false;
+    if (lobbyOverlay) lobbyOverlay.classList.add('hidden');
+
+    const roster = Array.from(lobbyPlayers.values()).sort((a, b) => a.slot - b.slot);
+    if (roster.length === 0) {
+        startAttractMode();
+        return;
+    }
+    pendingRoster = roster;
+    const leadNick = roster.length > 1 ? `ESCUADRÓN (${roster.length}P)` : roster[0].nickname;
+    GameState.currentNickname = roster[0].nickname;
+
+    playPreGameAdThenStart(leadNick, () => {
+        startNewGame(roster);
+    });
+}
+
+function sendGameStartToControllers() {
+    const activeList = (GameState.players && GameState.players.length > 0 && !GameState.isDemo)
+        ? GameState.players
+        : (pendingRoster || Array.from(lobbyPlayers.values()));
+    const byPid = new Map();
+    activeList.forEach(p => byPid.set(p.playerId, p));
+
+    dataChannels.forEach((dc, pid) => {
+        if (dc && dc.readyState === 'open') {
+            const info = byPid.get(pid) || lobbyPlayers.get(pid) || { slot: 0, color: PLAYER_COLORS[0] };
+            try {
+                dc.send(JSON.stringify({
+                    type: 'game_start',
+                    slot: info.slot,
+                    color: info.color,
+                    totalPlayers: Math.max(1, activeList.length)
+                }));
+            } catch (_) {}
+        }
+    });
+}
+
+function sendAdPlayingToControllers(fallbackNick) {
+    const activeList = pendingRoster || Array.from(lobbyPlayers.values());
+    const byPid = new Map();
+    activeList.forEach(p => byPid.set(p.playerId, p));
+
+    dataChannels.forEach((dc, pid) => {
+        if (dc && dc.readyState === 'open') {
+            const info = byPid.get(pid) || lobbyPlayers.get(pid);
+            try {
+                dc.send(JSON.stringify({
+                    type: 'ad_playing',
+                    nickname: info ? info.nickname : fallbackNick,
+                    slot: info ? info.slot : 0,
+                    color: info ? info.color : PLAYER_COLORS[0]
+                }));
+            } catch (_) {}
+        }
+    });
 }
 
 // ==========================================
@@ -2491,8 +2958,8 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
         GameState.adPlaying = false;
         GameState.paused = false;
         audio.setMutedForAd(false);
-        broadcastToControllers({ type: 'game_start' });
         startGameCallback();
+        sendGameStartToControllers();
     };
 
     if (!adVideoOverlay || !adVideoPlayer) {
@@ -2521,7 +2988,7 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
         }
 
         // SOLO avisar al celular si REALMENTE hay un video publicitario válido para reproducir
-        broadcastToControllers({ type: 'ad_playing', nickname: nickname });
+        sendAdPlayingToControllers(nickname);
 
         GameState.adPlaying = true;
         if (adPilotName) adPilotName.textContent = `PILOTO: ${(nickname || 'PILOT').toUpperCase()}`;
@@ -2570,8 +3037,8 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
                 try { window.parent.postMessage({ type: 'GAME_AD_END' }, '*'); } catch (_) {}
             }
 
-            broadcastToControllers({ type: 'game_start' });
             startGameCallback();
+            sendGameStartToControllers();
         };
 
         const abortAd = () => {
@@ -2642,7 +3109,6 @@ function setupDataChannel(channel, playerId) {
     channel.onopen = () => {
         channel._lastSeen = Date.now();
         console.log('WebRTC DataChannel abierto con el controlador:', playerId);
-        if (waitingOverlay) waitingOverlay.classList.add('hidden');
     };
 
     channel.onmessage = (e) => {
@@ -2655,25 +3121,31 @@ function setupDataChannel(channel, playerId) {
                 return;
             }
             if (msg.type === 'join' || msg.type === 'nickname') {
-                GameState.currentNickname = (msg.nickname || msg.value || 'PILOT').toUpperCase().substring(0, 10);
-                setHudText(playerNickElement, 'nick', `PLAYER: ${GameState.currentNickname.substring(0, 8)}`);
-                if (playerNickElement && _hudCache.nickColor !== '') {
-                    _hudCache.nickColor = '';
-                    playerNickElement.style.color = '';
+                const rawNick = msg.nickname || msg.value || 'PILOT';
+                if (GameState.inLobby || GameState.isDemo || (!GameState.running && !GameState.adPlaying && !GameState.gameOver)) {
+                    enterOrUpdateLobby(playerId, rawNick);
                 }
-                playPreGameAdThenStart(GameState.currentNickname, () => {
-                    startNewGame();
-                });
                 return;
             }
-            if (GameState.adPlaying || GameState.isDemo) return;
-            if (msg.x !== undefined) {
-                const rawX = msg.x || 0;
-                const expX = Math.sign(rawX) * Math.pow(Math.abs(rawX), 1.15);
-                GameState.player.dx = expX * PLAYER_SPEED;
+            if (msg.type === 'start_game') {
+                const info = lobbyPlayers.get(playerId);
+                if (GameState.inLobby && info && info.slot === 0) {
+                    startLobbyMatch();
+                }
+                return;
             }
-            if (msg.fire || msg.type === 'fire') {
-                shootTorpedo();
+            if (GameState.adPlaying || GameState.isDemo || GameState.inLobby) return;
+
+            const ship = getShipByPlayerId(playerId);
+            if (ship && ship.alive && ship.lives > 0) {
+                if (msg.x !== undefined) {
+                    const rawX = msg.x || 0;
+                    const expX = Math.sign(rawX) * Math.pow(Math.abs(rawX), 1.15);
+                    ship.vx = expX * PLAYER_SPEED;
+                }
+                if (msg.fire || msg.type === 'fire') {
+                    shootTorpedo(ship);
+                }
             }
             if (msg.type === 'restart' && GameState.gameOver) {
                 startNewGame();
@@ -2700,12 +3172,58 @@ function handleControllerDisconnect(playerId, force = false) {
     try { if (pc) pc.close(); } catch (_) {}
     peerConnections.delete(playerId);
     dataChannels.delete(playerId);
+    pendingCandidates.delete(playerId);
 
-    // Preservar la transición de GAME OVER / Victoria hasta que termine su temporizador (3s)
+    // Preservar la transición de GAME OVER / Victoria hasta que termine su temporizador
     if (GameState.gameOver || GameState.victory) {
         return;
     }
-    if (peerConnections.size === 0 && !GameState.isDemo) {
+
+    // Si estaba en Lobby: actualizar roster o volver a QR si quedó vacío
+    if (GameState.inLobby) {
+        const wasHost = lobbyPlayers.get(playerId)?.slot === 0;
+        lobbyPlayers.delete(playerId);
+        if (lobbyPlayers.size === 0) {
+            cancelLobby();
+            startAttractMode();
+            return;
+        }
+        if (wasHost) {
+            const remaining = Array.from(lobbyPlayers.values()).sort((a, b) => a.slot - b.slot);
+            if (remaining.length > 0) {
+                remaining[0].slot = 0;
+                remaining[0].color = PLAYER_COLORS[0];
+            }
+        }
+        renderLobbyUI();
+        broadcastLobbyUpdate();
+        return;
+    }
+
+    // Si estaba en partida activa multijugador: dar de baja solo a esa nave
+    if (GameState.running && !GameState.isDemo && !GameState.isLocalKeyboard) {
+        const ship = getShipByPlayerId(playerId);
+        if (ship && ship.alive) {
+            ship.alive = false;
+            ship.lives = 0;
+            ship.disconnected = true;
+            ship.vx = 0;
+            addExplosion(ship.x + PLAYER_WIDTH / 2, ship.y + PLAYER_HEIGHT / 2, false);
+            updateUI();
+        }
+        const anyAlive = GameState.players.some(p => p.alive && p.lives > 0);
+        if (anyAlive && peerConnections.size > 0) {
+            return;
+        }
+        if (!anyAlive && GameState.players.some(p => p.score > 0)) {
+            endGame();
+            return;
+        }
+    }
+
+    if (peerConnections.size === 0 && !GameState.isDemo && !GameState.isLocalKeyboard) {
+        lobbyPlayers.clear();
+        pendingRoster = null;
         // Cancelar cualquier publicidad pre-juego en curso y restaurar estado inicial con nuevo QR
         if (typeof window._abortCurrentAd === 'function') {
             window._abortCurrentAd();
@@ -2732,12 +3250,12 @@ function handleControllerDisconnect(playerId, force = false) {
                     type: 'register',
                     role: 'host',
                     roomId: GameState.roomId,
-                    maxPlayers: CONFIG.MAX_PLAYERS || 1
+                    maxPlayers: CONFIG.MAX_PLAYERS || 4
                 }));
             } catch (_) {}
         }
         startAttractMode();
-    } else if (peerConnections.size === 0 && waitingOverlay) {
+    } else if (peerConnections.size === 0 && waitingOverlay && GameState.isDemo) {
         waitingOverlay.classList.remove('hidden');
     }
 }
@@ -2785,7 +3303,7 @@ function autoScale() {
     container.style.transform = `scale(${scale})`;
 }
 
-// Keyboard controls fallback for browser testing
+// Keyboard controls fallback for browser testing (controls P1)
 window.addEventListener('keydown', (e) => {
     const key = e.key.toLowerCase();
 
@@ -2801,27 +3319,43 @@ window.addEventListener('keydown', (e) => {
 
     audio.init();
 
-    if (!GameState.isDemo) {
-        if (key === 'arrowleft' || key === 'a') GameState.player.dx = -PLAYER_SPEED;
-        if (key === 'arrowright' || key === 'd') GameState.player.dx = PLAYER_SPEED;
-    }
-    if (key === ' ' || key === 'w' || key === 'arrowup' || key === 'enter' || e.code === 'Space') {
-        if (GameState.isDemo || !GameState.running || GameState.gameOver) {
-            playPreGameAdThenStart('PILOT', () => startNewGame());
-        } else if (key !== 'enter') {
-            shootTorpedo();
+    // Si está en lobby y se presiona Enter/Space en teclado, iniciar la partida del lobby
+    if (GameState.inLobby) {
+        if (key === ' ' || key === 'enter' || e.code === 'Space') {
+            startLobbyMatch();
         }
+        return;
+    }
+
+    // Inicio local 1P con Space/Enter/Flechas desde la pantalla QR / Demo
+    if (GameState.isDemo || !GameState.running || GameState.gameOver) {
+        if (key === ' ' || key === 'enter' || e.code === 'Space' ||
+            key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
+            playPreGameAdThenStart('PILOT', () => startNewGame());
+        }
+        return;
+    }
+
+    const p1 = GameState.players[0];
+    if (!p1 || !p1.alive || p1.lives <= 0) return;
+
+    if (key === 'arrowleft' || key === 'a') p1.vx = -PLAYER_SPEED;
+    if (key === 'arrowright' || key === 'd') p1.vx = PLAYER_SPEED;
+    if (key === ' ' || key === 'w' || key === 'arrowup' || key === 'z' || key === 'x' || e.code === 'Space') {
+        shootTorpedo(p1);
     }
 });
 
 window.addEventListener('keyup', (e) => {
     const key = e.key.toLowerCase();
-    if ((key === 'arrowleft' || key === 'a') && GameState.player.dx < 0) GameState.player.dx = 0;
-    if ((key === 'arrowright' || key === 'd') && GameState.player.dx > 0) GameState.player.dx = 0;
+    const p1 = GameState.players[0];
+    if (!p1) return;
+    if ((key === 'arrowleft' || key === 'a') && p1.vx < 0) p1.vx = 0;
+    if ((key === 'arrowright' || key === 'd') && p1.vx > 0) p1.vx = 0;
 });
 
 mainScreen.addEventListener('click', () => {
-    if (GameState.adPlaying) return;
+    if (GameState.adPlaying || GameState.inLobby) return;
     audio.init();
     if (GameState.isDemo || !GameState.running || GameState.gameOver) {
         playPreGameAdThenStart('PILOT', () => startNewGame());
@@ -2852,7 +3386,7 @@ function initDomAndAttract() {
         qrPanel._bound = true;
         qrPanel.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (GameState.adPlaying) return;
+            if (GameState.adPlaying || GameState.inLobby) return;
             audio.init();
             playPreGameAdThenStart('PILOT', () => startNewGame());
         });

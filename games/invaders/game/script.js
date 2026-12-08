@@ -16,6 +16,12 @@ const adVideoOverlay = document.getElementById('ad-video-overlay');
 const adVideoPlayer = document.getElementById('ad-video-player');
 const adCountdown = document.getElementById('ad-countdown');
 const adPilotName = document.getElementById('ad-pilot-name');
+const multiHudElement = document.getElementById('multi-hud');
+const lobbyOverlay = document.getElementById('lobby-overlay');
+const lobbySlotsElement = document.getElementById('lobby-slots');
+const lobbyCountdownElement = document.getElementById('lobby-countdown');
+const podiumContainer = document.getElementById('podium-container');
+const podiumList = document.getElementById('podium-list');
 let cachedAdVideoUrl = null;
 let adVideoPromise = null;
 
@@ -329,7 +335,14 @@ const ALIEN_WIDTH = 16;
 const ALIEN_HEIGHT = 10;
 const PLAYER_WIDTH = 18;
 const PLAYER_HEIGHT = 8;
-const PLAYER_Y = CANVAS_HEIGHT - 18;
+const PLAYER_Y = CANVAS_HEIGHT - 20;
+const LOBBY_COUNTDOWN_SECONDS = 15;
+const PLAYER_PALETTE = [
+    { color: '#3dff8a', light: '#85ffb9', dark: '#1f7d49', bg: '#0d281a', glow: 'rgba(61, 255, 138, 0.45)', label: 'P1' },
+    { color: '#ffb703', light: '#ffe082', dark: '#a67400', bg: '#2b1f00', glow: 'rgba(255, 183, 3, 0.45)',  label: 'P2' },
+    { color: '#00e5ff', light: '#99f5ff', dark: '#007c91', bg: '#002229', glow: 'rgba(0, 229, 255, 0.45)',  label: 'P3' },
+    { color: '#ff4d94', light: '#ffa6ca', dark: '#9e1950', bg: '#2b0716', glow: 'rgba(255, 77, 148, 0.45)', label: 'P4' }
+];
 const SHIELD_PATTERN = [
     '  ####  ',
     ' ###### ',
@@ -438,9 +451,12 @@ const ALIEN_SPRITES = [
 const GameState = {
     score: 0,
     highScore: 0,
-    lives: 5,
+    lives: 3,
     running: false,
     isDemo: false,
+    inLobby: false,
+    lobbyCountdown: LOBBY_COUNTDOWN_SECONDS,
+    lobbyTimer: null,
     gameOver: false,
     adPlaying: false,
     isRespawning: false,
@@ -451,6 +467,7 @@ const GameState = {
     frameFlip: false,
     wave: 1,
     player: null,
+    players: [],
     aliens: [],
     bullets: [],
     alienBullets: [],
@@ -472,6 +489,8 @@ const GameState = {
 
 const peerConnections = new Map();
 const dataChannels = new Map();
+const pendingCandidates = new Map();
+const lobbyPlayers = new Map();
 let socket;
 
 const signalingState = {
@@ -680,11 +699,14 @@ function updateQrCode() {
 
 function resetSignaling() {
     console.log('Reiniciando sala para nueva partida...');
+    cancelLobby();
     closeSignalingIntentional();
     
     peerConnections.forEach(pc => pc.close());
     peerConnections.clear();
     dataChannels.clear();
+    pendingCandidates.clear();
+    lobbyPlayers.clear();
 
     GameState.roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
     connectSignaling();
@@ -753,7 +775,7 @@ function connectSignaling() {
             type: 'register', 
             role: 'host', 
             roomId: GameState.roomId,
-            maxPlayers: CONFIG.MAX_PLAYERS 
+            maxPlayers: CONFIG.MAX_PLAYERS || 4
         }));
     };
 
@@ -778,17 +800,18 @@ function connectSignaling() {
                 await handleOffer(data);
             } else if (data.type === 'candidate') {
                 const pc = peerConnections.get(data.playerId);
-                if (pc && data.candidate) {
-                    if (pc.remoteDescription) {
+                if (data.candidate) {
+                    if (pc && pc.remoteDescription) {
                         try { await pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch (_) {}
-                    } else if (pc._pendingCandidates) {
-                        pc._pendingCandidates.push(data.candidate);
+                    } else {
+                        if (!pendingCandidates.has(data.playerId)) {
+                            pendingCandidates.set(data.playerId, []);
+                        }
+                        pendingCandidates.get(data.playerId).push(data.candidate);
                     }
                 }
             } else if (data.type === 'controller_connected') {
                 console.log(`Controlador ${data.playerId} conectado. Esperando oferta...`);
-                stopAttractMode();
-                waitingOverlay.classList.add('hidden');
             } else if (data.type === 'controller_disconnected') {
                 if (data.reason === 'leave') {
                     handleControllerDisconnect(data.playerId, true);
@@ -820,6 +843,223 @@ function broadcastToControllers(msg) {
             try { dc.send(payload); } catch (_) {}
         }
     });
+}
+
+function broadcastGameStart() {
+    const sentIds = new Set();
+    if (GameState.players && GameState.players.length > 0) {
+        GameState.players.forEach((p) => {
+            const dc = dataChannels.get(p.playerId);
+            if (dc && dc.readyState === 'open') {
+                sentIds.add(p.playerId);
+                try {
+                    dc.send(JSON.stringify({
+                        type: 'game_start',
+                        slot: p.slot,
+                        color: p.color
+                    }));
+                } catch (_) {}
+            }
+        });
+    }
+    dataChannels.forEach((dc, playerId) => {
+        if (sentIds.has(playerId)) return;
+        if (dc && dc.readyState === 'open') {
+            const lobbyEntry = lobbyPlayers.get(playerId);
+            const slot = lobbyEntry ? lobbyEntry.slot : 0;
+            const color = lobbyEntry ? lobbyEntry.color : PLAYER_PALETTE[0].color;
+            try {
+                dc.send(JSON.stringify({
+                    type: 'game_start',
+                    slot,
+                    color
+                }));
+            } catch (_) {}
+        }
+    });
+}
+
+// ==========================================
+// 👥 Lobby Multijugador (1-4P)
+// ==========================================
+function getMaxPlayers() {
+    return (typeof CONFIG !== 'undefined' && CONFIG.MAX_PLAYERS) ? CONFIG.MAX_PLAYERS : 4;
+}
+
+function getNextAvailableSlot() {
+    const used = new Set();
+    lobbyPlayers.forEach(p => used.add(p.slot));
+    const maxP = getMaxPlayers();
+    for (let s = 0; s < maxP; s++) {
+        if (!used.has(s)) return s;
+    }
+    return -1;
+}
+
+function getLobbyPlayersSorted() {
+    return Array.from(lobbyPlayers.values()).sort((a, b) => a.slot - b.slot);
+}
+
+function getLobbyHostSlot() {
+    const sorted = getLobbyPlayersSorted();
+    return sorted.length > 0 ? sorted[0].slot : 0;
+}
+
+function renderLobbyUI() {
+    if (!lobbySlotsElement) return;
+    const maxP = getMaxPlayers();
+    const bySlot = new Map();
+    lobbyPlayers.forEach(p => bySlot.set(p.slot, p));
+    const hostSlot = getLobbyHostSlot();
+
+    let html = '';
+    for (let s = 0; s < maxP; s++) {
+        const pal = PLAYER_PALETTE[s] || PLAYER_PALETTE[0];
+        const entry = bySlot.get(s);
+        if (entry) {
+            const hostTag = s === hostSlot ? '<span class="lobby-slot-tag">HOST</span>' : '<span class="lobby-slot-tag" style="color:var(--phosphor);">LISTO</span>';
+            html += `<div class="lobby-slot-row occupied" style="--slot-color:${pal.color};">` +
+                `<span class="lobby-slot-badge">${pal.label}</span>` +
+                `<span class="lobby-slot-name">${entry.nickname.toUpperCase()}</span>` +
+                `${hostTag}</div>`;
+        } else {
+            html += `<div class="lobby-slot-row" style="--slot-color:${pal.color};">` +
+                `<span class="lobby-slot-badge">${pal.label}</span>` +
+                `<span class="lobby-slot-name">ESPERANDO...</span>` +
+                `</div>`;
+        }
+    }
+    lobbySlotsElement.innerHTML = html;
+
+    if (lobbyCountdownElement) {
+        lobbyCountdownElement.textContent = `INICIO EN: ${GameState.lobbyCountdown}s`;
+    }
+}
+
+function broadcastLobbyUpdate() {
+    const sorted = getLobbyPlayersSorted();
+    const hostSlot = getLobbyHostSlot();
+    const playersPayload = sorted.map(p => ({
+        slot: p.slot,
+        nickname: p.nickname,
+        color: p.color,
+        isHost: p.slot === hostSlot
+    }));
+    sorted.forEach(p => {
+        const dc = dataChannels.get(p.playerId);
+        if (dc && dc.readyState === 'open') {
+            try {
+                dc.send(JSON.stringify({
+                    type: 'lobby_update',
+                    slot: p.slot,
+                    color: p.color,
+                    isHost: p.slot === hostSlot,
+                    players: playersPayload,
+                    countdown: GameState.lobbyCountdown
+                }));
+            } catch (_) {}
+        }
+    });
+}
+
+function cancelLobby() {
+    if (GameState.lobbyTimer) {
+        clearInterval(GameState.lobbyTimer);
+        GameState.lobbyTimer = null;
+    }
+    GameState.inLobby = false;
+    if (lobbyOverlay) lobbyOverlay.classList.add('hidden');
+    if (waitingOverlay) waitingOverlay.classList.remove('lobby-mode');
+}
+
+function enterLobby() {
+    clearGameOverReturnTimer();
+    GameState.isDemo = false;
+    GameState.running = false;
+    GameState.gameOver = false;
+    GameState.paused = false;
+    GameState.inLobby = true;
+    GameState.lobbyCountdown = LOBBY_COUNTDOWN_SECONDS;
+
+    if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
+    if (waitingOverlay) {
+        waitingOverlay.classList.remove('hidden');
+        waitingOverlay.classList.add('lobby-mode');
+    }
+    if (lobbyOverlay) lobbyOverlay.classList.remove('hidden');
+
+    renderLobbyUI();
+    broadcastLobbyUpdate();
+
+    if (GameState.lobbyTimer) clearInterval(GameState.lobbyTimer);
+    GameState.lobbyTimer = setInterval(() => {
+        if (!GameState.inLobby) {
+            clearInterval(GameState.lobbyTimer);
+            GameState.lobbyTimer = null;
+            return;
+        }
+        GameState.lobbyCountdown -= 1;
+        if (GameState.lobbyCountdown <= 0) {
+            startMatchFromLobby();
+        } else {
+            renderLobbyUI();
+            broadcastLobbyUpdate();
+        }
+    }, 1000);
+}
+
+function startMatchFromLobby() {
+    if (!GameState.inLobby) return;
+    const roster = getLobbyPlayersSorted();
+    cancelLobby();
+    if (roster.length === 0) {
+        startAttractMode();
+        return;
+    }
+    if (waitingOverlay) waitingOverlay.classList.add('hidden');
+    const leadNickname = roster.length === 1
+        ? roster[0].nickname
+        : `${roster[0].nickname} +${roster.length - 1}`;
+    GameState.currentNickname = roster[0].nickname;
+    playPreGameAdThenStart(leadNickname, () => {
+        resetGame(roster);
+        startGame();
+    });
+}
+
+function handlePlayerJoin(playerId, rawNickname) {
+    const cleanNick = (rawNickname || 'COMMANDER').toString().trim().substring(0, 10) || 'COMMANDER';
+
+    if (lobbyPlayers.has(playerId)) {
+        lobbyPlayers.get(playerId).nickname = cleanNick;
+        if (GameState.inLobby) {
+            renderLobbyUI();
+            broadcastLobbyUpdate();
+        }
+        return;
+    }
+
+    // Si ya hay una partida real o publicidad activa, no interrumpir
+    if ((GameState.running && !GameState.isDemo) || GameState.adPlaying) {
+        return;
+    }
+
+    const slot = getNextAvailableSlot();
+    if (slot === -1) return;
+
+    const color = PLAYER_PALETTE[slot].color;
+    lobbyPlayers.set(playerId, { playerId, slot, nickname: cleanNick, color });
+
+    if (!GameState.inLobby) {
+        enterLobby();
+    } else {
+        renderLobbyUI();
+        broadcastLobbyUpdate();
+    }
+
+    if (lobbyPlayers.size >= getMaxPlayers()) {
+        startMatchFromLobby();
+    }
 }
 
 function requestAdVideo() {
@@ -919,8 +1159,8 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
         GameState.adPlaying = false;
         GameState.paused = false;
         audio.setMutedForAd(false);
-        broadcastToControllers({ type: 'game_start' });
         startGameCallback();
+        broadcastGameStart();
     };
 
     if (!adVideoOverlay || !adVideoPlayer) {
@@ -985,8 +1225,8 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
                 try { window.parent.postMessage({ type: 'GAME_AD_END' }, '*'); } catch (_) {}
             }
 
-            broadcastToControllers({ type: 'game_start' });
             startGameCallback();
+            broadcastGameStart();
         };
 
         const abortAd = () => {
@@ -1069,12 +1309,45 @@ function handleControllerDisconnect(playerId, force = false) {
     try { if (pc) pc.close(); } catch (_) {}
     peerConnections.delete(playerId);
     dataChannels.delete(playerId);
+    pendingCandidates.delete(playerId);
 
-    // Preservar la transición de GAME OVER / Victoria hasta que termine su temporizador (3s)
+    if (lobbyPlayers.has(playerId)) {
+        lobbyPlayers.delete(playerId);
+        if (GameState.inLobby) {
+            if (lobbyPlayers.size === 0) {
+                cancelLobby();
+            } else {
+                renderLobbyUI();
+                broadcastLobbyUpdate();
+            }
+        }
+    }
+
+    // Preservar la transición de GAME OVER / Victoria hasta que termine su temporizador
     if (GameState.gameOver || GameState.victory) {
         return;
     }
+
+    // Durante partida multijugador activa, marcar nave del desconectado como inactiva
+    if (GameState.running && !GameState.isDemo && GameState.players.length > 0) {
+        const disconnectedPlayer = GameState.players.find(p => p.playerId === playerId);
+        if (disconnectedPlayer) {
+            disconnectedPlayer.alive = false;
+            disconnectedPlayer.lives = 0;
+            disconnectedPlayer.disconnected = true;
+            disconnectedPlayer.input.x = 0;
+            disconnectedPlayer.input.fireRequested = false;
+            updateHud();
+        }
+        if (peerConnections.size > 0 && GameState.players.every(p => !p.alive)) {
+            endGame('¡Escuadrón destruido!');
+            return;
+        }
+    }
+
     if (peerConnections.size === 0 && !GameState.isDemo) {
+        cancelLobby();
+        lobbyPlayers.clear();
         // Cancelar cualquier publicidad pre-juego en curso y restaurar estado inicial con nuevo QR
         if (typeof window._abortCurrentAd === 'function') {
             window._abortCurrentAd();
@@ -1098,7 +1371,7 @@ function handleControllerDisconnect(playerId, force = false) {
                     type: 'register',
                     role: 'host',
                     roomId: GameState.roomId,
-                    maxPlayers: CONFIG.MAX_PLAYERS
+                    maxPlayers: CONFIG.MAX_PLAYERS || 4
                 }));
             } catch (_) {}
         }
@@ -1121,12 +1394,15 @@ setInterval(() => {
 }, 2000);
 
 async function handleOffer(data) {
-    const { playerId, type, sdp } = data;
+    const { playerId } = data;
+    const sdp = typeof data.sdp === 'string' ? data.sdp : (data.sdp?.sdp || '');
     console.log(`Recibida oferta de jugador ${playerId}`);
 
     const rtcConfig = (window.GAME_CONFIG && window.GAME_CONFIG.getIceConfig) ? window.GAME_CONFIG.getIceConfig() : getIceConfig();
     const pc = new RTCPeerConnection(rtcConfig);
-    pc._pendingCandidates = [];
+    if (!pendingCandidates.has(playerId)) {
+        pendingCandidates.set(playerId, []);
+    }
     // Attach diagnostics if available
     if (window.GAME_CONFIG && window.GAME_CONFIG.attachPCDiagnostics) {
         try { window.GAME_CONFIG.attachPCDiagnostics(pc, `pc-${playerId}`); } catch (e) { console.warn('No se pudo attach PC diagnostics', e); }
@@ -1134,10 +1410,11 @@ async function handleOffer(data) {
     peerConnections.set(playerId, pc);
 
     pc.onicecandidate = (event) => {
-        if (event.candidate) {
+        if (event.candidate && socket && socket.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify({
                 type: 'candidate',
                 candidate: event.candidate,
+                roomId: GameState.roomId,
                 playerId: playerId
             }));
         }
@@ -1162,15 +1439,14 @@ async function handleOffer(data) {
                     return;
                 }
                 if (input.type === 'nickname' || input.type === 'join') {
-                    GameState.currentNickname = input.value || input.nickname || 'COMMANDER';
-                    GameState.isDemo = false;
-                    updateHud();
-                    playPreGameAdThenStart(GameState.currentNickname, () => {
-                        resetGame();
-                        startGame();
-                    });
+                    handlePlayerJoin(playerId, input.value || input.nickname);
+                } else if (input.type === 'start_game') {
+                    const entry = lobbyPlayers.get(playerId);
+                    if (GameState.inLobby && entry && entry.slot === getLobbyHostSlot()) {
+                        startMatchFromLobby();
+                    }
                 } else {
-                    handleJoystickInput(input);
+                    handleJoystickInput(playerId, input);
                 }
             } catch (err) {
                 console.error('Error en DataChannel message:', err);
@@ -1180,9 +1456,6 @@ async function handleOffer(data) {
         receiveChannel.onopen = () => {
             receiveChannel._lastSeen = Date.now();
             console.log(`DataChannel abierto con jugador ${playerId}`);
-            waitingOverlay.classList.add('hidden');
-            GameState.statusMessage = 'Control conectado. Presiona para iniciar.';
-            GameState.statusTimer = 120;
             refreshIceRoute(pc);
         };
 
@@ -1210,10 +1483,11 @@ async function handleOffer(data) {
         }
     };
 
-    await pc.setRemoteDescription(new RTCSessionDescription({ type, sdp }));
-    while (pc._pendingCandidates && pc._pendingCandidates.length > 0) {
+    await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp }));
+    const queued = pendingCandidates.get(playerId);
+    while (queued && queued.length > 0) {
         try {
-            await pc.addIceCandidate(new RTCIceCandidate(pc._pendingCandidates.shift()));
+            await pc.addIceCandidate(new RTCIceCandidate(queued.shift()));
         } catch (_) {}
     }
     const answer = await pc.createAnswer();
@@ -1222,25 +1496,23 @@ async function handleOffer(data) {
     socket.send(JSON.stringify({
         type: 'answer',
         sdp: answer.sdp,
+        roomId: GameState.roomId,
         playerId: playerId
     }));
 }
 
-function handleJoystickInput(input) {
-    if (GameState.adPlaying || GameState.isRespawning || GameState.isDemo) return;
+function handleJoystickInput(playerId, input) {
+    if (GameState.adPlaying || GameState.isRespawning || GameState.isDemo || GameState.inLobby) return;
 
-    if (!GameState.running && waitingOverlay.classList.contains('hidden')) {
-        if (Math.abs(input.x) > 0.4 || Math.abs(input.y) > 0.4 || input.fire) {
-            startGame();
-        }
-    }
+    const targetPlayer = GameState.players.find(p => p.playerId === playerId);
+    if (!targetPlayer || !targetPlayer.alive) return;
 
     if (typeof input.x === 'number') {
-        GameState.player.inputX = input.x;
+        targetPlayer.input.x = input.x;
     }
 
     if (input.fire) {
-        GameState.fireRequested = true;
+        targetPlayer.input.fireRequested = true;
     }
 }
 
@@ -1257,15 +1529,45 @@ function createStars(total = 80) {
     });
 }
 
-function createPlayer() {
+function createPlayerEntity(rosterEntry, index, total) {
+    const slot = typeof rosterEntry.slot === 'number' ? rosterEntry.slot : index;
+    const palette = PLAYER_PALETTE[slot] || PLAYER_PALETTE[0];
+    const startX = total <= 1
+        ? Math.floor(CANVAS_WIDTH / 2) - PLAYER_WIDTH / 2
+        : Math.round((CANVAS_WIDTH / (total + 1)) * (index + 1) - PLAYER_WIDTH / 2);
+
     return {
-        x: Math.floor(CANVAS_WIDTH / 2) - PLAYER_WIDTH / 2,
+        playerId: rosterEntry.playerId || `local-${slot}`,
+        slot,
+        nickname: (rosterEntry.nickname || `P${slot + 1}`).toString().substring(0, 10),
+        color: rosterEntry.color || palette.color,
+        palette,
+        x: Math.max(6, Math.min(CANVAS_WIDTH - PLAYER_WIDTH - 6, startX)),
         y: PLAYER_Y,
+        vx: 0,
         width: PLAYER_WIDTH,
         height: PLAYER_HEIGHT,
-        inputX: 0,
-        speed: 120
+        speed: 120,
+        lives: 3,
+        score: 0,
+        alive: true,
+        invulnerableTimer: 1.6,
+        fireCooldown: 0,
+        input: {
+            x: 0,
+            fireRequested: false
+        }
     };
+}
+
+function createPlayersFromRoster(roster) {
+    const list = (roster && roster.length > 0)
+        ? roster
+        : [{ playerId: 'local-0', slot: 0, nickname: GameState.currentNickname || 'COMMANDER', color: PLAYER_PALETTE[0].color }];
+    const players = list.map((entry, idx) => createPlayerEntity(entry, idx, list.length));
+    GameState.players = players;
+    GameState.player = players[0] || null;
+    return players;
 }
 
 function createShields() {
@@ -1310,8 +1612,17 @@ function createWave(level) {
     GameState.statusTimer = 120;
 }
 
-function resetRoundPositions() {
-    GameState.player = createPlayer();
+function resetRoundPositions(keepPlayersState = false) {
+    if (!keepPlayersState || !GameState.players || GameState.players.length === 0) {
+        createPlayersFromRoster(null);
+    } else {
+        GameState.players.forEach((p) => {
+            if (p.alive) {
+                p.invulnerableTimer = Math.max(p.invulnerableTimer, 1.2);
+                p.input.fireRequested = false;
+            }
+        });
+    }
     GameState.bullets = [];
     GameState.alienBullets = [];
     GameState.explosions = [];
@@ -1321,33 +1632,48 @@ function resetRoundPositions() {
     GameState.ufoTimer = 16 + Math.random() * 10;
 }
 
-function resetGame() {
+function resetGame(roster = null) {
     GameState.running = false;
     GameState.gameOver = false;
     GameState.paused = false;
     GameState.wave = 1;
     GameState.score = 0;
-    GameState.lives = 5;
+    GameState.lives = 3;
     GameState.frameFlip = false;
     GameState.fireCooldown = 0;
     GameState.ufo = null;
     GameState.ufoTimer = 18;
-    resetRoundPositions();
+    createPlayersFromRoster(roster);
+    resetRoundPositions(true);
     GameState.shields = createShields();
     createWave(GameState.wave);
     updateHud();
 }
 
-const _hudCache = { score: null, lives: null, highScore: null, nick: null, nickColor: null };
+const _hudCache = { score: null, lives: null, highScore: null, nick: null, nickColor: null, multiHtml: null };
 function updateHud() {
-    const scoreText = `SCORE: ${GameState.score.toString().padStart(3, '0')}`;
+    const isMulti = !GameState.isDemo && GameState.players && GameState.players.length > 1;
+    const primary = GameState.players && GameState.players[0] ? GameState.players[0] : null;
+    const displayScore = isMulti
+        ? Math.max(0, ...GameState.players.map(p => p.score))
+        : (primary ? primary.score : GameState.score);
+    const displayLives = isMulti
+        ? GameState.players.reduce((sum, p) => sum + (p.alive ? p.lives : 0), 0)
+        : (primary ? primary.lives : GameState.lives);
+
+    GameState.score = displayScore;
+    GameState.lives = displayLives;
+
+    const scoreText = isMulti
+        ? `TOP: ${displayScore.toString().padStart(3, '0')}`
+        : `SCORE: ${displayScore.toString().padStart(3, '0')}`;
     if (_hudCache.score !== scoreText) {
         _hudCache.score = scoreText;
         scoreElement.textContent = scoreText;
     }
-    if (_hudCache.lives !== GameState.lives) {
-        _hudCache.lives = GameState.lives;
-        livesCountElement.textContent = GameState.lives;
+    if (_hudCache.lives !== displayLives) {
+        _hudCache.lives = displayLives;
+        livesCountElement.textContent = displayLives;
     }
     const hiText = `HI: ${GameState.highScore.toString().padStart(3, '0')}`;
     if (_hudCache.highScore !== hiText) {
@@ -1357,7 +1683,9 @@ function updateHud() {
     if (playerNickElement) {
         const nickText = GameState.isDemo
             ? 'PLAYER: DEMO'
-            : `PLAYER: ${(GameState.currentNickname || '----').toUpperCase()}`;
+            : isMulti
+                ? `SQUAD: ${GameState.players.length}P`
+                : `PLAYER: ${(primary ? primary.nickname : (GameState.currentNickname || '----')).toUpperCase()}`;
         const nickColor = GameState.isDemo ? 'var(--amber)' : '';
         if (_hudCache.nick !== nickText) {
             _hudCache.nick = nickText;
@@ -1366,6 +1694,29 @@ function updateHud() {
         if (_hudCache.nickColor !== nickColor) {
             _hudCache.nickColor = nickColor;
             playerNickElement.style.color = nickColor;
+        }
+    }
+
+    if (multiHudElement) {
+        if (isMulti) {
+            multiHudElement.classList.remove('hidden');
+            const html = GameState.players.map((p) => {
+                const elimClass = p.alive ? '' : ' eliminated';
+                const hearts = p.alive ? `♥${p.lives}` : 'KO';
+                return `<div class="multi-hud-pill${elimClass}" style="--slot-color:${p.color};">` +
+                    `<div class="multi-hud-top"><span>${p.palette.label}</span><span class="multi-hud-name">${p.nickname.toUpperCase()}</span></div>` +
+                    `<div class="multi-hud-bottom"><span>${p.score.toString().padStart(3, '0')}</span><span>${hearts}</span></div>` +
+                    `</div>`;
+            }).join('');
+            if (_hudCache.multiHtml !== html) {
+                _hudCache.multiHtml = html;
+                multiHudElement.innerHTML = html;
+            }
+        } else {
+            if (!multiHudElement.classList.contains('hidden')) {
+                multiHudElement.classList.add('hidden');
+                _hudCache.multiHtml = null;
+            }
         }
     }
 }
@@ -1494,28 +1845,46 @@ function saveHighscore() {
     }
 }
 
-function handlePlayerInput(dt) {
-    if (Math.abs(GameState.player.inputX) > 0.1) {
-        GameState.player.x += Math.sign(GameState.player.inputX) * GameState.player.speed * dt;
-    }
+function handlePlayersInput(dt) {
+    if (!GameState.players || GameState.players.length === 0) return;
 
-    GameState.player.x = Math.max(6, Math.min(CANVAS_WIDTH - GameState.player.width - 6, GameState.player.x));
+    for (const p of GameState.players) {
+        if (!p.alive) continue;
 
-    if (GameState.fireCooldown > 0) {
-        GameState.fireCooldown -= dt;
-    }
+        if (p.invulnerableTimer > 0) {
+            p.invulnerableTimer = Math.max(0, p.invulnerableTimer - dt);
+        }
 
-    if (GameState.fireRequested && GameState.fireCooldown <= 0) {
-        audio.playLaser();
-        GameState.bullets.push({
-            x: Math.round(GameState.player.x + GameState.player.width / 2) - 1,
-            y: GameState.player.y - 6,
-            width: 2,
-            height: 6,
-            speed: 220
-        });
-        GameState.fireCooldown = 0.28;
-        GameState.fireRequested = false;
+        if (Math.abs(p.input.x) > 0.1) {
+            p.vx = Math.sign(p.input.x) * p.speed;
+            p.x += p.vx * dt;
+        } else {
+            p.vx = 0;
+        }
+
+        p.x = Math.max(6, Math.min(CANVAS_WIDTH - p.width - 6, p.x));
+
+        if (p.fireCooldown > 0) {
+            p.fireCooldown -= dt;
+        }
+
+        if (p.input.fireRequested && p.fireCooldown <= 0) {
+            audio.playLaser();
+            GameState.bullets.push({
+                x: Math.round(p.x + p.width / 2) - 1,
+                y: p.y - 6,
+                width: 2,
+                height: 6,
+                speed: 220,
+                ownerId: p.playerId,
+                ownerSlot: p.slot,
+                color: p.color,
+                light: p.palette.light,
+                glow: p.palette.glow
+            });
+            p.fireCooldown = 0.28;
+            p.input.fireRequested = false;
+        }
     }
 }
 
@@ -1540,7 +1909,7 @@ function updateAliens(dt) {
         GameState.waveCooldown -= dt * 60;
         if (GameState.waveCooldown <= 0) {
             GameState.wave += 1;
-            resetRoundPositions();
+            resetRoundPositions(true);
             createWave(GameState.wave);
             audio.playWaveClear();
             updateHud();
@@ -1575,18 +1944,19 @@ function updateAliens(dt) {
         }
     }
 
-    if (aliveAliens.some((alien) => alien.y + ALIEN_HEIGHT >= GameState.player.y)) {
+    if (aliveAliens.some((alien) => alien.y + ALIEN_HEIGHT >= PLAYER_Y)) {
         if (GameState.isDemo) {
             GameState.wave = 1;
             GameState.score = 0;
-            GameState.lives = 5;
+            GameState.lives = 3;
             GameState.shields = createShields();
-            resetRoundPositions();
+            createPlayersFromRoster([{ playerId: 'demo-0', slot: 0, nickname: 'DEMO', color: PLAYER_PALETTE[0].color }]);
+            resetRoundPositions(true);
             createWave(1);
             updateHud();
             return;
         }
-        loseLife('Los invasores llegaron a la base.');
+        endGame('Los invasores llegaron a la base.');
         return;
     }
 
@@ -1666,61 +2036,126 @@ function clearGameOverReturnTimer() {
     }
 }
 
-function loseLife(message) {
-    if (GameState.gameOver) return;
+function hitPlayer(targetPlayer, message) {
+    if (GameState.gameOver || !targetPlayer || !targetPlayer.alive) return;
 
     if (GameState.isDemo) {
-        addExplosion(GameState.player.x + GameState.player.width / 2, GameState.player.y + 4, 18);
-        GameState.lives -= 1;
-        if (GameState.lives <= 0) {
-            GameState.lives = 5;
+        addExplosion(targetPlayer.x + targetPlayer.width / 2, targetPlayer.y + 4, 18);
+        targetPlayer.lives -= 1;
+        if (targetPlayer.lives <= 0) {
             GameState.score = 0;
             GameState.wave = 1;
             GameState.shields = createShields();
-            resetRoundPositions();
+            createPlayersFromRoster([{ playerId: 'demo-0', slot: 0, nickname: 'DEMO', color: PLAYER_PALETTE[0].color }]);
+            resetRoundPositions(true);
             createWave(1);
         } else {
-            resetRoundPositions();
+            targetPlayer.invulnerableTimer = 1.6;
         }
         updateHud();
         return;
     }
 
     audio.playPlayerExplosion();
-    GameState.lives -= 1;
+    addExplosion(targetPlayer.x + targetPlayer.width / 2, targetPlayer.y + 4, 18);
+    targetPlayer.lives -= 1;
+
+    if (targetPlayer.lives <= 0) {
+        targetPlayer.lives = 0;
+        targetPlayer.alive = false;
+        targetPlayer.input.x = 0;
+        targetPlayer.input.fireRequested = false;
+    } else {
+        targetPlayer.invulnerableTimer = 2.0;
+    }
+
     updateHud();
 
-    if (GameState.lives <= 0) {
-        endGame(message || 'Base destruida. Enter para reiniciar.');
+    if (GameState.players.every(p => !p.alive)) {
+        endGame(message || '¡Escuadrón destruido!');
         return;
     }
 
-    addExplosion(GameState.player.x + GameState.player.width / 2, GameState.player.y + 4, 18);
-    resetRoundPositions();
-    setStatus(`Impacto recibido. Quedan ${GameState.lives} vidas.`, 150);
+    setStatus(`${targetPlayer.palette.label} recibió impacto (${targetPlayer.lives} vidas).`, 150);
 }
 
 function endGame(message) {
-    if (GameState.isDemo) return;
+    if (GameState.isDemo || GameState.gameOver) return;
     clearGameOverReturnTimer();
+    cancelLobby();
 
     audio.playGameOver();
     GameState.running = false;
     GameState.gameOver = true;
     GameState.paused = false;
+
+    const ranked = [...GameState.players].sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        if (a.alive !== b.alive) return a.alive ? -1 : 1;
+        if (b.lives !== a.lives) return b.lives - a.lives;
+        return a.slot - b.slot;
+    });
+
+    const winner = ranked[0] || { nickname: GameState.currentNickname, score: GameState.score };
+    const winnerName = winner.nickname || 'COMMANDER';
+    const totalPlayers = ranked.length || 1;
+
+    GameState.score = winner.score;
+    GameState.currentNickname = winnerName;
     saveHighscore();
-    saveRanking(GameState.score, GameState.currentNickname);
+    saveRanking(winner.score, winnerName);
     updateHud();
     setStatus(message, 9999);
 
+    // Renderizar Podio 1°-4° cuando hay más de 1 jugador
+    if (podiumContainer && podiumList) {
+        if (totalPlayers > 1) {
+            const medals = ['🥇 1°', '🥈 2°', '🥉 3°', '4°'];
+            podiumList.innerHTML = ranked.map((p, idx) =>
+                `<li style="--slot-color:${p.color};">` +
+                `<span><span class="podium-rank">${medals[idx] || `${idx + 1}°`}</span><span class="podium-badge">${p.palette.label}</span>${p.nickname.toUpperCase()}</span>` +
+                `<span class="podium-score">${p.score.toString().padStart(3, '0')}</span>` +
+                `</li>`
+            ).join('');
+            podiumContainer.classList.remove('hidden');
+        } else {
+            podiumContainer.classList.add('hidden');
+            podiumList.innerHTML = '';
+        }
+    }
+
     gameOverOverlay.classList.remove('hidden');
 
-    dataChannels.forEach((channel) => {
-        if (channel.readyState === 'open') {
-            channel.send(JSON.stringify({
-                type: 'game_over',
-                score: GameState.score
-            }));
+    const notifiedIds = new Set();
+    ranked.forEach((p, idx) => {
+        const channel = dataChannels.get(p.playerId);
+        if (channel && channel.readyState === 'open') {
+            notifiedIds.add(p.playerId);
+            try {
+                channel.send(JSON.stringify({
+                    type: 'game_over',
+                    score: p.score,
+                    rank: idx + 1,
+                    totalPlayers,
+                    winnerName
+                }));
+            } catch (_) {}
+        }
+    });
+
+    // Fallback para cualquier DataChannel abierto no incluido en ranked
+    dataChannels.forEach((channel, pid) => {
+        if (notifiedIds.has(pid)) return;
+        if (channel && channel.readyState === 'open') {
+            try {
+                channel.send(JSON.stringify({
+                    type: 'game_over',
+                    score: GameState.score,
+                    rank: totalPlayers,
+                    totalPlayers,
+                    winnerName
+                }));
+            } catch (_) {}
         }
     });
 
@@ -1735,15 +2170,17 @@ function endGame(message) {
         }, 3000);
     }
 
+    const returnDelay = totalPlayers > 1 ? 4500 : 3000;
     gameOverReturnTimer = setTimeout(() => {
         if (!GameState.running && GameState.gameOver && !GameState.adPlaying) {
             resetSignaling();
         }
-    }, 3000);
+    }, returnDelay);
 }
 
 function resolveCollisions() {
     const remainingBullets = [];
+    const isMulti = GameState.players && GameState.players.length > 1;
 
     for (const bullet of GameState.bullets) {
         let consumed = false;
@@ -1755,8 +2192,10 @@ function resolveCollisions() {
                 consumed = true;
                 audio.playAlienExplosion();
                 const alienType = ALIEN_TYPES[alien.typeIndex];
-                GameState.score += alienType.points;
-                addExplosion(alien.x + ALIEN_WIDTH / 2, alien.y + ALIEN_HEIGHT / 2, 'alien', alienType.points, alienType.color);
+                const shooter = GameState.players.find(p => p.playerId === bullet.ownerId) || GameState.players[0];
+                if (shooter) shooter.score += alienType.points;
+                const scoreColor = (isMulti && shooter) ? shooter.color : alienType.color;
+                addExplosion(alien.x + ALIEN_WIDTH / 2, alien.y + ALIEN_HEIGHT / 2, 'alien', alienType.points, scoreColor);
                 updateHud();
                 break;
             }
@@ -1770,7 +2209,8 @@ function resolveCollisions() {
                            bullet.y + bullet.height >= u.y;
             if (hitUfo) {
                 consumed = true;
-                GameState.score += u.points;
+                const shooter = GameState.players.find(p => p.playerId === bullet.ownerId) || GameState.players[0];
+                if (shooter) shooter.score += u.points;
                 audio.playAlienExplosion();
                 addExplosion(u.x + u.width / 2, u.y + u.height / 2, 'ufo', u.points);
                 GameState.ufo = null;
@@ -1810,12 +2250,17 @@ function resolveCollisions() {
             consumed = true;
         }
 
-        const insidePlayerX = bullet.x + bullet.width >= GameState.player.x && bullet.x <= GameState.player.x + GameState.player.width;
-        const insidePlayerY = bullet.y + bullet.height >= GameState.player.y && bullet.y <= GameState.player.y + GameState.player.height;
-
-        if (!consumed && insidePlayerX && insidePlayerY && GameState.invulnerableTimer <= 0) {
-            consumed = true;
-            loseLife('Disparo directo a la base.');
+        if (!consumed) {
+            for (const p of GameState.players) {
+                if (!p.alive || p.invulnerableTimer > 0) continue;
+                const insidePlayerX = bullet.x + bullet.width >= p.x && bullet.x <= p.x + p.width;
+                const insidePlayerY = bullet.y + bullet.height >= p.y && bullet.y <= p.y + p.height;
+                if (insidePlayerX && insidePlayerY) {
+                    consumed = true;
+                    hitPlayer(p, 'Disparo directo a la base.');
+                    break;
+                }
+            }
         }
 
         if (!consumed) remainingAlienBullets.push(bullet);
@@ -1971,12 +2416,12 @@ function drawBackground() {
 
     // 4. Línea de defensa terrestre retro arcade clásica
     ctx.fillStyle = 'rgba(61, 255, 138, 0.85)';
-    ctx.fillRect(4, 154, CANVAS_WIDTH - 8, 1);
+    ctx.fillRect(4, 152, CANVAS_WIDTH - 8, 1);
     
     // Marcas de radar
     ctx.fillStyle = 'rgba(61, 255, 138, 0.35)';
     for (let x = 8; x < CANVAS_WIDTH - 8; x += 12) {
-        ctx.fillRect(x, 155, 1, 2);
+        ctx.fillRect(x, 153, 1, 2);
     }
 }
 
@@ -2045,94 +2490,118 @@ function drawAliens() {
     });
 }
 
-function drawPlayer() {
-    const p = GameState.player;
-    if (!p) return;
-    const px = Math.round(p.x);
-    const py = Math.round(p.y);
+function drawPlayers() {
+    if (!GameState.players || GameState.players.length === 0) return;
+    const now = performance.now();
+    const flameFlicker = (Math.floor(now / 50) % 3);
+    const showTags = !GameState.isDemo;
 
-    // 1. Llamas de propulsión de plasma (parpadeo animado bajo el tanque)
-    const flameFlicker = (Math.floor(performance.now() / 50) % 3);
-    const flameColor = flameFlicker === 0 ? '#00f5d4' : flameFlicker === 1 ? '#ffb703' : '#ff4d6d';
-    ctx.fillStyle = flameColor;
-    ctx.fillRect(px + 4, py + 8, 2, 2 + flameFlicker);
-    ctx.fillRect(px + 12, py + 8, 2, 2 + flameFlicker);
+    for (const p of GameState.players) {
+        if (!p || !p.alive) continue;
+        const pal = p.palette || PLAYER_PALETTE[p.slot] || PLAYER_PALETTE[0];
+        const px = Math.round(p.x);
+        const py = Math.round(p.y);
 
-    // 2. Cañón railgun y condensador láser
-    ctx.fillStyle = '#00f5d4';
-    ctx.fillRect(px + 8, py - 5, 2, 1);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(px + 8, py - 4, 2, 4);
-    ctx.fillStyle = '#7fae94';
-    ctx.fillRect(px + 7, py - 2, 1, 2);
-    ctx.fillRect(px + 10, py - 2, 1, 2);
+        // 1. Llamas de propulsión de plasma
+        const flameColor = flameFlicker === 0 ? pal.light : flameFlicker === 1 ? '#ffb703' : '#ff4d6d';
+        ctx.fillStyle = flameColor;
+        ctx.fillRect(px + 4, py + 8, 2, 1 + (flameFlicker % 2));
+        ctx.fillRect(px + 12, py + 8, 2, 1 + (flameFlicker % 2));
 
-    // 3. Torreta central y cúpula
-    ctx.fillStyle = '#3dff8a';
-    ctx.fillRect(px + 6, py, 6, 2);
-    ctx.fillStyle = '#eafff2';
-    ctx.fillRect(px + 7, py, 4, 1);
+        // 2. Cañón railgun y condensador láser
+        ctx.fillStyle = pal.color;
+        ctx.fillRect(px + 8, py - 5, 2, 1);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(px + 8, py - 4, 2, 4);
+        ctx.fillStyle = pal.light;
+        ctx.fillRect(px + 7, py - 2, 1, 2);
+        ctx.fillRect(px + 10, py - 2, 1, 2);
 
-    // 4. Cubierta superior y visor sensor ámbar
-    ctx.fillStyle = '#1f7d49';
-    ctx.fillRect(px + 3, py + 2, 12, 2);
-    ctx.fillStyle = '#ffb703';
-    ctx.fillRect(px + 6, py + 2, 6, 1);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(px + 8, py + 2, 2, 1);
+        // 3. Torreta central y cúpula
+        ctx.fillStyle = pal.color;
+        ctx.fillRect(px + 6, py, 6, 2);
+        ctx.fillStyle = '#eafff2';
+        ctx.fillRect(px + 7, py, 4, 1);
 
-    // 5. Chasis blindado arcade
-    ctx.fillStyle = '#3dff8a';
-    ctx.fillRect(px + 2, py + 4, 14, 2);
-    ctx.fillStyle = '#85ffb9';
-    ctx.fillRect(px + 2, py + 4, 14, 1);
+        // 4. Cubierta superior y visor sensor
+        ctx.fillStyle = pal.dark;
+        ctx.fillRect(px + 3, py + 2, 12, 2);
+        ctx.fillStyle = pal.light;
+        ctx.fillRect(px + 6, py + 2, 6, 1);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(px + 8, py + 2, 2, 1);
 
-    // 6. Orugas del tanque con dientes metálicos
-    ctx.fillStyle = '#0d281a';
-    ctx.fillRect(px, py + 6, 18, 2);
-    ctx.fillStyle = '#3dff8a';
-    for (let tx = 0; tx < 18; tx += 3) {
-        ctx.fillRect(px + tx, py + 6, 2, 1);
-    }
-    ctx.fillStyle = '#1f7d49';
-    ctx.fillRect(px, py + 4, 2, 3);
-    ctx.fillRect(px + 16, py + 4, 2, 3);
+        // 5. Chasis blindado arcade
+        ctx.fillStyle = pal.color;
+        ctx.fillRect(px + 2, py + 4, 14, 2);
+        ctx.fillStyle = pal.light;
+        ctx.fillRect(px + 2, py + 4, 14, 1);
 
-    // 7. Campo de fuerza cibernético durante invulnerabilidad
-    if (GameState.invulnerableTimer > 0) {
-        const shieldPulse = Math.sin(performance.now() / 70);
-        ctx.save();
-        ctx.strokeStyle = shieldPulse > 0 ? '#00f5d4' : 'rgba(255, 255, 255, 0.9)';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([3, 2]);
-        ctx.beginPath();
-        ctx.ellipse(px + 9, py + 3, 13 + shieldPulse, 9 + shieldPulse, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(0, 245, 212, 0.15)';
-        ctx.fill();
-        ctx.restore();
+        // 6. Orugas del tanque con dientes metálicos
+        ctx.fillStyle = pal.bg;
+        ctx.fillRect(px, py + 6, 18, 2);
+        ctx.fillStyle = pal.color;
+        for (let tx = 0; tx < 18; tx += 3) {
+            ctx.fillRect(px + tx, py + 6, 2, 1);
+        }
+        ctx.fillStyle = pal.dark;
+        ctx.fillRect(px, py + 4, 2, 3);
+        ctx.fillRect(px + 16, py + 4, 2, 3);
+
+        // 7. Etiqueta P1..P4 bajo la línea de defensa
+        if (showTags) {
+            ctx.save();
+            ctx.font = 'bold 5px "Press Start 2P", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#03050c';
+            ctx.fillText(pal.label, px + 10, 159);
+            ctx.fillStyle = pal.color;
+            ctx.fillText(pal.label, px + 9, 159);
+            ctx.restore();
+        }
+
+        // 8. Campo de fuerza cibernético durante invulnerabilidad
+        if (p.invulnerableTimer > 0) {
+            const shieldPulse = Math.sin(now / 70);
+            ctx.save();
+            ctx.strokeStyle = shieldPulse > 0 ? pal.color : 'rgba(255, 255, 255, 0.9)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([3, 2]);
+            ctx.beginPath();
+            ctx.ellipse(px + 9, py + 3, 13 + shieldPulse, 9 + shieldPulse, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = pal.glow;
+            ctx.globalAlpha = 0.25;
+            ctx.fill();
+            ctx.restore();
+        }
     }
 }
 
 function drawBullets() {
-    // Láseres del jugador (Haz de plasma cian con estela y núcleo blanco)
+    // Láseres de cada jugador en su color neón asignado
     GameState.bullets.forEach((bullet) => {
         const bx = Math.round(bullet.x);
         const by = Math.round(bullet.y);
+        const bColor = bullet.color || '#00e5ff';
+        const bLight = bullet.light || '#bbf7ff';
+        const bGlow = bullet.glow || 'rgba(0, 245, 212, 0.45)';
         
-        ctx.fillStyle = 'rgba(0, 245, 212, 0.45)';
+        ctx.fillStyle = bGlow;
         ctx.fillRect(bx - 1, by - 1, bullet.width + 2, bullet.height + 2);
 
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(bx, by, bullet.width, bullet.height);
 
-        ctx.fillStyle = '#bbf7ff';
+        ctx.fillStyle = bLight;
         ctx.fillRect(bx - 1, by, bullet.width + 2, 2);
 
-        ctx.fillStyle = 'rgba(0, 245, 212, 0.6)';
+        ctx.fillStyle = bColor;
+        ctx.globalAlpha = 0.7;
         ctx.fillRect(bx, by + bullet.height, bullet.width, 2);
-        ctx.fillStyle = 'rgba(0, 245, 212, 0.25)';
+        ctx.globalAlpha = 0.3;
         ctx.fillRect(bx, by + bullet.height + 2, bullet.width, 1);
+        ctx.globalAlpha = 1.0;
     });
 
     // Proyectiles alienígenas (Rayo en zigzag con núcleo incandescente)
@@ -2200,7 +2669,7 @@ function draw() {
     drawUfo();
     drawAliens();
     drawBullets();
-    drawPlayer();
+    drawPlayers();
     drawExplosions();
 }
 
@@ -2210,8 +2679,8 @@ function draw() {
 let demoDodgeDir = 0;
 
 function updateDemoAI(dt) {
-    const p = GameState.player;
-    if (!p) return;
+    const p = GameState.players && GameState.players[0] ? GameState.players[0] : GameState.player;
+    if (!p || !p.alive) return;
 
     const pCenter = p.x + p.width / 2;
 
@@ -2242,8 +2711,8 @@ function updateDemoAI(dt) {
         } else {
             demoDodgeDir = bx >= pCenter ? -1 : 1;
         }
-        p.inputX = demoDodgeDir;
-        GameState.fireRequested = false;
+        p.input.x = demoDodgeDir;
+        p.input.fireRequested = false;
         return;
     }
 
@@ -2272,17 +2741,17 @@ function updateDemoAI(dt) {
     if (targetX !== null) {
         const diff = targetX - pCenter;
         if (Math.abs(diff) > 3) {
-            p.inputX = Math.sign(diff);
+            p.input.x = Math.sign(diff);
         } else {
-            p.inputX = 0;
+            p.input.x = 0;
         }
 
         // Disparar cuando está alineado con un invasor u OVNI
         if (Math.abs(diff) < 12 && GameState.bullets.length < 3) {
-            GameState.fireRequested = true;
+            p.input.fireRequested = true;
         }
     } else {
-        p.inputX = 0;
+        p.input.x = 0;
     }
 }
 
@@ -2290,6 +2759,7 @@ function startAttractMode() {
     GameState.victory = false;
     if (gameOverOverlay) gameOverOverlay.classList.remove('victory-mode');
     clearGameOverReturnTimer();
+    cancelLobby();
     stopAttractMode();
 
     const qrPanel = document.getElementById('waiting-qr-panel');
@@ -2303,23 +2773,31 @@ function startAttractMode() {
     GameState.isRespawning = false;
     GameState.wave = 1;
     GameState.score = 0;
-    GameState.lives = 5;
+    GameState.lives = 3;
     GameState.currentNickname = 'DEMO';
     GameState.frameFlip = false;
     GameState.fireCooldown = 0;
     GameState.ufo = null;
     GameState.ufoTimer = 14;
-    resetRoundPositions();
+    createPlayersFromRoster([{ playerId: 'demo-0', slot: 0, nickname: 'DEMO', color: PLAYER_PALETTE[0].color }]);
+    resetRoundPositions(true);
+    if (GameState.players[0]) GameState.players[0].invulnerableTimer = 0;
     GameState.invulnerableTimer = 0;
     GameState.shields = createShields();
     createWave(1);
     // Disparo inicial para que la acción se vea viva desde el primer frame
+    const p0 = GameState.players[0];
     GameState.bullets.push({
-        x: Math.round(GameState.player.x + GameState.player.width / 2) - 1,
-        y: GameState.player.y - 26,
+        x: Math.round(p0.x + p0.width / 2) - 1,
+        y: p0.y - 26,
         width: 2,
         height: 6,
-        speed: 220
+        speed: 220,
+        ownerId: p0.playerId,
+        ownerSlot: p0.slot,
+        color: p0.color,
+        light: p0.palette.light,
+        glow: p0.palette.glow
     });
     updateHud();
 
@@ -2328,13 +2806,21 @@ function startAttractMode() {
     }
 
     if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
-    if (waitingOverlay) waitingOverlay.classList.remove('hidden');
+    if (waitingOverlay) {
+        waitingOverlay.classList.remove('hidden');
+        waitingOverlay.classList.remove('lobby-mode');
+    }
     if (qrPanel) qrPanel.classList.remove('hidden');
 }
 
 function stopAttractMode() {
     GameState.isDemo = false;
-    if (GameState.player) GameState.player.inputX = 0;
+    if (GameState.players) {
+        GameState.players.forEach(p => {
+            p.input.x = 0;
+            p.input.fireRequested = false;
+        });
+    }
     GameState.fireRequested = false;
     if (waitingOverlay) waitingOverlay.classList.add('hidden');
 }
@@ -2354,7 +2840,7 @@ function update(dt) {
         updateDemoAI(dt);
     }
 
-    handlePlayerInput(dt);
+    handlePlayersInput(dt);
     updateBullets(dt);
     updateAliens(dt);
     updateUfo(dt);
@@ -2388,8 +2874,9 @@ function loop(timestamp) {
 function startGame() {
     if (GameState.isRespawning) return;
     clearGameOverReturnTimer();
+    cancelLobby();
 
-    if (GameState.gameOver) {
+    if (GameState.gameOver || !GameState.players || GameState.players.length === 0) {
         resetGame();
     }
 
@@ -2399,7 +2886,10 @@ function startGame() {
     GameState.running = true;
     GameState.gameOver = false;
     GameState.lastTime = performance.now();
-    if (GameState.player) GameState.player.inputX = 0;
+    GameState.players.forEach(p => {
+        p.input.x = 0;
+        p.input.fireRequested = false;
+    });
     GameState.fireRequested = false;
     if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
     if (waitingOverlay) waitingOverlay.classList.add('hidden');
@@ -2408,6 +2898,15 @@ function startGame() {
     if (window.parent && window.parent !== window) {
         try { window.parent.postMessage({ type: 'GAME_PLAY_START' }, '*'); } catch (_) {}
     }
+}
+
+function startLocalSinglePlayer() {
+    cancelLobby();
+    GameState.currentNickname = 'COMMANDER';
+    playPreGameAdThenStart('COMMANDER', () => {
+        resetGame([{ playerId: 'local-0', slot: 0, nickname: 'COMMANDER', color: PLAYER_PALETTE[0].color }]);
+        startGame();
+    });
 }
 
 window.addEventListener('keydown', (e) => {
@@ -2426,44 +2925,52 @@ window.addEventListener('keydown', (e) => {
 
     audio.init();
 
-    if ((key === ' ' || key === 'enter' || e.code === 'Space') && (GameState.isDemo || !GameState.running || GameState.gameOver)) {
-        e.preventDefault();
-        GameState.currentNickname = 'COMMANDER';
-        playPreGameAdThenStart('COMMANDER', () => {
-            resetGame();
-            startGame();
-        });
+    // Si estamos en lobby y alguien presiona Espacio/Enter en teclado, iniciar la partida del lobby
+    if (GameState.inLobby) {
+        if (key === ' ' || key === 'enter' || e.code === 'Space') {
+            e.preventDefault();
+            startMatchFromLobby();
+        }
         return;
     }
 
+    const isStartKey = key === ' ' || key === 'enter' || e.code === 'Space' ||
+        ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(key);
+    if (isStartKey && (GameState.isDemo || !GameState.running || GameState.gameOver)) {
+        e.preventDefault();
+        startLocalSinglePlayer();
+        return;
+    }
+
+    const p1 = GameState.players && GameState.players[0];
+    if (!p1 || !p1.alive) return;
+
     if (['arrowleft', 'a'].includes(key)) {
-        GameState.player.inputX = -1;
+        p1.input.x = -1;
     }
     if (['arrowright', 'd'].includes(key)) {
-        GameState.player.inputX = 1;
+        p1.input.x = 1;
     }
     if (key === ' ' || e.code === 'Space') {
-        GameState.fireRequested = true;
+        p1.input.fireRequested = true;
     }
 });
 
 window.addEventListener('keyup', (e) => {
-    if (GameState.adPlaying || GameState.isDemo) return;
+    if (GameState.adPlaying || GameState.isDemo || GameState.inLobby) return;
     const key = e.key.toLowerCase();
+    const p1 = GameState.players && GameState.players[0];
+    if (!p1) return;
     if (['arrowleft', 'a', 'arrowright', 'd'].includes(key)) {
-        GameState.player.inputX = 0;
+        p1.input.x = 0;
     }
 });
 
 mainScreen.addEventListener('click', () => {
-    if (GameState.adPlaying) return;
+    if (GameState.adPlaying || GameState.inLobby) return;
     audio.init();
     if (GameState.isDemo || !GameState.running || GameState.gameOver) {
-        GameState.currentNickname = 'COMMANDER';
-        playPreGameAdThenStart('COMMANDER', () => {
-            resetGame();
-            startGame();
-        });
+        startLocalSinglePlayer();
     }
 });
 
@@ -2529,13 +3036,9 @@ function initDomAndAttract() {
     if (qrPanel) {
         qrPanel.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (GameState.adPlaying) return;
+            if (GameState.adPlaying || GameState.inLobby) return;
             audio.init();
-            GameState.currentNickname = 'COMMANDER';
-            playPreGameAdThenStart('COMMANDER', () => {
-                resetGame();
-                startGame();
-            });
+            startLocalSinglePlayer();
         });
     }
 }

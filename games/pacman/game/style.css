@@ -545,3 +545,232 @@ li {
     line-height: 1.55;
     text-shadow: 0 0 10px rgba(61, 255, 138, 0.75);
 }
+
+/* ==========================================
+   👥 Multiplayer 1-4P HUD, Lobby & Podium
+   ========================================== */
+.mp-hud-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 2px 4px;
+    margin-bottom: 3px;
+    border-bottom: 1px dashed rgba(61, 255, 138, 0.25);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 6.5px;
+    z-index: 4;
+}
+
+.mp-hud-card {
+    flex: 1 1 0;
+    min-width: 0;
+    background: rgba(10, 20, 15, 0.85);
+    border: 1px solid var(--p-color, #3dff8a);
+    border-radius: 4px;
+    padding: 2px 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--white);
+}
+
+.mp-hud-card.dead {
+    opacity: 0.42;
+    filter: grayscale(0.6);
+}
+
+.mp-hud-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 3px;
+}
+
+.mp-hud-tag {
+    color: #060b08;
+    background: var(--p-color, #3dff8a);
+    padding: 1px 3px;
+    border-radius: 2px;
+    font-size: 6px;
+    font-weight: bold;
+}
+
+.mp-hud-nick {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--p-color, #3dff8a);
+    font-size: 6px;
+}
+
+.mp-hud-bottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 6.5px;
+}
+
+.mp-hud-lives {
+    color: #ff4d6d;
+    letter-spacing: 0.5px;
+}
+
+/* Lobby Panel (visible alongside corner QR) */
+#waiting-overlay.lobby-active {
+    background: rgba(4, 10, 7, 0.78);
+    pointer-events: auto;
+}
+
+#waiting-overlay.lobby-active .corner-qr-card {
+    opacity: 1;
+    box-shadow: 0 0 18px rgba(61, 255, 138, 0.7);
+}
+
+.lobby-panel {
+    position: absolute;
+    top: 44px;
+    left: 12px;
+    width: 330px;
+    background: rgba(8, 16, 12, 0.96);
+    border: 2px solid var(--phosphor);
+    border-radius: 10px;
+    padding: 10px 12px;
+    box-shadow: 0 0 18px rgba(61, 255, 138, 0.45);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 16;
+    box-sizing: border-box;
+}
+
+.lobby-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(61, 255, 138, 0.35);
+    padding-bottom: 6px;
+    font-family: 'Press Start 2P', monospace;
+}
+
+.lobby-title {
+    font-size: 8px;
+    color: var(--phosphor);
+}
+
+.lobby-countdown {
+    font-size: 8px;
+    color: #060b08;
+    background: var(--amber);
+    padding: 3px 6px;
+    border-radius: 4px;
+}
+
+.lobby-slots {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.lobby-slot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(16, 28, 22, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-left: 4px solid var(--slot-color, #444);
+    border-radius: 5px;
+    padding: 6px 8px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+}
+
+.lobby-slot-row.occupied {
+    border-color: var(--slot-color, #3dff8a);
+    box-shadow: 0 0 8px rgba(61, 255, 138, 0.15);
+}
+
+.lobby-slot-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.lobby-slot-badge {
+    background: var(--slot-color, #444);
+    color: #060b08;
+    padding: 2px 5px;
+    border-radius: 3px;
+    font-size: 7px;
+    font-weight: bold;
+}
+
+.lobby-slot-name {
+    color: var(--white);
+    font-size: 8px;
+}
+
+.lobby-slot-empty {
+    color: var(--text-dim);
+    font-size: 7px;
+    opacity: 0.7;
+}
+
+.lobby-slot-host {
+    color: var(--amber);
+    font-size: 6.5px;
+}
+
+.lobby-footer-hint {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 6.5px;
+    color: var(--text-dim);
+    text-align: center;
+    padding-top: 2px;
+}
+
+/* Multiplayer Podium in Game Over */
+.mp-podium {
+    margin-top: 4px;
+    width: 88%;
+    max-width: 340px;
+}
+
+#mp-podium-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 8px;
+    margin-bottom: 3px;
+    border-radius: 5px;
+    background: rgba(16, 26, 21, 0.85);
+    border: 1px solid rgba(61, 255, 138, 0.25);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+}
+
+.podium-rank {
+    color: var(--amber);
+    min-width: 34px;
+}
+
+.podium-badge {
+    padding: 2px 4px;
+    border-radius: 3px;
+    color: #060b08;
+    font-size: 7px;
+    font-weight: bold;
+}
+
+.podium-name {
+    flex: 1;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.podium-score {
+    color: var(--phosphor);
+}
