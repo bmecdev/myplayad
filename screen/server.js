@@ -35,6 +35,14 @@ const execPromise = util.promisify(exec);
 // ─── Configuración ───────────────────────────────────────────────────────────
 
 const REMOTE = (process.env.REMOTE_VIDEO_SERVER_URL || '').replace(/\/$/, '');
+const IS_STAGING_ENV =
+    (process.env.MYPLAYAD_ENV || '').toLowerCase() === 'staging' ||
+    (process.env.MYPLAYAD_ENV || '').toLowerCase() === 'dev' ||
+    REMOTE.includes('dev-');
+const PORTAL_BASE = (
+    process.env.PORTAL_URL ||
+    (IS_STAGING_ENV ? 'https://dev-portal.myplayad.com' : 'https://portal.myplayad.com')
+).replace(/\/$/, '');
 const VIDEOS_DIR = path.resolve(process.env.VIDEOS_DIR || path.join(__dirname, 'videos'));
 const PORT = parseInt(process.env.PORT || '8090', 10);
 const SCREEN_ID = process.env.SCREEN_ID;
@@ -84,8 +92,11 @@ async function syncScreen(screenId) {
     }
 
     const promise = (async () => {
-        // 1. Obtener lista remota (fuente de verdad)
-        const listRes = await fetch(`${REMOTE}/api/videos/${screenId}`);
+        // 1. Obtener lista remota desde el Portal del entorno activo (Staging o Producción)
+        let listRes = await fetch(`${PORTAL_BASE}/api/public/screens/${screenId}/videos`).catch(() => null);
+        if (!listRes || !listRes.ok) {
+            listRes = await fetch(`${REMOTE}/api/videos/${screenId}`);
+        }
         if (!listRes.ok) {
             throw new Error(`El servidor remoto respondió ${listRes.status} al listar videos`);
         }
@@ -110,9 +121,19 @@ async function syncScreen(screenId) {
             } catch (_) { }
 
             console.log(`[sync][${screenId}] descargando: ${safe}`);
-            const fileRes = await fetch(`${REMOTE}/videos/${screenId}/${encodeURIComponent(safe)}`);
-            if (!fileRes.ok || !fileRes.body) {
-                console.warn(`[sync][${screenId}] no se pudo descargar ${safe} (${fileRes.status})`);
+            const primaryUrl = filename.startsWith('pool/')
+                ? `${REMOTE}/videos/pool/${encodeURIComponent(safe)}`
+                : `${REMOTE}/videos/${screenId}/${encodeURIComponent(safe)}`;
+            const fallbackUrl = filename.startsWith('pool/')
+                ? `${REMOTE}/videos/${screenId}/${encodeURIComponent(safe)}`
+                : `${REMOTE}/videos/pool/${encodeURIComponent(safe)}`;
+
+            let fileRes = await fetch(primaryUrl).catch(() => null);
+            if (!fileRes || !fileRes.ok || !fileRes.body) {
+                fileRes = await fetch(fallbackUrl).catch(() => null);
+            }
+            if (!fileRes || !fileRes.ok || !fileRes.body) {
+                console.warn(`[sync][${screenId}] no se pudo descargar ${safe} (${fileRes ? fileRes.status : 'network'})`);
                 continue;
             }
             await pipeline(Readable.fromWeb(fileRes.body), fs.createWriteStream(tmp));
