@@ -35,13 +35,26 @@ if [ -f "$CONFIG_FILE" ]; then
     if [ -n "$PARSED_URL" ]; then
         export REMOTE_VIDEO_SERVER_URL="$PARSED_URL"
     fi
+
+    PARSED_ENV=$(grep -oP '^MYPLAYAD_ENV=\K.*' "$CONFIG_FILE" 2>/dev/null | tr -d '"' | tr -d "'" | tr '[:upper:]' '[:lower:]' || true)
+    if [ -n "$PARSED_ENV" ]; then
+        export MYPLAYAD_ENV="$PARSED_ENV"
+    fi
 fi
 
-# Valores por defecto
+# Valores por defecto según entorno (production | staging)
 export SCREEN_ID="${SCREEN_ID:-516af71a-fa58-468f-af77-dade4d2a940f}"
 export SCREEN_ROTATE="${SCREEN_ROTATE:-0}"
 export SCREEN_RESOLUTION="${SCREEN_RESOLUTION:-1280x720}"
-export REMOTE_VIDEO_SERVER_URL="${REMOTE_VIDEO_SERVER_URL:-https://videos.myplayad.com}"
+export MYPLAYAD_ENV="${MYPLAYAD_ENV:-production}"
+
+if [ "$MYPLAYAD_ENV" = "staging" ] || [ "$MYPLAYAD_ENV" = "dev" ]; then
+    export REMOTE_VIDEO_SERVER_URL="${REMOTE_VIDEO_SERVER_URL:-https://dev-videos.myplayad.com}"
+    export PORTAL_URL="${PORTAL_URL:-https://dev-portal.myplayad.com}"
+else
+    export REMOTE_VIDEO_SERVER_URL="${REMOTE_VIDEO_SERVER_URL:-https://videos.myplayad.com}"
+    export PORTAL_URL="${PORTAL_URL:-https://portal.myplayad.com}"
+fi
 
 # 2. Encender televisor y seleccionar puerto HDMI exacto por HDMI-CEC (con reintentos para Smart TV)
 if [ -f "$SCREEN_DIR/power.sh" ]; then
@@ -73,7 +86,11 @@ done
 mkdir -p /tmp/cache
 chmod 777 /tmp/cache
 
-KIOSK_URL="http://localhost:8090"
+if [ "$MYPLAYAD_ENV" = "staging" ] || [ "$MYPLAYAD_ENV" = "dev" ]; then
+    KIOSK_URL="http://localhost:8090/?screenId=${SCREEN_ID}&env=staging"
+else
+    KIOSK_URL="http://localhost:8090/?screenId=${SCREEN_ID}"
+fi
 CHROMIUM_BIN="chromium"
 
 FLAGS_FILE="$BASE_DIR/config/chromium-flags.conf"

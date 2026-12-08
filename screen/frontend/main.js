@@ -1,4 +1,9 @@
+const envParam = typeof window !== 'undefined'
+    ? (new URLSearchParams(window.location.search).get('env') || '').toLowerCase()
+    : '';
 const isDev = typeof window !== 'undefined' && (
+    envParam === 'staging' ||
+    envParam === 'dev' ||
     window.location.hostname.includes('dev') || 
     window.location.hostname.includes('staging') || 
     window.location.hostname.includes('test')

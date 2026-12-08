@@ -732,9 +732,13 @@ server.listen(PORT, '127.0.0.1', () => {
 
     // Reportar telemetría Wi-Fi (red actual, señal y redes cercanas) al Portal cada 60s
     if (SCREEN_ID) {
+        const isStagingEnv =
+            (process.env.MYPLAYAD_ENV || '').toLowerCase() === 'staging' ||
+            (process.env.MYPLAYAD_ENV || '').toLowerCase() === 'dev' ||
+            REMOTE.includes('dev-');
         const portalBase = (
             process.env.PORTAL_URL ||
-            (REMOTE.includes('dev-') ? 'https://dev-portal.myplayad.com' : 'https://portal.myplayad.com')
+            (isStagingEnv ? 'https://dev-portal.myplayad.com' : 'https://portal.myplayad.com')
         ).replace(/\/$/, '');
 
         const sendWifiTelemetry = async () => {
