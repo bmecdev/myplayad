@@ -49,7 +49,9 @@ export SCREEN_RESOLUTION="${SCREEN_RESOLUTION:-1280x720}"
 export MYPLAYAD_ENV="${MYPLAYAD_ENV:-production}"
 
 if [ "$MYPLAYAD_ENV" = "staging" ] || [ "$MYPLAYAD_ENV" = "dev" ]; then
-    export REMOTE_VIDEO_SERVER_URL="${REMOTE_VIDEO_SERVER_URL:-https://dev-videos.myplayad.com}"
+    if [ -z "$REMOTE_VIDEO_SERVER_URL" ] || [ "$REMOTE_VIDEO_SERVER_URL" = "https://videos.myplayad.com" ]; then
+        export REMOTE_VIDEO_SERVER_URL="https://dev-videos.myplayad.com"
+    fi
     export PORTAL_URL="${PORTAL_URL:-https://dev-portal.myplayad.com}"
 else
     export REMOTE_VIDEO_SERVER_URL="${REMOTE_VIDEO_SERVER_URL:-https://videos.myplayad.com}"
