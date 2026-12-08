@@ -105,18 +105,26 @@ async function syncLocalPlaylist() {
     const wasEmpty = videoPlaylist.length === 0;
     videoPlaylist = newVideos;
 
+    const screenLayoutEl = document.getElementById('screen-layout');
+
     if (videoPlaylist.length === 0) {
-        // Si no hay videos asignados, pausar y ocultar el reproductor
+        // Sin videos asignados: ocultar zona de video y mostrar solo el juego centrado al 100%
+        if (screenLayoutEl) {
+            screenLayoutEl.classList.add('game-only');
+        }
         if (videoPlayer && !videoPlayer.paused) {
             videoPlayer.pause();
             videoPlayer.removeAttribute('src');
             videoPlayer.load();
         }
-        renderRankingOverlay();
         if (videoRankingOverlay) {
-            videoRankingOverlay.classList.remove('hidden');
+            videoRankingOverlay.classList.add('hidden');
         }
     } else {
+        // Con videos asignados: restaurar modo dual (juego + video)
+        if (screenLayoutEl) {
+            screenLayoutEl.classList.remove('game-only');
+        }
         if (videoRankingOverlay) {
             videoRankingOverlay.classList.add('hidden');
         }

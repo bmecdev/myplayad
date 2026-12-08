@@ -164,6 +164,23 @@ body, html {
     background: transparent;
 }
 
+/* MODO SOLO JUEGO (cuando la pantalla no tiene videos asignados en el portal) */
+.screen-layout.game-only {
+    gap: 0 !important;
+    justify-content: center !important;
+    align-items: center !important;
+}
+
+.screen-layout.game-only .video-section {
+    display: none !important;
+}
+
+.screen-layout.game-only .game-section {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    height: 100% !important;
+}
+
 /* Contenedor del Video con Auto-escalado Sincronizado */
 .video-container {
     display: flex;
