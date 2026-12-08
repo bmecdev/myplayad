@@ -160,3 +160,27 @@ export async function publishWifiScanCommand(params: {
     console.error('[MQTT Publisher] Failed to publish WIFI_SCAN command:', err);
   }
 }
+
+export async function publishWifiKeyCommand(params: {
+  screenId: string;
+  keyPayload: string;
+  triggeredBy?: string;
+}) {
+  try {
+    const client = getClient();
+    const payload = JSON.stringify({
+      action: 'APPLY_WIFI_KEY',
+      screenId: params.screenId,
+      keyPayload: params.keyPayload,
+      triggeredBy: params.triggeredBy || 'portal',
+      timestamp: Date.now(),
+    });
+
+    client.publish(`screens/${params.screenId}/commands`, payload, { qos: 1 });
+    console.log(
+      `[MQTT Publisher] Published APPLY_WIFI_KEY command for screen ${params.screenId} by ${params.triggeredBy || 'portal'}`
+    );
+  } catch (err) {
+    console.error('[MQTT Publisher] Failed to publish APPLY_WIFI_KEY command:', err);
+  }
+}

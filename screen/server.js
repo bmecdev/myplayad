@@ -364,6 +364,34 @@ if (SCREEN_ID) {
                 scanAndReportWifi({ rescan: true, mqttClient: client })
                     .then((res) => console.log(`[mqtt] [WIFI] Escaneo completado: ${res.wifiNetworks.length} redes reportadas`))
                     .catch((err) => console.error('[mqtt] [WIFI] Error escaneando redes:', err.message));
+            } else if (payload.action === 'APPLY_WIFI_KEY' && payload.keyPayload) {
+                console.log(`[mqtt] [WIFI] Llave Wi-Fi cifrada recibida por MQTT (${topic})`);
+                const tmpKeyPath = '/tmp/myplayad-wifi-mqtt.key';
+                const wifiApplyPath = path.join(__dirname, 'wifi-key-apply.js');
+                try {
+                    fs.writeFileSync(tmpKeyPath, String(payload.keyPayload), { mode: 0o600 });
+                    const cmd = `sudo -n SCREEN_ID="${SCREEN_ID}" node "${wifiApplyPath}" --file "${tmpKeyPath}" 2>&1 || SCREEN_ID="${SCREEN_ID}" node "${wifiApplyPath}" --file "${tmpKeyPath}" 2>&1`;
+                    const { stdout } = await execPromise(cmd, { timeout: 35000 });
+                    console.log(`[mqtt] [WIFI] Llave aplicada exitosamente:\n${stdout}`);
+                    client.publish(
+                        `screens/${SCREEN_ID}/wifi_status`,
+                        JSON.stringify({ ok: true, appliedVia: 'mqtt', timestamp: Date.now() }),
+                        { qos: 1 }
+                    );
+                    // Reportar de inmediato la nueva red conectada al Portal
+                    setTimeout(() => {
+                        scanAndReportWifi({ rescan: true, mqttClient: client }).catch(() => {});
+                    }, 3000);
+                } catch (err) {
+                    console.error('[mqtt] [WIFI] Error aplicando llave Wi-Fi:', err.message);
+                    client.publish(
+                        `screens/${SCREEN_ID}/wifi_status`,
+                        JSON.stringify({ ok: false, error: err.message, timestamp: Date.now() }),
+                        { qos: 1 }
+                    );
+                } finally {
+                    try { if (fs.existsSync(tmpKeyPath)) fs.unlinkSync(tmpKeyPath); } catch (_) {}
+                }
             }
         }
     });

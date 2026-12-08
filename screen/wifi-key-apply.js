@@ -33,6 +33,7 @@ function resolveScreenId() {
 
   const candidateFiles = [
     '/etc/myplayad-kiosk.env',
+    '/boot/firmware/config.txt',
     '/boot/firmware/myplayad.env',
     path.join(__dirname, '.env'),
   ];
@@ -121,6 +122,11 @@ function persistKeyToBoot(rawContent) {
 function applyNetworkManagerWifi(ssid, password) {
   log(`Configurando conexión Wi-Fi en NetworkManager para SSID="${ssid}"...`);
 
+  // Asegurar que la radio Wi-Fi esté encendida (especialmente si venía por Ethernet)
+  try {
+    execFileSync('nmcli', ['radio', 'wifi', 'on'], { stdio: 'ignore', timeout: 5000 });
+  } catch (_) {}
+
   // Borrar perfil previo administrado por MyPlayAd si existe
   try {
     execFileSync('nmcli', ['connection', 'delete', CONNECTION_NAME], { stdio: 'ignore' });
@@ -206,6 +212,25 @@ function main() {
     persistKeyToBoot(rawContent);
     applyNetworkManagerWifi(decoded.ssid, decoded.password);
 
+    if (decoded.keyId) {
+      try {
+        fs.writeFileSync(LAST_KEY_MARKER, decoded.keyId, 'utf8');
+      } catch (_) {}
+    }
+    process.exit(0);
+  }
+
+  if (mode === '--file') {
+    const keyPath = args[1];
+    if (!keyPath || !fs.existsSync(keyPath)) {
+      console.error('Uso: wifi-key-apply.js --file <key_file_path>');
+      process.exit(1);
+    }
+
+    const rawContent = fs.readFileSync(keyPath, 'utf8');
+    const decoded = decryptWifiKey(rawContent, screenId);
+    persistKeyToBoot(rawContent);
+    applyNetworkManagerWifi(decoded.ssid, decoded.password);
     if (decoded.keyId) {
       try {
         fs.writeFileSync(LAST_KEY_MARKER, decoded.keyId, 'utf8');

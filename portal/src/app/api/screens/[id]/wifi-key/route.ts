@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
 import { createWifiKeyPayload, WIFI_KEY_FILENAME } from '@/lib/wifiKey';
+import { publishWifiKeyCommand } from '@/lib/mqttPublisher';
 
 // GET /api/screens/[id]/wifi-key -> Descarga el archivo myplayad-wifi.key ya generado
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -116,8 +117,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       },
     });
 
+    // Enviar la llave cifrada inmediatamente por MQTT por si el Hub ya está en línea (Ethernet o Wi-Fi actual)
+    await publishWifiKeyCommand({
+      screenId,
+      keyPayload: content,
+      triggeredBy: currentUser.email || currentUser.username || 'portal',
+    });
+
     return NextResponse.json({
       success: true,
+      sentViaMqtt: true,
       filename: WIFI_KEY_FILENAME,
       ssid: cleanSsid,
       keyId,
