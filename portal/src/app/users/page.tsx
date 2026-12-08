@@ -68,6 +68,8 @@ type UserItem = {
     lastSeen?: string | null;
     displayState?: string | null;
     planId?: string | null;
+    hardwareType?: string | null;
+    hardwareMonthlyPrice?: number;
     plan?: {
       id: string;
       name: string;
@@ -620,7 +622,10 @@ export default function UsersPage() {
                             {(() => {
                               const clientScreens = user.screens || [];
                               const totalMonthly = clientScreens.reduce(
-                                (sum, s) => sum + (s.plan?.monthlyPrice || 0),
+                                (sum, s) =>
+                                  sum +
+                                  (s.plan?.monthlyPrice || 0) +
+                                  (s.hardwareType && s.hardwareType !== 'OWN' ? s.hardwareMonthlyPrice || 0 : 0),
                                 0
                               );
                               const planCounts = new Map<string, number>();

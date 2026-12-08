@@ -2,11 +2,11 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Monitor, Plus, Trash2, Settings, Lightbulb, UserCheck, UserX, Edit3, RefreshCw, Power, Users, Film, Cpu, Copy, Check, Clock, Smartphone, Tv, Award, Calculator } from 'lucide-react';
+import { Monitor, Plus, Trash2, Settings, Lightbulb, UserCheck, UserX, Edit3, RefreshCw, Power, Users, Film, Cpu, Copy, Check, Clock, Smartphone, Tv, Award, Calculator, HardDrive } from 'lucide-react';
 import mqtt from 'mqtt';
 import UpdateModal from '@/components/UpdateModal';
 import ScreenGroupsSection from '@/components/ScreenGroupsSection';
-import { calculateProratedPrice, formatCurrency } from '@/lib/billing';
+import { calculateProratedPrice, formatCurrency, getHardwareLabel } from '@/lib/billing';
 
 type PlanSummary = {
   id: string;
@@ -43,6 +43,8 @@ type Screen = {
   user?: UserSummary | null;
   planId?: string | null;
   plan?: PlanSummary | null;
+  hardwareType?: 'OWN' | 'HUB' | 'KIOSK_MEDIUM' | string;
+  hardwareMonthlyPrice?: number;
   displayState?: 'ON' | 'OFF' | string;
   autoPowerEnabled?: boolean;
   powerOnTime?: string | null;
@@ -78,6 +80,8 @@ export default function ScreensPage() {
     description: '',
     userId: '',
     planId: '',
+    hardwareType: 'OWN',
+    hardwareMonthlyPrice: 0,
     consoleId: '',
     orientation: 'PORTRAIT',
     autoPowerEnabled: true,
@@ -197,6 +201,8 @@ export default function ScreensPage() {
       description: '',
       userId: '',
       planId: '',
+      hardwareType: 'OWN',
+      hardwareMonthlyPrice: 0,
       consoleId: '',
       orientation: 'PORTRAIT',
       autoPowerEnabled: true,
@@ -686,6 +692,19 @@ export default function ScreensPage() {
                     )}
                   </div>
 
+                  {/* Badge de Equipo en Arriendo (Solo lectura para cliente) */}
+                  {screen.hardwareType && screen.hardwareType !== 'OWN' && (
+                    <div className="flex items-center justify-between text-xs py-1 px-2.5 rounded-lg bg-violet-500/10 border border-violet-500/20">
+                      <span className="text-violet-300 flex items-center gap-1.5">
+                        <HardDrive className="w-3.5 h-3.5 text-violet-400" />
+                        {getHardwareLabel(screen.hardwareType)}
+                      </span>
+                      <span className="font-semibold text-violet-200 font-mono">
+                        {screen.hardwareMonthlyPrice ? `${formatCurrency(screen.hardwareMonthlyPrice)}/mes` : 'Incluido'}
+                      </span>
+                    </div>
+                  )}
+
                   {/* Badge de Límite de Videos según el Plan de la Pantalla */}
                   {(() => {
                     const videoCount = (screen.schedules || []).filter(s => s.videoId).length;
@@ -834,13 +853,60 @@ export default function ScreensPage() {
                   ))}
                 </select>
 
-                {/* Cálculo en vivo de Prorrateo (Regla de 3) según el ciclo de facturación del cliente */}
+              {/* Equipo en Arriendo (Solo Super Admin) */}
+              <div className="p-3.5 rounded-xl bg-violet-500/[0.06] border border-violet-500/20 space-y-3">
+                <div>
+                  <label className="block text-sm font-medium mb-1 text-violet-200">
+                    Equipo en Arriendo (Solo lectura para el cliente)
+                  </label>
+                  <select
+                    className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-sm"
+                    value={formData.hardwareType}
+                    onChange={e =>
+                      setFormData({
+                        ...formData,
+                        hardwareType: e.target.value,
+                        hardwareMonthlyPrice: e.target.value === 'OWN' ? 0 : formData.hardwareMonthlyPrice,
+                      })
+                    }
+                  >
+                    <option value="OWN" className="bg-[#181a20]">Equipo Propio del Cliente ($0)</option>
+                    <option value="HUB" className="bg-[#181a20]">Hub MyPlayAd (En Arriendo)</option>
+                    <option value="KIOSK_MEDIUM" className="bg-[#181a20]">Kiosko Mediano (En Arriendo)</option>
+                  </select>
+                </div>
+
+                {formData.hardwareType !== 'OWN' && (
+                  <div>
+                    <label className="block text-xs font-medium uppercase tracking-wider text-violet-300 mb-1">
+                      Canon Mensual de Arriendo (COP)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1000"
+                      placeholder="Ej: 80000"
+                      value={formData.hardwareMonthlyPrice === 0 ? '' : formData.hardwareMonthlyPrice}
+                      onChange={e => {
+                        const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                        setFormData({ ...formData, hardwareMonthlyPrice: isNaN(val) ? 0 : val });
+                      }}
+                      className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Cálculo en vivo de Prorrateo (Regla de 3) según el ciclo de facturación del cliente */}
                 {(() => {
                   const selectedClient = users.find(u => u.id === formData.userId);
                   const selectedPlan = plans.find(p => p.id === formData.planId);
-                  if (!selectedPlan || !selectedPlan.monthlyPrice || selectedPlan.monthlyPrice <= 0) return null;
+                  const planPrice = selectedPlan?.monthlyPrice || 0;
+                  const hwPrice = formData.hardwareType !== 'OWN' ? formData.hardwareMonthlyPrice || 0 : 0;
+                  const totalBase = planPrice + hwPrice;
+                  if (totalBase <= 0) return null;
                   const proration = calculateProratedPrice(
-                    selectedPlan.monthlyPrice,
+                    totalBase,
                     selectedClient?.planStartsAt,
                     selectedClient?.planEndsAt
                   );
@@ -857,12 +923,12 @@ export default function ScreensPage() {
                       </div>
                       {proration.hasActiveCycle ? (
                         <p className="text-[11px] text-emerald-200/80">
-                          Restan <strong>{proration.remainingDays}</strong> de {proration.cycleDays} días del ciclo actual del cliente (hasta {new Date(proration.cycleEndsAt!).toLocaleDateString('es-CO')}). Tarifa base: {formatCurrency(proration.monthlyPrice)}/mes.
+                          Restan <strong>{proration.remainingDays}</strong> de {proration.cycleDays} días del ciclo actual del cliente (hasta {new Date(proration.cycleEndsAt!).toLocaleDateString('es-CO')}). Base: {formatCurrency(planPrice)} plan{hwPrice > 0 ? ` + ${formatCurrency(hwPrice)} arriendo` : ''}.
                         </p>
                       ) : (
                         <p className="text-[11px] text-slate-300">
                           {selectedClient
-                            ? 'Este cliente aún no tiene fecha de corte activa; se cobrará el mes completo.'
+                            ? `Base mensual: ${formatCurrency(planPrice)} plan${hwPrice > 0 ? ` + ${formatCurrency(hwPrice)} arriendo` : ''}.`
                             : 'Selecciona un cliente con fecha de corte activa para calcular los días restantes.'}
                         </p>
                       )}

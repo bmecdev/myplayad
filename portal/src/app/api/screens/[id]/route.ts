@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
 import { publishOrientationCommand } from '@/lib/mqttPublisher';
 import { syncScreenGames } from '@/lib/gameQuota';
+import { normalizeHardwareType } from '@/lib/billing';
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -127,6 +128,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         planId: screen.planId,
         plan: screen.plan,
         selectedGames: screen.selectedGames || [],
+        hardwareType: screen.hardwareType || 'OWN',
+        hardwareMonthlyPrice: screen.hardwareMonthlyPrice || 0,
         orientation: screen.orientation || 'PORTRAIT',
         displayState: screen.displayState,
         autoPowerEnabled: screen.autoPowerEnabled,
@@ -170,6 +173,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       description,
       userId,
       planId,
+      hardwareType,
+      hardwareMonthlyPrice,
       consoleId,
       orientation,
       autoPowerEnabled,
@@ -201,6 +206,21 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         ? (planId === 'none' || !planId ? null : planId)
         : existingScreen.planId;
 
+    // Solo el Super Admin puede gestionar el equipo en arriendo (Hub / Kiosko Mediano); el cliente solo visualiza
+    const updatedHardwareType =
+      currentUser.role === 'SUPER_ADMIN' && hardwareType !== undefined
+        ? normalizeHardwareType(hardwareType)
+        : existingScreen.hardwareType;
+
+    const updatedHardwarePrice =
+      currentUser.role === 'SUPER_ADMIN' && (hardwareMonthlyPrice !== undefined || hardwareType !== undefined)
+        ? updatedHardwareType === 'OWN'
+          ? 0
+          : hardwareMonthlyPrice !== undefined && Number.isFinite(Number(hardwareMonthlyPrice)) && Number(hardwareMonthlyPrice) >= 0
+          ? Number(hardwareMonthlyPrice)
+          : existingScreen.hardwareMonthlyPrice
+        : existingScreen.hardwareMonthlyPrice;
+
     const planChanged = updatedPlanId !== existingScreen.planId;
 
     const updated = await prisma.screen.update({
@@ -217,6 +237,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
             : existingScreen.consoleId,
         userId: updatedUserId,
         planId: updatedPlanId,
+        hardwareType: updatedHardwareType,
+        hardwareMonthlyPrice: updatedHardwarePrice,
         orientation:
           orientation !== undefined
             ? orientation === 'LANDSCAPE' || orientation === 'HORIZONTAL'

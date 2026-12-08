@@ -16,8 +16,9 @@ import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
+  HardDrive,
 } from 'lucide-react';
-import { calculateProratedPrice, formatCurrency } from '@/lib/billing';
+import { calculateProratedPrice, formatCurrency, getHardwareLabel } from '@/lib/billing';
 
 type ScreenBillingItem = {
   id: string;
@@ -25,6 +26,8 @@ type ScreenBillingItem = {
   location?: string | null;
   createdAt?: string;
   planId?: string | null;
+  hardwareType?: 'OWN' | 'HUB' | 'KIOSK_MEDIUM' | string;
+  hardwareMonthlyPrice?: number;
   plan?: {
     id: string;
     name: string;
@@ -131,7 +134,12 @@ export default function BillingPage() {
     const endMs = targetClient?.planEndsAt ? new Date(targetClient.planEndsAt).getTime() : null;
 
     return targetScreens.map((screen) => {
-      const monthlyPrice = screen.plan?.monthlyPrice ?? 0;
+      const planPrice = screen.plan?.monthlyPrice ?? 0;
+      const hardwarePrice =
+        screen.hardwareType && screen.hardwareType !== 'OWN'
+          ? screen.hardwareMonthlyPrice ?? 0
+          : 0;
+      const monthlyPrice = planPrice + hardwarePrice;
       const createdMs = screen.createdAt ? new Date(screen.createdAt).getTime() : null;
 
       // Una pantalla se considera agregada a mitad de ciclo si se creó después del inicio del ciclo actual
@@ -151,6 +159,8 @@ export default function BillingPage() {
 
       return {
         screen,
+        planPrice,
+        hardwarePrice,
         monthlyPrice,
         addedMidCycle,
         proration,
@@ -158,6 +168,16 @@ export default function BillingPage() {
       };
     });
   }, [targetScreens, targetClient]);
+
+  const totalPlansMonthly = useMemo(
+    () => billingRows.reduce((sum, r) => sum + r.planPrice, 0),
+    [billingRows]
+  );
+
+  const totalHardwareMonthly = useMemo(
+    () => billingRows.reduce((sum, r) => sum + r.hardwarePrice, 0),
+    [billingRows]
+  );
 
   const totalMonthly = useMemo(
     () => billingRows.reduce((sum, r) => sum + r.monthlyPrice, 0),
@@ -259,7 +279,12 @@ export default function BillingPage() {
                 Próximo ciclo completo: <strong className="text-white font-mono">{formatCurrency(totalMonthly)}/mes</strong>
               </>
             ) : (
-              <>Cobro unificado por todas tus pantallas activas.</>
+              <>
+                Planes: <strong className="text-white font-mono">{formatCurrency(totalPlansMonthly)}</strong>
+                {totalHardwareMonthly > 0 && (
+                  <> · Arriendo equipos: <strong className="text-violet-300 font-mono">{formatCurrency(totalHardwareMonthly)}</strong></>
+                )}
+              </>
             )}
           </p>
         </div>
@@ -356,6 +381,7 @@ export default function BillingPage() {
                 <tr className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400 bg-black/20">
                   <th className="py-3.5 px-6">Pantalla</th>
                   <th className="py-3.5 px-4">Plan Asignado</th>
+                  <th className="py-3.5 px-4">Equipo en Arriendo</th>
                   <th className="py-3.5 px-4">Incluye</th>
                   <th className="py-3.5 px-4 text-right">Tarifa Mensual</th>
                   {hasAnyProrated && (
@@ -364,7 +390,7 @@ export default function BillingPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5 text-sm">
-                {billingRows.map(({ screen, monthlyPrice, addedMidCycle, proration, currentCycleCharge }) => (
+                {billingRows.map(({ screen, planPrice, hardwarePrice, monthlyPrice, addedMidCycle, proration, currentCycleCharge }) => (
                   <tr key={screen.id} className="hover:bg-white/[0.02] transition-colors">
                     <td className="py-4 px-6">
                       <Link
@@ -381,14 +407,35 @@ export default function BillingPage() {
 
                     <td className="py-4 px-4">
                       {screen.plan ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 text-xs font-semibold">
-                          <Award className="w-3.5 h-3.5" />
-                          {screen.plan.name}
-                        </span>
+                        <div>
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 text-xs font-semibold">
+                            <Award className="w-3.5 h-3.5" />
+                            {screen.plan.name}
+                          </span>
+                          <div className="text-[11px] text-slate-400 font-mono mt-1">
+                            {formatCurrency(planPrice)}/mes
+                          </div>
+                        </div>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/25 text-xs">
                           Sin plan
                         </span>
+                      )}
+                    </td>
+
+                    <td className="py-4 px-4">
+                      {screen.hardwareType && screen.hardwareType !== 'OWN' ? (
+                        <div>
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-500/10 text-violet-300 border border-violet-500/25 text-xs font-semibold">
+                            <HardDrive className="w-3.5 h-3.5" />
+                            {getHardwareLabel(screen.hardwareType)}
+                          </span>
+                          <div className="text-[11px] text-violet-200/80 font-mono mt-1">
+                            {formatCurrency(hardwarePrice)}/mes
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-500">Equipo propio</span>
                       )}
                     </td>
 
@@ -445,7 +492,7 @@ export default function BillingPage() {
               </tbody>
               <tfoot>
                 <tr className="border-t border-white/15 bg-emerald-500/[0.06]">
-                  <td colSpan={3} className="py-4 px-6 font-bold text-white">
+                  <td colSpan={4} className="py-4 px-6 font-bold text-white">
                     Total ({billingRows.length} pantalla{billingRows.length === 1 ? '' : 's'})
                   </td>
                   <td className="py-4 px-4 text-right font-mono text-lg font-extrabold text-white">

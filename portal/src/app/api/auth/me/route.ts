@@ -45,6 +45,8 @@ export async function GET() {
           location: s.location,
           createdAt: s.createdAt,
           planId: s.planId,
+          hardwareType: s.hardwareType,
+          hardwareMonthlyPrice: s.hardwareMonthlyPrice,
           plan: s.plan
             ? {
                 id: s.plan.id,

@@ -70,9 +70,13 @@ model Screen {
   userId      String?
   user        User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  planId      String?
-  plan        Plan?       @relation(fields: [planId], references: [id], onDelete: SetNull)
-  selectedGames Game[]
+  planId               String?
+  plan                 Plan?       @relation(fields: [planId], references: [id], onDelete: SetNull)
+  selectedGames        Game[]
+
+  // Equipo en arriendo (solo gestionable por Super Admin; el cliente solo visualiza)
+  hardwareType         String      @default("OWN") // "OWN" | "HUB" | "KIOSK_MEDIUM"
+  hardwareMonthlyPrice Float       @default(0)     // Canon mensual de arriendo del equipo
   
   displayState    String      @default("ON") // "ON" | "OFF"
   autoPowerEnabled Boolean    @default(true)

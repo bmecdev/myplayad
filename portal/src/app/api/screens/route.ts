@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
-import { calculateProratedPrice } from '@/lib/billing';
+import { calculateProratedPrice, normalizeHardwareType } from '@/lib/billing';
 
 export async function GET(request: Request) {
   try {
@@ -102,6 +102,8 @@ export async function POST(request: Request) {
       description,
       userId,
       planId,
+      hardwareType,
+      hardwareMonthlyPrice,
       consoleId,
       orientation,
       autoPowerEnabled,
@@ -114,6 +116,13 @@ export async function POST(request: Request) {
 
     const cleanUserId = userId && userId !== 'none' ? userId : null;
     const cleanPlanId = planId && planId !== 'none' ? planId : null;
+    const cleanHardwareType = normalizeHardwareType(hardwareType);
+    const parsedHwPrice =
+      cleanHardwareType === 'OWN'
+        ? 0
+        : Number(hardwareMonthlyPrice) >= 0 && Number.isFinite(Number(hardwareMonthlyPrice))
+        ? Number(hardwareMonthlyPrice)
+        : 0;
 
     const screen = await prisma.screen.create({
       data: {
@@ -123,6 +132,8 @@ export async function POST(request: Request) {
         consoleId: consoleId && consoleId.trim() ? consoleId.trim() : null,
         userId: cleanUserId,
         planId: cleanPlanId,
+        hardwareType: cleanHardwareType,
+        hardwareMonthlyPrice: parsedHwPrice,
         orientation: normalizedOrientation,
         autoPowerEnabled: autoPowerEnabled !== undefined ? Boolean(autoPowerEnabled) : true,
         powerOnTime: powerOnTime && String(powerOnTime).trim() ? String(powerOnTime).trim() : '08:00',
@@ -143,10 +154,11 @@ export async function POST(request: Request) {
       },
     });
 
+    const totalMonthly = (screen.plan?.monthlyPrice || 0) + (screen.hardwareMonthlyPrice || 0);
     const proration =
-      screen.plan && screen.user
+      totalMonthly > 0 && screen.user
         ? calculateProratedPrice(
-            screen.plan.monthlyPrice,
+            totalMonthly,
             screen.user.planStartsAt,
             screen.user.planEndsAt
           )

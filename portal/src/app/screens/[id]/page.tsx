@@ -7,6 +7,7 @@ import Link from 'next/link';
 import UpdateModal from '@/components/UpdateModal';
 import WifiKeyCard, { WifiNetworkInfo } from '@/components/WifiKeyCard';
 import { getSuggestedScoresForSlug } from '@/lib/gamesCatalog';
+import { formatCurrency, getHardwareLabel } from '@/lib/billing';
 
 type Video = {
   id: string;
@@ -63,6 +64,8 @@ type ScreenDetail = {
     allowRewards?: boolean;
   } | null;
   selectedGames?: { id: string; name: string; slug: string }[];
+  hardwareType?: 'OWN' | 'HUB' | 'KIOSK_MEDIUM' | string;
+  hardwareMonthlyPrice?: number;
 };
 
 export default function ScreenDetailPage() {
@@ -181,6 +184,8 @@ export default function ScreenDetailPage() {
   const [copiedId, setCopiedId] = useState(false);
   const [availablePlans, setAvailablePlans] = useState<any[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('none');
+  const [selectedHardwareType, setSelectedHardwareType] = useState<string>('OWN');
+  const [selectedHardwarePrice, setSelectedHardwarePrice] = useState<number>(0);
 
   // OTA Update Modal State
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
@@ -643,10 +648,12 @@ export default function ScreenDetailPage() {
                 onClick={() => {
                   setSelectedClientId(screen.userId || 'none');
                   setSelectedPlanId(screen.planId || 'none');
+                  setSelectedHardwareType(screen.hardwareType || 'OWN');
+                  setSelectedHardwarePrice(screen.hardwareMonthlyPrice || 0);
                   setIsReassignModalOpen(true);
                 }}
                 className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-                title="Cambiar el plan de esta pantalla"
+                title="Cambiar el plan o equipo en arriendo de esta pantalla"
               >
                 <span>Plan: {screen.plan ? screen.plan.name : 'Sin plan'}</span>
                 <span className="text-[10px] bg-emerald-500/20 px-1.5 py-0.2 rounded ml-0.5">Cambiar</span>
@@ -660,6 +667,34 @@ export default function ScreenDetailPage() {
                 Sin Plan Asignado
               </span>
             )}
+
+            {/* Equipo en Arriendo: editable por Super Admin, solo lectura para Cliente */}
+            {currentUser?.role === 'SUPER_ADMIN' ? (
+              <button
+                onClick={() => {
+                  setSelectedClientId(screen.userId || 'none');
+                  setSelectedPlanId(screen.planId || 'none');
+                  setSelectedHardwareType(screen.hardwareType || 'OWN');
+                  setSelectedHardwarePrice(screen.hardwareMonthlyPrice || 0);
+                  setIsReassignModalOpen(true);
+                }}
+                className="text-xs px-2.5 py-0.5 rounded-full bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border border-violet-500/25 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Configurar equipo en arriendo (Hub / Kiosko Mediano)"
+              >
+                <span>
+                  {getHardwareLabel(screen.hardwareType)}
+                  {screen.hardwareType && screen.hardwareType !== 'OWN' && screen.hardwareMonthlyPrice
+                    ? ` · ${formatCurrency(screen.hardwareMonthlyPrice)}/mes`
+                    : ''}
+                </span>
+                <span className="text-[10px] bg-violet-500/20 px-1.5 py-0.2 rounded ml-0.5">Editar</span>
+              </button>
+            ) : screen.hardwareType && screen.hardwareType !== 'OWN' ? (
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-violet-500/10 text-violet-300 border border-violet-500/25 font-medium">
+                {getHardwareLabel(screen.hardwareType)}
+                {screen.hardwareMonthlyPrice ? ` · ${formatCurrency(screen.hardwareMonthlyPrice)}/mes` : ''}
+              </span>
+            ) : null}
 
             {/* Consola Hardware (Solo visible para Super Admin) */}
             {currentUser?.role === 'SUPER_ADMIN' && (
@@ -1627,6 +1662,8 @@ export default function ScreenDetailPage() {
                     body: JSON.stringify({
                       userId: selectedClientId === 'none' ? null : selectedClientId,
                       planId: selectedPlanId === 'none' ? null : selectedPlanId,
+                      hardwareType: selectedHardwareType,
+                      hardwareMonthlyPrice: selectedHardwareType === 'OWN' ? 0 : selectedHardwarePrice,
                     }),
                   });
                   if (!res.ok) {
@@ -1678,6 +1715,45 @@ export default function ScreenDetailPage() {
                 <p className="text-xs text-muted-foreground mt-1">
                   Define el cupo de videos, juegos y permisos de premios exclusivos para esta pantalla.
                 </p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-violet-500/[0.06] border border-violet-500/20 space-y-3">
+                <div>
+                  <label className="block text-sm font-medium mb-1.5 text-violet-200">
+                    Equipo en Arriendo (Solo Admin)
+                  </label>
+                  <select
+                    className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-sm"
+                    value={selectedHardwareType}
+                    onChange={(e) => {
+                      setSelectedHardwareType(e.target.value);
+                      if (e.target.value === 'OWN') setSelectedHardwarePrice(0);
+                    }}
+                  >
+                    <option value="OWN" className="bg-[#181a20]">Equipo Propio del Cliente ($0)</option>
+                    <option value="HUB" className="bg-[#181a20]">Hub MyPlayAd (En Arriendo)</option>
+                    <option value="KIOSK_MEDIUM" className="bg-[#181a20]">Kiosko Mediano (En Arriendo)</option>
+                  </select>
+                </div>
+                {selectedHardwareType !== 'OWN' && (
+                  <div>
+                    <label className="block text-xs font-medium uppercase tracking-wider text-violet-300 mb-1">
+                      Canon Mensual de Arriendo (COP)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1000"
+                      value={selectedHardwarePrice === 0 ? '' : selectedHardwarePrice}
+                      onChange={(e) => {
+                        const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                        setSelectedHardwarePrice(isNaN(val) ? 0 : val);
+                      }}
+                      placeholder="Ej: 80000"
+                      className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="flex gap-3 justify-end mt-6">
