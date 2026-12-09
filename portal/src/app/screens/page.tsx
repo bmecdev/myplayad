@@ -394,8 +394,8 @@ export default function ScreensPage() {
           </h1>
           <p className="text-muted-foreground mt-2">
             {isSuperAdmin
-              ? 'Gestiona todos los Hubs y Kioskos del sistema y asígnalos a tus clientes.'
-              : 'Hubs y Kioskos interactivos asignados a tu cuenta.'}
+              ? 'Gestiona todos los Hubs y Kioscos del sistema y asígnalos a tus clientes.'
+              : 'Hubs y Kioscos interactivos asignados a tu cuenta.'}
           </p>
         </div>
 
@@ -872,8 +872,8 @@ export default function ScreensPage() {
                   >
                     <option value="OWN" className="bg-[#181a20]">Equipo Propio del Cliente ($0)</option>
                     <option value="HUB" className="bg-[#181a20]">Hub MyPlayAd (En Arriendo)</option>
-                    <option value="KIOSK_MEDIUM" className="bg-[#181a20]">Kiosko Mediano (En Arriendo)</option>
-                    <option value="KIOSK_LARGE" className="bg-[#181a20]">Kiosko Grande (En Arriendo)</option>
+                    <option value="KIOSK_MEDIUM" className="bg-[#181a20]">Kiosco Mediano (En Arriendo)</option>
+                    <option value="KIOSK_LARGE" className="bg-[#181a20]">Kiosco Grande (En Arriendo)</option>
                   </select>
                 </div>
 

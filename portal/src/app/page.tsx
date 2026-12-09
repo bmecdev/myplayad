@@ -84,7 +84,7 @@ export default async function Dashboard() {
           <p className="text-muted-foreground mt-1">
             {isSuperAdmin
               ? 'Panel de control maestro de la plataforma MyPlayAd.'
-              : `Bienvenido, ${currentUser?.name || 'Cliente'}. Gestiona tus Hubs y Kioskos interactivos.`}
+              : `Bienvenido, ${currentUser?.name || 'Cliente'}. Gestiona tus Hubs y Kioscos interactivos.`}
           </p>
         </div>
 
@@ -125,15 +125,15 @@ export default async function Dashboard() {
         })}
       </div>
 
-      {/* Sección Informativa: Equipos MyPlayAd (Hub, Kiosko Mediano y Kiosko Grande) */}
+      {/* Sección Informativa: Equipos MyPlayAd (Hub, Kiosco Mediano y Kiosco Grande) */}
       <div className="mt-10 pt-6 border-t border-white/5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-xl font-bold tracking-tight flex items-center gap-2">
-              <Monitor className="w-5 h-5 text-primary" /> Equipos MyPlayAd: Hub y Kioskos
+              <Monitor className="w-5 h-5 text-primary" /> Equipos MyPlayAd: Hub y Kioscos
             </h2>
             <p className="text-sm text-muted-foreground mt-0.5">
-              Conecta el Hub a tus propios televisores o despliega nuestros Kioskos interactivos llave en mano.
+              Conecta el Hub a tus propios televisores o despliega nuestros Kioscos interactivos llave en mano.
             </p>
           </div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold">
@@ -165,17 +165,17 @@ export default async function Dashboard() {
             </div>
           </div>
 
-          {/* Kiosko Mediano */}
+          {/* Kiosco Mediano */}
           <div className="glass-card rounded-2xl p-6 border border-purple-500/20 space-y-3">
             <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
               <Store className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-foreground">Kiosko Mediano</h3>
+              <h3 className="text-lg font-bold text-foreground">Kiosco Mediano</h3>
               <p className="text-xs text-purple-400 font-medium">Ideal para Negocios Locales, Ferias y Stands</p>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Kiosko estilizado y ligero (32&quot; a 43&quot;) con Hub integrado, optimizado para transporte y montaje rápido en recepciones, tiendas retail, ferias comerciales y eventos corporativos.
+              Kiosco estilizado y ligero (32&quot; a 43&quot;) con Hub integrado, optimizado para transporte y montaje rápido en recepciones, tiendas retail, ferias comerciales y eventos corporativos.
             </p>
             <div className="pt-2 flex flex-wrap gap-2 text-xs">
               <span className="px-2.5 py-1 rounded-lg bg-white/5 text-slate-300 border border-white/5">
@@ -187,17 +187,17 @@ export default async function Dashboard() {
             </div>
           </div>
 
-          {/* Kiosko Grande */}
+          {/* Kiosco Grande */}
           <div className="glass-card rounded-2xl p-6 border border-blue-500/20 space-y-3">
             <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-foreground">Kiosko Grande</h3>
+              <h3 className="text-lg font-bold text-foreground">Kiosco Grande</h3>
               <p className="text-xs text-blue-400 font-medium">Ideal para Centros Comerciales (CC / Malls)</p>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Kiosko vertical de gran formato (43&quot;, 55&quot;, 65&quot;+) con resolución Full HD / 4K y Hub integrado. Diseñado para zonas de alto tráfico peatonal como pasillos principales, plazas y plazoletas de comidas.
+              Kiosco vertical de gran formato (43&quot;, 55&quot;, 65&quot;+) con resolución Full HD / 4K y Hub integrado. Diseñado para zonas de alto tráfico peatonal como pasillos principales, plazas y plazoletas de comidas.
             </p>
             <div className="pt-2 flex flex-wrap gap-2 text-xs">
               <span className="px-2.5 py-1 rounded-lg bg-white/5 text-slate-300 border border-white/5">
@@ -221,7 +221,7 @@ export default async function Dashboard() {
                 Tecnología Plug &amp; Play: ¡Conecta y empieza a operar!
               </h4>
               <p className="text-xs text-slate-300 mt-0.5">
-                Nuestros Kioskos incluyen conectividad 4G LTE lista de fábrica, y el Hub MyPlayAd se conecta por HDMI y Wi-Fi/Ethernet a tus televisores en minutos.
+                Nuestros Kioscos incluyen conectividad 4G LTE lista de fábrica, y el Hub MyPlayAd se conecta por HDMI y Wi-Fi/Ethernet a tus televisores en minutos.
               </p>
             </div>
           </div>

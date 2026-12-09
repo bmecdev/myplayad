@@ -206,7 +206,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         ? (planId === 'none' || !planId ? null : planId)
         : existingScreen.planId;
 
-    // Solo el Super Admin puede gestionar el equipo en arriendo (Hub / Kiosko Mediano); el cliente solo visualiza
+    // Solo el Super Admin puede gestionar el equipo en arriendo (Hub / Kiosco Mediano); el cliente solo visualiza
     const updatedHardwareType =
       currentUser.role === 'SUPER_ADMIN' && hardwareType !== undefined
         ? normalizeHardwareType(hardwareType)

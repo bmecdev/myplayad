@@ -679,7 +679,7 @@ export default function ScreenDetailPage() {
                   setIsReassignModalOpen(true);
                 }}
                 className="text-xs px-2.5 py-0.5 rounded-full bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border border-violet-500/25 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-                title="Configurar equipo en arriendo (Hub / Kiosko Mediano)"
+                title="Configurar equipo en arriendo (Hub / Kiosco Mediano)"
               >
                 <span>
                   {getHardwareLabel(screen.hardwareType)}
@@ -1732,8 +1732,8 @@ export default function ScreenDetailPage() {
                   >
                     <option value="OWN" className="bg-[#181a20]">Equipo Propio del Cliente ($0)</option>
                     <option value="HUB" className="bg-[#181a20]">Hub MyPlayAd (En Arriendo)</option>
-                    <option value="KIOSK_MEDIUM" className="bg-[#181a20]">Kiosko Mediano (En Arriendo)</option>
-                    <option value="KIOSK_LARGE" className="bg-[#181a20]">Kiosko Grande (En Arriendo)</option>
+                    <option value="KIOSK_MEDIUM" className="bg-[#181a20]">Kiosco Mediano (En Arriendo)</option>
+                    <option value="KIOSK_LARGE" className="bg-[#181a20]">Kiosco Grande (En Arriendo)</option>
                   </select>
                 </div>
                 {selectedHardwareType !== 'OWN' && (

@@ -91,7 +91,7 @@ export function normalizeHardwareType(value?: string | null): HardwareType {
 
 export function getHardwareLabel(value?: string | null): string {
   if (value === 'HUB') return 'Hub en Arriendo';
-  if (value === 'KIOSK_MEDIUM') return 'Kiosko Mediano en Arriendo';
-  if (value === 'KIOSK_LARGE') return 'Kiosko Grande en Arriendo';
+  if (value === 'KIOSK_MEDIUM') return 'Kiosco Mediano en Arriendo';
+  if (value === 'KIOSK_LARGE') return 'Kiosco Grande en Arriendo';
   return 'Equipo Propio';
 }
