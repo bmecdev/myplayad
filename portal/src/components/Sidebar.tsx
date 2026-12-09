@@ -90,7 +90,7 @@ export default function Sidebar() {
     { name: isSuperAdmin ? 'Juegos' : 'Juegos por Hub', href: '/games', icon: Gamepad2 },
     ...(canUseRewards ? [{ name: 'Premios & Leads', href: '/rewards', icon: Gift }] : []),
     { name: 'Videos', href: '/videos', icon: Film },
-    { name: isSuperAdmin ? 'Facturación' : 'Mi Facturación', href: '/billing', icon: Receipt },
+    ...(!isSuperAdmin ? [{ name: 'Mi Facturación', href: '/billing', icon: Receipt }] : []),
     { name: 'Kiosco Virtual', href: '/demo', icon: Tv },
   ];
 
