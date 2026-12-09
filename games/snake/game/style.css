@@ -573,6 +573,11 @@ li {
     font-weight: bold;
 }
 
+.mp-score-pill .pill-lives {
+    color: #ff4d6d;
+    font-size: 6.5px;
+}
+
 .mp-score-pill .pill-score {
     color: #ffffff;
 }

@@ -294,6 +294,7 @@ const MIN_GAME_SPEED = 75;      // Límite máximo de velocidad tras comer manza
 const MAX_PARTICLES = 30;       // Límite de partículas para fluidez en Raspberry Pi 5 1GB
 const LOBBY_COUNTDOWN_SECONDS = 15;
 const SURVIVAL_BONUS = 500;
+const INITIAL_LIVES = 5;
 
 // Paleta Oficial Multijugador MyPlayAd (1-4P)
 const PLAYER_PALETTE = [
@@ -383,7 +384,7 @@ const GameState = {
     screenShake: 0,
     score: 0,
     highScore: 0,
-    lives: 1,
+    lives: INITIAL_LIVES,
     isMultiplayer: false,
     inLobby: false,
     deathCounter: 0,
@@ -1228,7 +1229,7 @@ function handleControllerDisconnect(playerId, force = false) {
     if (GameState.gameRunning && !GameState.isDemo) {
         const disconnectedSnake = GameState.snakes.find(s => s.playerId === playerId);
         if (disconnectedSnake && disconnectedSnake.alive) {
-            eliminateSnake(disconnectedSnake);
+            eliminateSnake(disconnectedSnake, true);
             checkMatchEndAfterElimination();
         }
         if (GameState.gameOver || GameState.victory) {
@@ -1393,6 +1394,7 @@ async function handleOffer(data) {
 
 function setSnakeDirection(snake, newDx, newDy) {
     if (!snake || !snake.alive) return;
+    if (snake.respawnDelayTicks > 2) return;
     if (snake.dir.x === -newDx && snake.dir.y === -newDy) return;
     snake.nextDir.x = newDx;
     snake.nextDir.y = newDy;
@@ -1601,8 +1603,10 @@ function createSnakeForPlayer(player, length = 3, invulnerableTicks = 10) {
         dir: { x: spawn.dir.x, y: spawn.dir.y },
         nextDir: { x: spawn.dir.x, y: spawn.dir.y },
         score: 0,
+        lives: INITIAL_LIVES,
         alive: true,
         invulnerableTicks,
+        respawnDelayTicks: 0,
         deathOrder: 0
     };
 }
@@ -1806,8 +1810,10 @@ function resetDemoSnakeSilently() {
         dir: { x: 1, y: 0 },
         nextDir: { x: 1, y: 0 },
         score: 0,
+        lives: INITIAL_LIVES,
         alive: true,
         invulnerableTicks: 0,
+        respawnDelayTicks: 0,
         deathOrder: 0
     };
     GameState.isMultiplayer = false;
@@ -1826,17 +1832,95 @@ function resetDemoSnakeSilently() {
     updateScore();
 }
 
-function eliminateSnake(snake) {
-    if (!snake || !snake.alive) return;
-    snake.alive = false;
-    snake.deathOrder = ++GameState.deathCounter;
+function isSpawnAreaClear(headX, headY, dx, dy, length, ignoreSnake) {
+    for (let i = -2; i < length; i++) {
+        const cx = headX - dx * i;
+        const cy = headY - dy * i;
+        if (cx <= 0 || cx >= COLS - 1 || cy <= 0 || cy >= ROWS - 1) return false;
+        for (let s = 0; s < GameState.snakes.length; s++) {
+            const other = GameState.snakes[s];
+            if (!other.alive || other === ignoreSnake) continue;
+            for (let k = 0; k < other.segments.length; k++) {
+                if (other.segments[k].x === cx && other.segments[k].y === cy) return false;
+            }
+        }
+    }
+    return true;
+}
+
+function findSafeSpawnForSnake(snake, length = 3) {
+    const order = [snake.slot];
+    for (let i = 0; i < SPAWN_CONFIGS.length; i++) {
+        if (i !== snake.slot) order.push(i);
+    }
+    for (const idx of order) {
+        const cfg = SPAWN_CONFIGS[idx];
+        if (isSpawnAreaClear(cfg.head.x, cfg.head.y, cfg.dir.x, cfg.dir.y, length, snake)) {
+            return cfg;
+        }
+    }
+    for (let y = 3; y < ROWS - 3; y++) {
+        for (let x = 4; x < COLS - 4; x++) {
+            if (isSpawnAreaClear(x, y, 1, 0, length, snake)) {
+                return { head: { x, y }, dir: { x: 1, y: 0 } };
+            }
+        }
+    }
+    return SPAWN_CONFIGS[snake.slot] || SPAWN_CONFIGS[0];
+}
+
+function respawnSnake(snake) {
+    const spawn = findSafeSpawnForSnake(snake, 3);
+    const segments = [];
+    for (let i = 0; i < 3; i++) {
+        segments.push({
+            x: spawn.head.x - spawn.dir.x * i,
+            y: spawn.head.y - spawn.dir.y * i
+        });
+    }
+    snake.segments = segments;
+    snake.dir = { x: spawn.dir.x, y: spawn.dir.y };
+    snake.nextDir = { x: spawn.dir.x, y: spawn.dir.y };
+    snake.respawnDelayTicks = 4;
+    snake.invulnerableTicks = 16;
+    if (!GameState.isMultiplayer) {
+        GameState.gameSpeed = Math.min(INITIAL_GAME_SPEED, GameState.gameSpeed + 15);
+    }
+}
+
+function eliminateSnake(snake, forceFinal = false) {
+    if (!snake || !snake.alive) return false;
+
+    const crashHead = snake.segments.length > 0
+        ? snake.segments[0]
+        : { x: Math.floor(COLS / 2), y: Math.floor(ROWS / 2) };
+    const textX = Math.max(58, Math.min(CANVAS_WIDTH - 58, crashHead.x * GRID_SIZE + GRID_SIZE / 2));
+    const textY = Math.max(30, Math.min(CANVAS_HEIGHT - 22, crashHead.y * GRID_SIZE - 4));
+
+    snake.lives = forceFinal ? 0 : Math.max(0, (typeof snake.lives === 'number' ? snake.lives : 1) - 1);
     audio.playDie();
     createDeathExplosion(snake.segments, snake.color);
-    if (snake.segments.length > 0) {
-        const h = snake.segments[0];
-        createFloatingText(h.x * GRID_SIZE + GRID_SIZE / 2, h.y * GRID_SIZE - 4, `${snake.palette.tag} KO!`, snake.color);
+
+    if (!GameState.isMultiplayer) {
+        GameState.lives = snake.lives;
+        updateLivesDisplay();
     }
+
+    if (snake.lives > 0 && !forceFinal) {
+        const label = GameState.isMultiplayer
+            ? `${snake.palette.tag} -1 (${snake.lives}♥)`
+            : `-1 VIDA (${snake.lives}♥)`;
+        createFloatingText(textX, textY, label, '#ff4d6d');
+        respawnSnake(snake);
+        updateScore();
+        return false;
+    }
+
+    snake.alive = false;
+    snake.deathOrder = ++GameState.deathCounter;
+    createFloatingText(textX, textY, GameState.isMultiplayer ? `${snake.palette.tag} KO!` : 'KO!', snake.color);
     updateScore();
+    return true;
 }
 
 function checkMatchEndAfterElimination() {
@@ -1874,6 +1958,11 @@ function moveSnakes() {
     // 1. Aplicar dirección y calcular próxima cabeza para cada serpiente viva
     const proposals = [];
     for (const snake of aliveSnakes) {
+        if (snake.respawnDelayTicks > 0) {
+            snake.respawnDelayTicks--;
+            proposals.push({ snake, oldHead: snake.segments[0], nextHead: snake.segments[0], hitWall: false, dead: false, skipMove: true });
+            continue;
+        }
         if (snake.dir.x !== snake.nextDir.x || snake.dir.y !== snake.nextDir.y) {
             audio.playTurn();
         }
@@ -1891,6 +1980,7 @@ function moveSnakes() {
 
     // 2. Detectar colisiones simultáneas (pared, cuerpo propio, otros cuerpos, choque cabeza-cabeza)
     for (const p of proposals) {
+        if (p.skipMove) continue;
         const { snake, nextHead } = p;
         const isInvuln = snake.invulnerableTicks > 0;
 
@@ -1926,7 +2016,7 @@ function moveSnakes() {
 
         // Colisión con el cuerpo de CUALQUIER otra serpiente viva
         for (const other of aliveSnakes) {
-            if (other === snake) continue;
+            if (other === snake || other.respawnDelayTicks > 0) continue;
             for (let i = 0; i < other.segments.length; i++) {
                 if (other.segments[i].x === nextHead.x && other.segments[i].y === nextHead.y) {
                     p.dead = true;
@@ -1953,12 +2043,13 @@ function moveSnakes() {
         }
     }
 
-    // 3. Procesar eliminaciones
+    // 3. Procesar eliminaciones / pérdida de vidas
     let anyEliminated = false;
     for (const p of proposals) {
         if (p.dead) {
-            eliminateSnake(p.snake);
-            anyEliminated = true;
+            if (eliminateSnake(p.snake)) {
+                anyEliminated = true;
+            }
         }
     }
 
@@ -2064,6 +2155,13 @@ function gameLoop(timestamp) {
 
 function updateLivesDisplay() {
     setHudText(livesCountElement, 'lives', String(GameState.lives));
+    if (livesContainer) {
+        const nextColor = GameState.lives <= 1 ? 'var(--danger)' : '';
+        if (_hudCache.livesColor !== nextColor) {
+            _hudCache.livesColor = nextColor;
+            livesContainer.style.color = nextColor;
+        }
+    }
 }
 
 function drawSingleSnake(snake, time) {
@@ -2561,7 +2659,8 @@ function updateScore() {
             const html = GameState.snakes.map(s => {
                 const deadCls = s.alive ? '' : ' dead';
                 const shortNick = escapeHtml(s.nickname.substring(0, 5));
-                return `<span class="mp-score-pill${deadCls}" style="color:${s.color};"><span class="pill-slot">${s.palette.tag}</span> ${shortNick} <span class="pill-score">${s.score}</span></span>`;
+                const livesCount = typeof s.lives === 'number' ? s.lives : 0;
+                return `<span class="mp-score-pill${deadCls}" style="color:${s.color};"><span class="pill-slot">${s.palette.tag}</span> ${shortNick} <span class="pill-lives">♥${livesCount}</span> <span class="pill-score">${s.score}</span></span>`;
             }).join('');
             if (_hudCache.mpScoreBar !== html) {
                 _hudCache.mpScoreBar = html;
@@ -2596,7 +2695,7 @@ function startAttractMode() {
     GameState.gameOver = false;
     GameState.paused = false;
     GameState.isRespawning = false;
-    GameState.lives = 1;
+    GameState.lives = INITIAL_LIVES;
     GameState.currentNickname = 'DEMO';
 
     if (window.parent && window.parent !== window) {
@@ -2745,7 +2844,7 @@ function startGame(roster = null) {
     GameState.paused = false;
     GameState.gameOver = false;
     GameState.victory = false;
-    GameState.lives = 1;
+    GameState.lives = INITIAL_LIVES;
     updateLivesDisplay();
     GameState.gameRunning = true;
     GameState.running = true;
