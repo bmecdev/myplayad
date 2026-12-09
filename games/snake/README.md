@@ -69,3 +69,12 @@ const CONFIG = {
 
 ---
 **Desarrollado por:** [Tu Nombre/Empresa] | **Arquitectura:** WebRTC P2P (Multi-source)
+
+
+---
+
+## 👥 Modo Multijugador Simultáneo (1 a 4 Jugadores)
+
+Snake ahora soporta **1 a 4 jugadores simultáneos** en el mismo tablero retro:
+- **Lobby QR compartido:** Al conectarse P1, el QR permanece visible junto a los 4 cupos (`P1` 🟢, `P2` 🟡, `P3` 🔵, `P4` 🟣) con cuenta regresiva de 15s y botón **"▶ INICIAR PARTIDA AHORA"** en el celular de P1.
+- **Mecánica competitiva:** Spawns en las 4 esquinas opuestas, múltiples manzanas simultáneas en tablero, colisiones contra muros y cuerpos rivales, **+500 bonus de supervivencia** para el último en pie y **podio final (1°–4°)** con puntaje/puesto individual en cada celular (compatible con premios `reward.js`).

@@ -180,3 +180,20 @@ screen-lite/
   # Apagar TV (Standby)
   echo "standby 0" | cec-client -s -d 1
   ```
+
+
+---
+
+## 🔄 Actualizaciones Recientes (Staging, Wi-Fi Persistente y Rotación en Caliente)
+
+1. **Soporte `MYPLAYAD_ENV=staging` en `/boot/firmware/config.txt`:**
+   - `kiosk-launcher.sh`, `screen/server.js`, `screen/frontend/main.js` y `screen/update.sh` leen `MYPLAYAD_ENV` desde `/boot/firmware/config.txt`.
+   - En `staging` conecta a `https://dev-portal.myplayad.com` y OTA apunta a la rama `staging` (con descarga tarball HTTPS si `git` no está instalado).
+2. **Wi-Fi Cifrado Persistente bajo OverlayFS:**
+   - `setup_lite.sh` e `install-wifi-key-service.sh` instalan `myplayad-wifi-boot.service` y la regla `udev` para llaves USB (`myplayad-wifi.key`).
+   - Al arrancar, `wifi-key-apply.js --boot` enciende `wlan0`, espera a que esté disponible y conecta automáticamente usando `/boot/firmware/myplayad-wifi.key`.
+   - Si el Hub está conectado por Ethernet, también recibe nuevas redes Wi-Fi directamente por **MQTT** (`APPLY_WIFI_KEY`) y reporta redes cercanas (`WIFI_SCAN`).
+3. **Rotación en Caliente con `kanshi`:**
+   - `rotate.sh` rota `labwc` al instante vía `kanshi` sin requerir `wlr-randr`.
+4. **Modos Centrados Automáticos:**
+   - Solo juego (`.game-only`) o solo video (`.video-only`) centrados automáticamente cuando el Hub tiene solo uno de los dos contenidos asignados.

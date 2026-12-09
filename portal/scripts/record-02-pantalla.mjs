@@ -32,24 +32,24 @@ async function run() {
   // 1. Acceso y Login
   await loginAsAdmin(page);
 
-  // 2. Navegar a Pantallas
-  await setBanner(page, 'Módulo de Pantallas', 'Navegando a la administración de tótems y kioscos...');
+  // 2. Navegar a Hubs
+  await setBanner(page, 'Módulo de Hubs y Kioscos', 'Navegando a la administración de Hubs, Kioscos Medianos y Kioscos Grandes...');
   const screensLink = page.locator('aside a[href="/screens"]').first();
   await humanClick(page, screensLink, { pauseAfter: 1200 });
 
-  // 3. Dashboard de Pantallas
-  await setBanner(page, 'Dashboard de Pantallas', 'Monitoreo de tótems, estado de conexión y comandos remotos.');
+  // 3. Dashboard de Hubs
+  await setBanner(page, 'Panel de Hubs', 'Monitoreo de Hubs, estado de conexión, prefijos de equipo y comandos remotos.');
   await page.waitForTimeout(1000);
 
-  // 4. Abrir Modal Nueva Pantalla
-  await setBanner(page, 'Registrar Nueva Pantalla', 'Dando de alta un nuevo punto físico en la red MyPlayAd...');
-  const newScreenBtn = page.locator('button:has-text("Nueva Pantalla")').first();
+  // 4. Abrir Modal Nuevo Hub
+  await setBanner(page, 'Registrar Nuevo Hub', 'Dando de alta un nuevo Hub / Kiosco con su Plan y Equipo en Arriendo...');
+  const newScreenBtn = page.locator('button:has-text("Nuevo Hub"), button:has-text("Nueva Pantalla")').first();
   await humanClick(page, newScreenBtn, { pauseAfter: 800 });
 
   // 5. Completar Nombre y Ubicación
-  await setBanner(page, 'Datos del Kiosco / Tótem', 'Ingresando nombre descriptivo y ubicación en el centro comercial.');
-  const nameInput = page.locator('input[placeholder*="Ej: Pantalla Principal"]').first();
-  await humanType(page, nameInput, 'Tótem Titán Plaza - Plaza Central', 40);
+  await setBanner(page, 'Datos del Hub / Kiosco', 'Ingresando nombre descriptivo y ubicación en el punto comercial.');
+  const nameInput = page.locator('input[placeholder*="Entrada Principal"], input[placeholder*="Pantalla Principal"]').first();
+  await humanType(page, nameInput, 'Titán Plaza - Plaza Central', 40);
 
   const locInput = page.locator('input[placeholder*="Ej: Entrada Sur"]').first();
   await humanType(page, locInput, 'Plaza Central - Frente a Tiendas Ancla', 40);
@@ -66,33 +66,45 @@ async function run() {
     await humanType(page, consoleInput, 'rpi5-titan-01', 50);
   }
 
-  // 7. Configurar Horarios Automáticos HDMI-CEC
-  await setBanner(page, 'Programación de Energía HDMI-CEC', 'Configurando encendido a las 08:00 y apagado a las 22:00.');
-  const powerOn = page.locator('input[type="time"]').first();
-  if (await powerOn.isVisible()) {
-    await humanType(page, powerOn, '08:00', 30);
+  // 7. Seleccionar Equipo en Arriendo (Kiosco Mediano) y ver prorrateo
+  await setBanner(page, 'Plan del Hub y Equipo en Arriendo', 'Solo el Super Admin asigna el equipo en arriendo (Hub, Kiosco Mediano o Grande) y su canon mensual.');
+  const hwSelect = page.locator('select:has(option[value="KIOSK_MEDIUM"])').first();
+  if (await hwSelect.isVisible()) {
+    await hwSelect.selectOption('KIOSK_MEDIUM');
+    await page.waitForTimeout(400);
+    const hwPriceInput = page.locator('input[placeholder*="Ej: 80000"]').first();
+    if (await hwPriceInput.isVisible()) {
+      await humanType(page, hwPriceInput, '90000', 50);
+    }
   }
 
-  // 8. Guardar Pantalla
-  await setBanner(page, 'Guardando Pantalla en el Sistema', 'Registrando en la base de datos de MyPlayAd...');
-  const submitBtn = page.locator('form button[type="submit"]:has-text("Guardar")').first();
+  // 8. Guardar Hub
+  await setBanner(page, 'Guardando Hub en el Sistema', 'Registrando en la base de datos de MyPlayAd...');
+  const submitBtn = page.locator('form button[type="submit"]:has-text("Guardar"), form button[type="submit"]:has-text("Registrar")').first();
   await humanClick(page, submitBtn, { pauseAfter: 1500 });
 
   // Esperar a que el modal se cierre
-  await page.locator('div.fixed:has-text("Registrar Pantalla")').waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {});
+  await page.locator('div.fixed:has-text("Registrar Hub")').waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(1500);
 
-  // 9. Resaltar la nueva pantalla y copiar su SCREEN_ID
-  await setBanner(page, 'Pantalla Registrada con Éxito', 'Identificador SCREEN_ID generado para la configuración del quiosco.');
+  // 9. Resaltar el nuevo Hub y copiar su SCREEN_ID
+  await setBanner(page, '¡Hub Registrado con Prefijo Kiosco Mediano!', 'El prefijo aparece automáticamente antes del nombre y el SCREEN_ID está listo para copiar.');
   const titanCard = page.locator('div.glass-card').filter({ hasText: /Titán/i }).first();
   if (await titanCard.isVisible()) {
     const copyBtn = titanCard.locator('button[title*="Copiar ID"]').first();
     if (await copyBtn.isVisible()) {
-      await humanClick(page, copyBtn, { pauseAfter: 1200 });
+      await humanClick(page, copyBtn, { pauseAfter: 1000 });
+    }
+    // Limpiar Hub temporal de demo para no dejar basura en Staging
+    page.once('dialog', (dialog) => dialog.accept());
+    const delBtn = titanCard.locator('button[title="Eliminar"]').first();
+    if (await delBtn.isVisible()) {
+      await delBtn.click();
+      await page.waitForTimeout(600);
     }
   }
 
-  await setBanner(page, '¡Lista para Asignación y Reproducción!', 'El hardware se encuentra conectado y listo para recibir clientes y pauta.');
+  await setBanner(page, '¡Listo para Asignación y Reproducción!', 'El Hub se encuentra registrado y listo para recibir clientes y pauta.');
   await page.waitForTimeout(2000);
 
   // Finalizar

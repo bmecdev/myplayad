@@ -320,8 +320,8 @@ Cada video incluye:
 
 | # | Cápsula / Archivo | Tamaño | Duración | Descripción y Flujo Cubierto |
 |---|---|---|---|---|
-| **01** | `videos/01-creacion-planes-comerciales.webm` | 2.41 MB | ~34s | **Creación y Configuración de Planes Comerciales:** Configuración de `maxVideosPerScreen`, cupo libre de juegos (`maxGames` o Ilimitados) y permiso de Premios & Leads (`allowRewards`). |
-| **02** | `videos/02-alta-pantalla-kiosco.webm` | 2.76 MB | ~40s | **Alta y Configuración de Pantalla (Kiosco Físico):** Registro del tótem comercial, vinculación de la consola Raspberry Pi 5 (`consoleId`), horarios diarios HDMI-CEC (08:00 a 22:00) y copia de `SCREEN_ID`. |
+| **01** | `videos/01-creacion-planes-comerciales.webm` | ~2.5 MB | ~35s | **Creación y Configuración de Planes por Hub:** Configuración de tarifa mensual/anual, **Descuento Anual (%)** (solo Super Admin), `maxVideosPerScreen`, cupo libre de juegos (`maxGames` o Ilimitados) y permiso de Premios & Leads (`allowRewards`). |
+| **02** | `videos/02-alta-pantalla-kiosco.webm` | ~2.8 MB | ~40s | **Alta y Configuración de Hub / Kiosco:** Registro del Hub con asignación de cliente, **Plan del Hub**, **Equipo en Arriendo** (`Hub`, `Kiosco Mediano`, `Kiosco Grande`), cálculo en vivo de prorrateo mensual, horarios HDMI-CEC y copia de `SCREEN_ID`. |
 | **03** | `videos/03-alta-cliente-y-asignacion.webm` | 2.12 MB | ~30s | **Alta de Cliente Comercial y Asignación de Recursos:** Creación de cuenta de anunciante (`cliente_titan`), vinculación de su plan comercial, vigencia del contrato mediante el atajo `+1 Año` y asignación de la pantalla creada. |
 | **04** | `videos/04-subida-videos-y-cuotas.webm` | 1.64 MB | ~25s | **Subida de Videos Publicitarios y Validación de Cuotas:** Carga de spot en MP4, selección del cliente y pantalla propietaria, y demostración del indicador de cuota (`X / 5 videos usados`) para evitar sobrecupos. |
 | **05** | `videos/05-programacion-juegos-arcade.webm` | 2.30 MB | ~35s | **Asignación y Calendario Arcade:** Configuración del minijuego base por defecto (*Arkanoid*) y creación de una programación en el calendario (`Schedule`) para un torneo o promoción especial con fechas de inicio y fin. |
@@ -330,7 +330,8 @@ Cada video incluye:
 | **08** | `videos/08-mantenimiento-y-bajas.webm` | 2.45 MB | ~31s | **Desasignación y Eliminación de Recursos:** Ciclo completo de bajas. Retiro de video de rotación (liberando cuota), borrado definitivo de spot, cancelación de programación arcade, baja de pantalla física y cierre de cuenta de cliente y plan. |
 | **09** | `videos/09-kiosco-virtual-pc-smart-tv.webm` | 2.99 MB | ~26s | **Kiosco Virtual en Navegador (PC y Smart TV):** Demostración de la consola digital signage dual sin hardware Raspberry Pi, conmutador de orientaciones (16:9 y 9:16 Tótem), filtrado de juegos seleccionados por el cliente y rotación comercial activa. |
 | **10** | `videos/10-premios-por-puntaje-y-leads.webm` | 2.82 MB | ~35s | **Premios por Puntaje, Puntajes Sugeridos y Leads (`/rewards`):** Botón directo *Configurar Premio* con botones sugeridos Fácil/Medio/Difícil, validación en mostrador por código o email, filtro Super Admin por cliente, edición de datos de leads y exportación CSV. |
-| **11** | `videos/11-grupos-pantallas-y-cupo-juegos.webm` | 2.85 MB | ~34s | **Grupos de Pantallas y Cupo Libre de Juegos:** Selección libre del cliente en `/games` respetando su cupo, creación de un Grupo de Pantallas en `/screens` y asignación masiva de *Juego y Premio* y *Videos*. |
+| **11** | `videos/11-grupos-pantallas-y-cupo-juegos.webm` | 2.85 MB | ~34s | **Grupos de Hubs y Cupo Libre de Juegos:** Selección libre del cliente por Hub en `/games`, creación de un Grupo de Hubs en `/screens` y asignación masiva de *Juego y Premio* y *Videos*. |
+| **12** | `videos/12-facturacion-planes-por-hub-y-wifi.webm` | ~2.5 MB | ~35s | **Mi Facturación, Plan por Hub y Wi-Fi MQTT/USB:** Desglose mensual/anual en `/billing`, tarjeta *Plan de este Hub*, cambio de plan programado al próximo corte, renombrar Hub con prefijo automático y escaneo Wi-Fi por MQTT. |
 
 ### 14.2. Automatización y Regeneración con Playwright
 
@@ -343,14 +344,52 @@ cd portal && PORTAL_URL=https://portal.myplayad.com npx playwright test tests/fr
 # Compilar la documentación Markdown a Word (.docx) con formato ejecutivo:
 python3 docs/scripts/md_to_docx.py
 
-# Grabar la serie completa de los 11 videotutoriales en secuencia:
+# Grabar la serie completa de los 12 videotutoriales en secuencia:
 cd portal && node scripts/record-all-videos.mjs
 
-# Grabar una cápsula específica individualmente:
-cd portal && node scripts/record-10-premios-y-leads.mjs
-cd portal && node scripts/record-11-grupos-y-cupo-juegos.mjs
+# Grabar cápsulas específicas individualmente:
+cd portal && node scripts/record-01-planes.mjs
+cd portal && node scripts/record-02-pantalla.mjs
+cd portal && node scripts/record-12-facturacion-y-wifi.mjs
 ```
 
 Los videos generados se guardan automáticamente en la carpeta `docs/videos/` listos para ser reproducidos en navegadores web modernos o integrados en plataformas de capacitación y marketing.
+
+---
+
+## 15. Plan por Hub, Facturación (Mensual/Anual), Arriendo de Equipos y Gestión del Cliente
+
+### 15.1. Equipos Oficiales y Prefijo Automático
+Todo dispositivo registrado en el Portal muestra automáticamente su prefijo de equipo antes del nombre:
+- **`Hub`** — Hub MyPlayAd conectado por HDMI a televisores propios del cliente o en arriendo.
+- **`Kiosco Mediano`** — Kiosco portable (32"–43") con Hub integrado.
+- **`Kiosco Grande`** — Kiosco fijo vertical de gran formato (43"–65"+ 4K) con Hub integrado.
+
+El cliente puede **renombrar** libremente el nombre y la ubicación de cualquiera de sus Hubs desde el botón **`✏️ Renombrar`** en `/screens/[id]`, conservando intacto el prefijo oficial.
+
+### 15.2. Modelo Comercial y Facturación (`/plans`, `/users`, `/billing`)
+- **Plan por Hub:** cada Hub tiene su propio plan independiente (cuota de videos, cupo libre de juegos `maxGames` y permiso de Premios & Leads).
+- **Servicio de Nube (Planes):** solo admite dos modalidades por cliente: **Mensual (`MONTHLY`)** o **Anual (`ANNUAL`)**. Cada plan cuenta con `monthlyPrice`, `annualPrice` y **Descuento Pago Anual (%)** (`annualDiscountPercent`, editable exclusivamente por el Super Admin).
+- **Equipos en Arriendo (`Hub`, `Kiosco Mediano`, `Kiosco Grande`):** gestionables **únicamente por Super Admin** (el cliente solo los visualiza). Su canon de arrendamiento se cobra **siempre de forma mensual**.
+- **Ciclo unificado y Prorrateo (Regla de 3):** todos los Hubs del cliente comparten la misma fecha de corte mensual. Si se agrega un Hub a mitad del mes vigente (ventana de 28–31 días), el sistema calcula automáticamente el valor proporcional a los días restantes.
+- **Mi Facturación (`/billing`, exclusivo para Clientes):** vista transparente con el resumen total del ciclo, detalle por Hub, descuento anual aplicado, renta mensual de equipos, cambios de plan programados y prorrateo.
+- **Cambio de Plan Programado (`Plan de este Hub`):** desde la tarjeta **`Plan de este Hub`** en `/screens/[id]`, el cliente puede programar el cambio a otro plan; queda en estado pendiente (`pendingPlanId`) y se aplica automáticamente al llegar la próxima fecha de corte.
+
+---
+
+## 16. Configuración Wi-Fi Cifrada del Hub (MQTT en Vivo + Llave USB)
+
+Desde la tarjeta **Conexión Wi-Fi del Hub** en `/screens/[id]`:
+1. **Escaneo en vivo por MQTT:** al abrir el configurador, el Portal envía `WIFI_SCAN` al Hub por MQTT; el Hub enciende la radio `wlan0` si estaba en Ethernet, escanea redes cercanas y muestra la lista con señal (`%`) y seguridad para elegir con un clic.
+2. **Envío cifrado AES-256-GCM por MQTT:** al guardar, el Portal cifra las credenciales con `AES-256-GCM` y envía `APPLY_WIFI_KEY` por MQTT; si el Hub está en línea, se conecta al nuevo Wi-Fi al instante y persiste `/boot/firmware/myplayad-wifi.key` para sobrevivir reinicios bajo OverlayFS.
+3. **Respaldo Offline por USB:** también descarga `myplayad-wifi.key` para copiarlo a la raíz de cualquier memoria USB y aplicarlo en Hubs sin conexión a internet.
+
+---
+
+## 17. Experiencia Multijugador (1 a 4 Jugadores) y Modos Centrados
+
+- **5 juegos multijugador simultáneos (1–4 jugadores):** **Snake**, **Duck Hunt**, **Galaga**, **Space Invaders** y **Pac-Man** (identificados con el badge **`1–4 Jugadores`** en `/games`). Comparten un Lobby QR con cuenta regresiva de 15s, botón **Iniciar ahora** en el celular de P1, 4 colores neón y podio final (1°–4°).
+- **Modos Centrados en el Hub:** si un Hub tiene solo juego o solo videos asignados, la interfaz se adapta y centra automáticamente el contenido activo ocupando toda la pantalla.
+
 
 

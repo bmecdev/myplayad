@@ -58,21 +58,33 @@ async function run() {
   const slugInput = page.locator('input[placeholder*="ej: arcade-oro"]').first();
   await humanType(page, slugInput, 'mall-platinum', 40);
 
-  // 6. Configurar Límite de Videos por Pantalla
-  await setBanner(page, 'Cuota de Rotación Publicitaria', 'Fijando límite de 5 videos en rotación simultánea.');
-  const maxVideosInput = page.locator('input[type="number"]').first();
-  await humanType(page, maxVideosInput, '5', 60);
+  // 6. Configurar Tarifa Mensual, Descuento Anual (%) y Cuota de Videos
+  await setBanner(page, 'Tarifa Mensual y Descuento Anual (%)', 'Solo el Super Admin define el precio mensual y el descuento por pago anual.');
+  const monthlyInput = page.locator('input[placeholder*="Ej: 150000"]').first();
+  if (await monthlyInput.isVisible()) {
+    await humanType(page, monthlyInput, '180000', 50);
+  }
+  const discountInput = page.locator('input[placeholder="0"][max="100"]').first();
+  if (await discountInput.isVisible()) {
+    await humanType(page, discountInput, '15', 60);
+  }
+
+  await setBanner(page, 'Cuota de Rotación Publicitaria', 'Fijando límite de 5 videos en rotación simultánea por Hub.');
+  const maxVideosInput = page.locator('input[placeholder="15"]').first();
+  if (await maxVideosInput.isVisible()) {
+    await humanType(page, maxVideosInput, '5', 60);
+  }
 
   // 7. Descripción
-  await setBanner(page, 'Descripción del Servicio', 'Detallando beneficios y alcance para centros comerciales.');
+  await setBanner(page, 'Descripción del Servicio', 'Detallando beneficios y alcance por Hub.');
   const descInput = page.locator('textarea').first();
   if (await descInput.isVisible()) {
-    await humanType(page, descInput, 'Paquete comercial con 5 spots publicitarios, premios por puntaje y 4 juegos a elección del cliente.', 30);
+    await humanType(page, descInput, 'Plan por Hub con 5 spots publicitarios, 15% de descuento anual, premios por puntaje y 4 juegos a elección.', 25);
   }
 
   // 8. Configurar Cupo de Juegos y Permiso de Premios
-  await setBanner(page, 'Cupo de Juegos y Premios & Leads', 'Definiendo cuántos juegos puede elegir el cliente del catálogo y habilitando Premios & Leads.');
-  const maxGamesInput = page.locator('input[type="number"]').nth(1);
+  await setBanner(page, 'Cupo de Juegos y Premios & Leads', 'Definiendo cuántos juegos puede elegir cada Hub del catálogo y habilitando Premios & Leads.');
+  const maxGamesInput = page.locator('input[placeholder="3"]').first();
   if (await maxGamesInput.isVisible()) {
     await humanType(page, maxGamesInput, '4', 60);
   }

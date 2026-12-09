@@ -323,3 +323,40 @@ echo "scan" | cec-client -s -d 1
 
 ## 🔒 Notas sobre CORS y Seguridad (Mixed Content)
 El sistema utiliza una inyección binaria de videos vía `postMessage` para evadir bloqueos de seguridad en navegadores modernos (Chrome Private Network Access y Safari Mixed Content). Esto asegura que los iframes de los juegos que corren bajo `https://` puedan acceder fluidamente a los videos descargados en la red local (`http://localhost`) sin interrupciones. No se requieren configuraciones SSL/TLS en la Raspberry Pi.
+
+
+---
+
+## ✨ Funcionalidades Avanzadas (Hub, Kioscos, Multijugador 1–4P y Facturación)
+
+### 1. Equipos Oficiales MyPlayAd
+- **Hub MyPlayAd (HDMI):** Conecta a los televisores existentes del cliente en horizontal o vertical.
+- **Kiosco Mediano:** Estación portable (32"–43") con Hub integrado para locales, ferias y stands.
+- **Kiosco Grande:** Kiosco fijo de gran formato (43"–65"+ 4K) con Hub integrado para centros comerciales.
+- En el Portal, cada equipo aparece con su prefijo automático (**`Hub`**, **`Kiosco Mediano`** o **`Kiosco Grande`**) antes del nombre y el cliente puede renombrarlo libremente.
+
+### 2. Multijugador Simultáneo (1 a 4 Jugadores)
+Los 5 títulos ideales soportan **1 a 4 jugadores simultáneos** en el mismo QR con Lobby compartido (cuenta regresiva de 15s + botón **Iniciar ahora** en P1), 4 colores neón y podio final:
+- **🐍 Snake**, **🔫 Duck Hunt**, **🚀 Galaga**, **👾 Space Invaders** y **👻 Pac-Man** (señalizados con badge **`1–4 Jugadores`** en el catálogo del Portal).
+
+### 3. Plan por Hub, Facturación y Equipos en Arriendo
+- **Plan por Hub:** cada Hub tiene su propio plan (cuota de videos, cupo libre de juegos y permiso de Premios & Leads) y el cliente puede programar un cambio de plan para la próxima fecha de corte desde la tarjeta **`Plan de este Hub`**.
+- **Servicio de Nube (Mensual o Anual):** los planes soportan tarifa **Mensual** o **Anual** con **Descuento Anual (%)** editable exclusivamente por el Super Admin.
+- **Renta de Equipos Físicos (`Hub`, `Kiosco Mediano`, `Kiosco Grande`):** siempre facturada **mensualmente**, gestionada solo por Super Admin y visible en modo solo lectura para el cliente.
+- **Mi Facturación (`/billing`, solo clientes):** desglose por Hub con prorrateo automático por regla de 3 (ventana mensual de 28–31 días) para Hubs agregados a mitad de mes.
+
+### 4. Conectividad del Hub (Wi-Fi Cifrado MQTT/USB, Staging, OTA y Modos Centrados)
+- **Wi-Fi Cifrado AES-256-GCM:** escaneo en vivo por MQTT (`WIFI_SCAN`), envío directo por MQTT (`APPLY_WIFI_KEY`), respaldo por llave USB (`myplayad-wifi.key`) y reconexión automática en cada reinicio bajo OverlayFS (`myplayad-wifi-boot.service`).
+- **Modos Centrados:** si el Hub solo tiene juego o solo tiene videos, el contenido se centra automáticamente a pantalla completa (`.game-only` / `.video-only`).
+- **Rotación en caliente vía `kanshi`**, soporte `MYPLAYAD_ENV=staging` en `/boot/firmware/config.txt` y OTA seguro con fallback tarball HTTPS.
+
+---
+
+## 📚 Documentación y Subproyectos
+- **Portal Web:** [portal/README.md](file:///Users/gonza/mycodes/myPlayAd/portal/README.md)
+- **Hub / Kiosco (RPi 5):** [screen/README-KIOSK.md](file:///Users/gonza/mycodes/myPlayAd/screen/README-KIOSK.md)
+- **Hub Lite (RPi 4/5 1GB+):** [screen-lite/README.md](file:///Users/gonza/mycodes/myPlayAd/screen-lite/README.md)
+- **Servidores (Signaling, MQTT, TURN, Docker):** [server/README.md](file:///Users/gonza/mycodes/myPlayAd/server/README.md) y [server/turn/README.md](file:///Users/gonza/mycodes/myPlayAd/server/turn/README.md)
+- **Manual del Portal (Markdown & Word):** [MANUAL_PORTAL_MYPLAYAD.md](file:///Users/gonza/mycodes/myPlayAd/docs/MANUAL_PORTAL_MYPLAYAD.md) | [MANUAL_PORTAL_MYPLAYAD.docx](file:///Users/gonza/mycodes/myPlayAd/docs/MANUAL_PORTAL_MYPLAYAD.docx)
+- **Manual de Producto (Markdown & Word):** [MANUAL_PRODUCTO_MYPLAYAD.md](file:///Users/gonza/mycodes/myPlayAd/docs/MANUAL_PRODUCTO_MYPLAYAD.md) | [MANUAL_PRODUCTO_MYPLAYAD.docx](file:///Users/gonza/mycodes/myPlayAd/docs/MANUAL_PRODUCTO_MYPLAYAD.docx)
+- **Videos Tutoriales:** [`docs/videos/`](file:///Users/gonza/mycodes/myPlayAd/docs/videos) (`01` a `12`)

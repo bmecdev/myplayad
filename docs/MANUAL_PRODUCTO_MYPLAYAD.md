@@ -380,3 +380,35 @@ MyPlayAd incorpora un motor integral de gamificación y generación de prospecto
 
 
 
+
+---
+
+## 12. Equipos Oficiales MyPlayAd y Modelo Comercial por Hub
+
+MyPlayAd opera bajo **3 modalidades físicas oficiales** gestionadas desde un único portal:
+
+1. **Hub MyPlayAd (HDMI):** Dispositivo Plug & Play que se conecta a los televisores existentes del cliente (horizontal o vertical) para convertirlos en estaciones interactivas con publicidad y juegos por QR.
+2. **Kiosco Mediano:** Estación portable (32"–43") con Hub integrado, ideal para tiendas locales, recepciones, ferias y stands.
+3. **Kiosco Grande:** Kiosco vertical fijo de gran formato (43"–65"+ 4K) con Hub integrado, diseñado para centros comerciales y áreas de alto tráfico.
+
+### Estructura de Cobro (Plan por Hub + Renta Mensual)
+* **Plan por Hub (Servicio de Nube):** Cada Hub tiene su propio plan con cuota de videos, cupo libre de juegos y permiso de Premios & Leads. El servicio de nube se ofrece en modalidad **Mensual** o **Anual** (con **Descuento Anual %** configurable exclusivamente por el Super Admin).
+* **Arriendo de Equipos Físicos (`Hub`, `Kiosco Mediano`, `Kiosco Grande`):** El canon de arriendo de equipos es **únicamente mensual** y solo es editable por el Super Admin (el cliente lo visualiza en solo lectura).
+* **Cobro Unificado y Prorrateo:** Todos los Hubs de un cliente comparten la misma fecha de corte mensual. Si se añade un Hub a mitad del mes vigente (ventana de 28–31 días), se calcula automáticamente el prorrateo por regla de 3. El cliente consulta el desglose completo en **`Mi Facturación`** (`/billing`) y puede programar cambios de plan para el próximo corte desde **`Plan de este Hub`**.
+
+---
+
+## 13. Experiencia Multijugador Simultáneo (1 a 4 Jugadores)
+
+Los 5 títulos arcade ideales del catálogo soportan partidas simultáneas de **1 a 4 jugadores** escaneando el **mismo código QR**:
+* **🐍 Snake**, **🔫 Duck Hunt**, **🚀 Galaga**, **👾 Space Invaders** y **👻 Pac-Man**.
+* **Lobby QR rápido:** al ingresar el Jugador 1, el QR permanece visible junto a los 4 cupos (`P1`–`P4`) con cuenta regresiva de 15 segundos y botón **Iniciar partida ahora** en el celular de P1.
+* **Podio y Premios individuales:** cada jugador juega con su propio color neón, puntaje y vidas; al finalizar se muestra el podio 1°–4° en pantalla y cada teléfono recibe su puesto, puntaje y validación individual de premio (`reward.js`).
+
+---
+
+## 14. Operación Autónoma del Hub (Wi-Fi Cifrado, Rotación Kanshi y Modos Centrados)
+
+* **Wi-Fi Cifrado AES-256-GCM (MQTT + USB + OverlayFS):** El Hub escanea redes cercanas a demanda por MQTT (`WIFI_SCAN`), aplica credenciales cifradas remotamente por MQTT (`APPLY_WIFI_KEY`) o mediante memoria USB (`myplayad-wifi.key`), y las reconecta automáticamente tras cada reinicio bajo OverlayFS mediante `myplayad-wifi-boot.service`.
+* **Rotación en caliente vía `kanshi`:** Permite alternar entre Vertical (9:16) y Horizontal (16:9) en segundos desde el Portal sin reiniciar el equipo.
+* **Modos Centrados Automáticos:** Cuando un Hub tiene solo videos asignados o solo un juego activo, la interfaz centra automáticamente ese contenido a pantalla completa (`.video-only` / `.game-only`).

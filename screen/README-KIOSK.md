@@ -179,3 +179,30 @@ Ya que Wayland y los iFrames complican el ocultamiento del mouse, se implementar
   npm install
   sudo reboot
   ```
+
+
+---
+
+## 6. Novedades del Hub (Entorno Staging, Wi-Fi Cifrado, Rotación Kanshi y Modos Centrados)
+
+### Entorno Staging vs Producción (`MYPLAYAD_ENV`)
+En `/boot/firmware/config.txt` se puede definir el entorno al que apunta el Hub:
+```text
+SCREEN_ID=<UUID-DE-LA-PANTALLA>
+MYPLAYAD_ENV=staging   # Omitir o usar "production" para Producción
+```
+- En `staging`: el Hub consulta la API de `https://dev-portal.myplayad.com`, abre los juegos de Staging y las actualizaciones OTA (`update.sh`) descargan de la rama `staging` (con fallback automático vía tarball HTTPS de GitHub si `git` no está instalado).
+- En `production`: apunta a `https://portal.myplayad.com` y rama `main`.
+- **Importante (OverlayFS):** `update.sh` nunca sobreescribe `/media/root-ro` en caliente mientras OverlayFS está montado (evita corrupción de inodos en `node_modules`). Para persistir cambios en la microSD, desactivar OverlayFS, sincronizar y reactivar.
+
+### Conexión Wi-Fi Cifrada (MQTT en Vivo + Llave USB + Persistencia OverlayFS)
+- **Escaneo en vivo (`WIFI_SCAN`):** al abrir el configurador Wi-Fi en el Portal, el Hub enciende `wlan0` si estaba apagado (`nmcli radio wifi on`), escanea redes cercanas y las reporta por MQTT + heartbeat.
+- **Aplicación directa por MQTT (`APPLY_WIFI_KEY`):** recibe el payload cifrado AES-256-GCM, lo aplica con `wifi-key-apply.js --file`, guarda `/boot/firmware/myplayad-wifi.key` y conecta inmediatamente.
+- **Arranque persistente (`myplayad-wifi-boot.service`):** instalado mediante `sudo bash screen/install-wifi-key-service.sh`; en cada reinicio bajo OverlayFS lee `/boot/firmware/myplayad-wifi.key`, espera a que `wlan0` esté listo y reconecta automáticamente.
+
+### Rotación en Caliente sin `wlr-randr` (`rotate.sh`)
+- `rotate.sh` aplica la rotación en Wayland (`labwc`) usando **`kanshi`** automáticamente cuando `wlr-randr` no está instalado, además de persistir `SCREEN_ROTATE` en `/boot/firmware/config.txt` y `rotate=` en `/boot/firmware/cmdline.txt`.
+
+### Modos Centrados Automáticos (`.game-only` y `.video-only`)
+- Si el Hub **no tiene videos** asignados, el juego se centra ocupando toda la pantalla (`.game-only`).
+- Si el Hub **solo tiene videos** y ningún juego activo, el reproductor de video se centra ocupando toda la pantalla (`.video-only`).
