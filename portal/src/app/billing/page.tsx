@@ -18,7 +18,7 @@ import {
   ExternalLink,
   HardDrive,
 } from 'lucide-react';
-import { calculateProratedPrice, getCurrentMonthlyWindow, formatCurrency, getHardwareLabel, getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
+import { calculateProratedPrice, getCurrentMonthlyWindow, getEffectiveAnnualPrice, formatCurrency, getHardwareLabel, getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
 
 type ScreenBillingItem = {
   id: string;
@@ -35,6 +35,7 @@ type ScreenBillingItem = {
     slug?: string;
     monthlyPrice?: number;
     annualPrice?: number;
+    annualDiscountPercent?: number;
     maxVideosPerScreen?: number;
     maxGames?: number | null;
     allowRewards?: boolean;
@@ -152,10 +153,8 @@ export default function BillingPage() {
 
     return targetScreens.map((screen) => {
       const planMonthlyPrice = screen.plan?.monthlyPrice ?? 0;
-      const planAnnualPrice =
-        screen.plan?.annualPrice && screen.plan.annualPrice > 0
-          ? screen.plan.annualPrice
-          : planMonthlyPrice * 12;
+      const annualCalc = getEffectiveAnnualPrice(screen.plan);
+      const planAnnualPrice = annualCalc.finalAnnual;
       const planPrice = isAnnualCloud ? planAnnualPrice : planMonthlyPrice;
 
       const hardwarePrice =
@@ -471,8 +470,15 @@ export default function BillingPage() {
                             <Award className="w-3.5 h-3.5" />
                             {screen.plan.name}
                           </span>
-                          <div className="text-[11px] text-slate-400 font-mono mt-1">
-                            {formatCurrency(planPrice)}/{isAnnualCloud ? 'año' : 'mes'}
+                          <div className="text-[11px] text-slate-400 font-mono mt-1 flex items-center gap-1.5">
+                            <span>
+                              {formatCurrency(planPrice)}/{isAnnualCloud ? 'año' : 'mes'}
+                            </span>
+                            {isAnnualCloud && (screen.plan.annualDiscountPercent || 0) > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 text-[10px] font-bold">
+                                -{screen.plan.annualDiscountPercent}%
+                              </span>
+                            )}
                           </div>
                           {screen.pendingPlan && (
                             <div className="text-[11px] text-amber-300 mt-1 font-medium">

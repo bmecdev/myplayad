@@ -143,6 +143,30 @@ export function formatCurrency(amount: number): string {
   }).format(safe);
 }
 
+export function getEffectiveAnnualPrice(plan?: {
+  monthlyPrice?: number | null;
+  annualPrice?: number | null;
+  annualDiscountPercent?: number | null;
+} | null): {
+  baseAnnual: number;
+  discountPercent: number;
+  finalAnnual: number;
+  savings: number;
+} {
+  const monthly = Number(plan?.monthlyPrice) > 0 ? Number(plan?.monthlyPrice) : 0;
+  const rawAnnual = Number(plan?.annualPrice) > 0 ? Number(plan?.annualPrice) : monthly * 12;
+  const rawDisc = Number(plan?.annualDiscountPercent);
+  const discountPercent = Number.isFinite(rawDisc) ? Math.min(100, Math.max(0, rawDisc)) : 0;
+  const finalAnnual = Math.round(rawAnnual * (1 - discountPercent / 100));
+  const savings = Math.max(0, Math.round(rawAnnual - finalAnnual));
+  return {
+    baseAnnual: Math.round(rawAnnual),
+    discountPercent,
+    finalAnnual,
+    savings,
+  };
+}
+
 export type HardwareType = 'OWN' | 'HUB' | 'KIOSK_MEDIUM' | 'KIOSK_LARGE';
 
 export function normalizeHardwareType(value?: string | null): HardwareType {

@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Award, Plus, Trash2, Edit2, Gamepad2, Monitor, Check, Film, Gift, DollarSign } from 'lucide-react';
-import { formatCurrency } from '@/lib/billing';
+import { Award, Plus, Trash2, Edit2, Gamepad2, Monitor, Check, Film, Gift, DollarSign, Percent } from 'lucide-react';
+import { formatCurrency, getEffectiveAnnualPrice } from '@/lib/billing';
 
 type Game = {
   id: string;
@@ -17,6 +17,7 @@ type PlanItem = {
   description?: string | null;
   monthlyPrice?: number;
   annualPrice?: number;
+  annualDiscountPercent?: number;
   maxVideosPerScreen?: number;
   maxGames?: number | null;
   allowRewards?: boolean;
@@ -40,6 +41,7 @@ export default function PlansPage() {
     description: '',
     monthlyPrice: 0,
     annualPrice: 0,
+    annualDiscountPercent: 0,
     maxVideosPerScreen: 15,
     unlimitedGames: false,
     maxGames: 3,
@@ -75,6 +77,7 @@ export default function PlansPage() {
       description: '',
       monthlyPrice: 0,
       annualPrice: 0,
+      annualDiscountPercent: 0,
       maxVideosPerScreen: 15,
       unlimitedGames: false,
       maxGames: 3,
@@ -92,6 +95,7 @@ export default function PlansPage() {
       description: plan.description || '',
       monthlyPrice: plan.monthlyPrice ?? 0,
       annualPrice: plan.annualPrice ?? 0,
+      annualDiscountPercent: plan.annualDiscountPercent ?? 0,
       maxVideosPerScreen: plan.maxVideosPerScreen ?? 15,
       unlimitedGames: plan.maxGames === null,
       maxGames: plan.maxGames ?? 3,
@@ -116,6 +120,7 @@ export default function PlansPage() {
         description: formData.description,
         monthlyPrice: Math.max(0, Number(formData.monthlyPrice) || 0),
         annualPrice: Math.max(0, Number(formData.annualPrice) || 0),
+        annualDiscountPercent: Math.min(100, Math.max(0, Number(formData.annualDiscountPercent) || 0)),
         maxVideosPerScreen: Math.max(1, formData.maxVideosPerScreen || 1),
         maxGames: formData.unlimitedGames ? null : Math.max(1, formData.maxGames || 1),
         allowRewards: formData.allowRewards,
@@ -224,19 +229,32 @@ export default function PlansPage() {
                       <span className="text-[11px] font-normal text-slate-400"> /mes</span>
                     </span>
                   </div>
-                  <div className="flex items-baseline justify-between pt-1 border-t border-white/5">
-                    <span className="text-[11px] uppercase tracking-wider text-cyan-300/80 font-medium">
-                      Nube Anual / Hub
-                    </span>
-                    <span className="text-sm font-bold text-cyan-300 font-mono">
-                      {formatCurrency(
-                        plan.annualPrice && plan.annualPrice > 0
-                          ? plan.annualPrice
-                          : (plan.monthlyPrice ?? 0) * 12
-                      )}
-                      <span className="text-[11px] font-normal text-slate-400"> /año</span>
-                    </span>
-                  </div>
+                  {(() => {
+                    const annual = getEffectiveAnnualPrice(plan);
+                    return (
+                      <div className="flex items-baseline justify-between pt-1 border-t border-white/5 gap-2">
+                        <span className="text-[11px] uppercase tracking-wider text-cyan-300/80 font-medium flex items-center gap-1.5">
+                          Nube Anual / Hub
+                          {annual.discountPercent > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold">
+                              -{annual.discountPercent}%
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-sm font-bold text-cyan-300 font-mono flex items-baseline gap-1.5">
+                          {annual.discountPercent > 0 && (
+                            <span className="text-[11px] text-slate-500 line-through">
+                              {formatCurrency(annual.baseAnnual)}
+                            </span>
+                          )}
+                          <span>
+                            {formatCurrency(annual.finalAnnual)}
+                            <span className="text-[11px] font-normal text-slate-400"> /año</span>
+                          </span>
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 mb-4">
@@ -359,7 +377,7 @@ export default function PlansPage() {
 
                 <div>
                   <label className="block text-xs font-medium uppercase tracking-wider text-cyan-300 mb-1">
-                    Precio Anual por Hub (COP)
+                    Precio Anual Base (COP)
                   </label>
                   <div className="relative">
                     <input
@@ -377,6 +395,48 @@ export default function PlansPage() {
                     <DollarSign className="w-4 h-4 text-cyan-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
                 </div>
+              </div>
+
+              {/* Descuento Pago Anual (Solo Super Admin) */}
+              <div className="p-3.5 rounded-xl bg-cyan-500/[0.06] border border-cyan-500/20 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <label className="block text-xs font-medium uppercase tracking-wider text-cyan-200">
+                    Descuento Pago Anual (%) — Solo Super Admin
+                  </label>
+                  <div className="relative w-28">
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="1"
+                      placeholder="0"
+                      value={formData.annualDiscountPercent === 0 ? '' : formData.annualDiscountPercent}
+                      onChange={(e) => {
+                        const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                        setFormData({
+                          ...formData,
+                          annualDiscountPercent: isNaN(val) ? 0 : Math.min(100, Math.max(0, val)),
+                        });
+                      }}
+                      className="w-full bg-black/50 border border-cyan-500/30 rounded-xl pl-3 pr-8 py-1.5 text-sm font-mono text-white focus:outline-none focus:border-cyan-400"
+                    />
+                    <Percent className="w-3.5 h-3.5 text-cyan-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
+                {(() => {
+                  const preview = getEffectiveAnnualPrice(formData);
+                  return (
+                    <div className="text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/5">
+                      <span>
+                        Base anual: <strong className="font-mono">{formatCurrency(preview.baseAnnual)}</strong>
+                      </span>
+                      <span className="text-emerald-300 font-semibold font-mono">
+                        Final anual: {formatCurrency(preview.finalAnnual)}/año
+                        {preview.savings > 0 ? ` (ahorro ${formatCurrency(preview.savings)})` : ''}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
               <p className="text-[11px] text-muted-foreground -mt-2">
                 Solo existen pagos <strong>Mensual</strong> o <strong>Anual</strong> para el servicio de nube (si dejas el anual en 0, se calcula automáticamente como 12 meses). La renta de equipos físicos es siempre mensual.

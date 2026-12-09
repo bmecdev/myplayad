@@ -46,8 +46,9 @@ model Plan {
   name                String
   slug                String   @unique
   description         String?
-  monthlyPrice        Float    @default(0) // Precio mensual del servicio de nube por Hub
-  annualPrice         Float    @default(0) // Precio anual del servicio de nube por Hub (si es 0, se usa monthlyPrice * 12)
+  monthlyPrice          Float    @default(0) // Precio mensual del servicio de nube por Hub
+  annualPrice           Float    @default(0) // Precio anual base del servicio de nube por Hub (si es 0, se usa monthlyPrice * 12)
+  annualDiscountPercent Float    @default(0) // Descuento % aplicable al pago anual (0-100, solo editable por Super Admin)
   maxVideosPerScreen  Int      @default(15)
   maxGames            Int?     @default(3) // null = ilimitados (todos los juegos del catálogo)
   allowRewards        Boolean  @default(true)
