@@ -20,7 +20,7 @@ import {
   Monitor,
 } from 'lucide-react';
 import { ARCADE_GAMES_CATALOG, getGameUrl, getControllerUrl, CatalogGame } from '@/lib/gamesCatalog';
-import { getHardwareShortPrefix } from '@/lib/billing';
+import { getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
 
 type ClientScreenItem = {
   id: string;
@@ -77,8 +77,14 @@ export default function GamesPage() {
               ? new URLSearchParams(window.location.search).get('screenId')
               : null;
           const match = urlScreenId && userScreens.find((s) => s.id === urlScreenId);
-          targetScreenId = match ? match.id : userScreens[0].id;
-          setSelectedScreenId(targetScreenId);
+          if (match) {
+            targetScreenId = match.id;
+            setSelectedScreenId(targetScreenId);
+          } else if (userScreens.length === 1) {
+            // Si el cliente solo tiene 1 Hub, seleccionarlo automáticamente
+            targetScreenId = userScreens[0].id;
+            setSelectedScreenId(targetScreenId);
+          }
         }
       }
 
@@ -177,7 +183,9 @@ export default function GamesPage() {
 
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
   const clientScreens = currentUser?.screens || [];
-  const activeScreen = clientScreens.find((s) => s.id === selectedScreenId) || clientScreens[0] || null;
+  const activeScreen =
+    clientScreens.find((s) => s.id === selectedScreenId) ||
+    (clientScreens.length === 1 ? clientScreens[0] : null);
   const activePlan = activeScreen?.plan || null;
   const hasPlan = Boolean(activePlan);
   const isUnlimitedPlan = hasPlan && activePlan?.maxGames === null;
@@ -219,13 +227,15 @@ export default function GamesPage() {
           <p className="text-muted-foreground mt-2">
             {isSuperAdmin
               ? 'Haz clic en cualquier juego para abrirlo y probarlo en vivo con teclado o móvil.'
-              : !activeScreen
+              : clientScreens.length === 0
               ? 'Aún no tienes Hubs asignados a tu cuenta.'
+              : !activeScreen
+              ? 'Selecciona primero el Hub que deseas configurar para ver su plan y elegir sus juegos.'
               : isUnlimitedPlan
               ? `El plan de "${activeScreen.name}" (${activePlan?.name}) incluye acceso ilimitado a todos los juegos.`
               : hasPlan
-              ? `Elige hasta ${maxGames} juego(s) paral Hub "${activeScreen.name}" (${activePlan?.name}).`
-              : `La pantalla "${activeScreen.name}" aún no tiene un plan asignado. Contacta al administrador.`}
+              ? `Elige hasta ${maxGames} juego(s) para el Hub "${activeScreen.name}" (${activePlan?.name}).`
+              : `El Hub "${activeScreen.name}" aún no tiene un plan asignado. Contacta al administrador.`}
           </p>
         </div>
 
@@ -260,16 +270,29 @@ export default function GamesPage() {
         </div>
       </div>
 
-      {/* Selector de Pantalla para Clientes */}
+      {/* Paso 1: Selector de Hub para Clientes */}
       {!isSuperAdmin && clientScreens.length > 0 && (
-        <div className="glass-card rounded-2xl p-4 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-sm font-medium text-slate-200">
-            <Monitor className="w-4 h-4 text-emerald-400" />
-            <span>Configurando juegos para el Hub:</span>
+        <div className="glass-card rounded-2xl p-5 border border-emerald-500/20 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-bold text-white">
+              <Monitor className="w-4 h-4 text-emerald-400" />
+              <span>1. Selecciona el Hub para gestionar sus juegos</span>
+            </div>
+            <span className="text-xs text-muted-foreground">
+              Cada Hub tiene su propio plan y cupo independiente de juegos
+            </span>
           </div>
-          <div className="flex flex-wrap gap-2">
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {clientScreens.map((scr) => {
               const isSelected = scr.id === activeScreen?.id;
+              const scrPlan = scr.plan;
+              const scrQuotaLabel = !scrPlan
+                ? 'Sin plan'
+                : scrPlan.maxGames === null
+                ? 'Juegos ilimitados'
+                : `${scr.selectedGames?.length ?? 0} / ${scrPlan.maxGames} juegos`;
+
               return (
                 <button
                   key={scr.id}
@@ -278,19 +301,29 @@ export default function GamesPage() {
                     setSelectedScreenId(scr.id);
                     fetchData(scr.id);
                   }}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer flex items-center gap-2 ${
+                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-1.5 ${
                     isSelected
-                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 shadow-sm shadow-emerald-500/20'
-                      : 'bg-black/30 border-white/10 text-slate-300 hover:bg-white/5'
+                      ? 'bg-emerald-500/15 border-emerald-400 text-white shadow-md shadow-emerald-500/15'
+                      : 'bg-black/30 border-white/10 text-slate-300 hover:bg-white/5 hover:border-white/20'
                   }`}
                 >
-                  <span className="text-[10px] uppercase font-bold opacity-80">
-                    [{getHardwareShortPrefix(scr.hardwareType)}]
-                  </span>
-                  <span>{scr.name}</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/40 text-slate-300">
-                    {scr.plan ? scr.plan.name : 'Sin plan'}
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-[10px] px-2 py-0.5 rounded-md border font-bold uppercase tracking-wider ${getHardwarePrefixClasses(
+                        scr.hardwareType
+                      )}`}
+                    >
+                      {getHardwareShortPrefix(scr.hardwareType)}
+                    </span>
+                    <span className="text-[11px] font-semibold text-emerald-300">
+                      {scrPlan ? scrPlan.name : 'Sin plan'}
+                    </span>
+                  </div>
+                  <div className="font-bold text-sm truncate">{scr.name}</div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span className="truncate">{scr.location || 'Sin ubicación'}</span>
+                    <span className="font-mono text-slate-200 shrink-0">{scrQuotaLabel}</span>
+                  </div>
                 </button>
               );
             })}
@@ -316,6 +349,20 @@ export default function GamesPage() {
         <div className="text-center py-12 text-muted-foreground flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-green-500 border-t-transparent rounded-full animate-spin" />
           <span>Cargando catálogo arcade...</span>
+        </div>
+      ) : !isSuperAdmin && !activeScreen ? (
+        <div className="glass-card rounded-2xl p-10 text-center border border-dashed border-emerald-500/30 space-y-2">
+          <Monitor className="w-10 h-10 text-emerald-400 mx-auto opacity-80" />
+          <h3 className="text-lg font-bold text-white">
+            {clientScreens.length === 0
+              ? 'Aún no tienes Hubs asignados'
+              : 'Selecciona un Hub arriba para ver y elegir sus juegos'}
+          </h3>
+          <p className="text-sm text-muted-foreground max-w-md mx-auto">
+            {clientScreens.length === 0
+              ? 'Cuando el administrador asigne tus Hubs, podrás elegir los juegos disponibles para cada uno según su plan.'
+              : 'Al elegir un Hub se mostrará su plan, su cupo de juegos y podrás activar o quitar juegos específicamente para ese Hub.'}
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
@@ -433,7 +480,7 @@ export default function GamesPage() {
                           className="w-full py-2 px-3 rounded-xl bg-white/[0.03] hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 text-xs font-medium border border-white/10 hover:border-rose-500/30 flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                         >
                           <MinusCircle className="w-3.5 h-3.5" />
-                          {isBusy ? 'Actualizando...' : 'Quitar de mi plan'}
+                          {isBusy ? 'Actualizando...' : 'Quitar de este Hub'}
                         </button>
                       )}
                     </>
@@ -448,7 +495,7 @@ export default function GamesPage() {
                       className="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 shadow-lg shadow-emerald-500/20"
                     >
                       <Plus className="w-4 h-4" />
-                      {isBusy ? 'Activando...' : 'Activar en mi Plan'}
+                      {isBusy ? 'Activando...' : 'Activar en este Hub'}
                     </button>
                   ) : (
                     <div className="text-center text-xs text-muted-foreground py-2 font-medium">
