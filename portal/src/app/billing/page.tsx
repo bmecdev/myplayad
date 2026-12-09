@@ -18,7 +18,7 @@ import {
   ExternalLink,
   HardDrive,
 } from 'lucide-react';
-import { calculateProratedPrice, formatCurrency, getHardwareLabel, getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
+import { calculateProratedPrice, getCurrentMonthlyWindow, formatCurrency, getHardwareLabel, getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
 
 type ScreenBillingItem = {
   id: string;
@@ -135,10 +135,13 @@ export default function BillingPage() {
     return screens.filter((s: any) => s.userId === targetClient.id);
   }, [targetClient, isSuperAdmin, screens]);
 
-  // Calcular desglose por Hub (tarifa mensual + prorrateo si se creó dentro del ciclo actual)
+  // Calcular desglose por Hub (tarifa mensual + prorrateo SOLO si se creó dentro del mes actual)
   const billingRows = useMemo(() => {
-    const startMs = targetClient?.planStartsAt ? new Date(targetClient.planStartsAt).getTime() : null;
-    const endMs = targetClient?.planEndsAt ? new Date(targetClient.planEndsAt).getTime() : null;
+    const monthlyWindow = getCurrentMonthlyWindow(
+      targetClient?.planStartsAt,
+      targetClient?.planEndsAt,
+      new Date()
+    );
 
     return targetScreens.map((screen) => {
       const planPrice = screen.plan?.monthlyPrice ?? 0;
@@ -149,11 +152,11 @@ export default function BillingPage() {
       const monthlyPrice = planPrice + hardwarePrice;
       const createdMs = screen.createdAt ? new Date(screen.createdAt).getTime() : null;
 
-      // Una pantalla se considera agregada a mitad de ciclo si se creó después del inicio del ciclo actual
+      // Un Hub se prorratea solo si fue agregado en medio del mes vigente (ventana de ~30 días)
       const addedMidCycle =
-        Boolean(startMs && endMs && createdMs) &&
-        (createdMs as number) > (startMs as number) + 1000 * 60 * 60 * 24 &&
-        (createdMs as number) < (endMs as number);
+        Boolean(monthlyWindow?.hasActiveCycle && createdMs) &&
+        (createdMs as number) > monthlyWindow!.cycleStart.getTime() + 1000 * 60 * 60 * 24 &&
+        (createdMs as number) < monthlyWindow!.cycleEnd.getTime();
 
       const proration = addedMidCycle
         ? calculateProratedPrice(
