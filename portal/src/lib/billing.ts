@@ -4,14 +4,96 @@ export type ProrationResult = {
   cycleDays: number;
   proratedAmount: number;
   hasActiveCycle: boolean;
+  cycleStartsAt: string | null;
   cycleEndsAt: string | null;
 };
 
+const MS_PER_DAY = 1000 * 60 * 60 * 24;
+
 /**
- * Calcula el precio proporcional por regla de 3 cuando se agrega un Hub
- * en medio del ciclo de facturación mensual de un cliente.
+ * Calcula la ventana del ciclo MENSUAL vigente (siempre ~28-31 días)
+ * usando el día de corte de `planEndsAt` (o `planStartsAt`), incluso si el contrato
+ * del cliente dura varios meses (ej. 6 meses o 1 año).
+ */
+export function getCurrentMonthlyWindow(
+  planStartsAt?: Date | string | null,
+  planEndsAt?: Date | string | null,
+  referenceDate: Date = new Date()
+): { cycleStart: Date; cycleEnd: Date; cycleDays: number; hasActiveCycle: boolean } | null {
+  if (!planEndsAt) return null;
+  const contractEnd = new Date(planEndsAt);
+  if (isNaN(contractEnd.getTime())) return null;
+
+  const contractStart = planStartsAt ? new Date(planStartsAt) : null;
+  const validContractStart =
+    contractStart && !isNaN(contractStart.getTime()) ? contractStart : null;
+
+  // Si el contrato ya venció respecto a la fecha de referencia
+  if (contractEnd.getTime() <= referenceDate.getTime()) {
+    return {
+      cycleStart: new Date(contractEnd.getTime() - 30 * MS_PER_DAY),
+      cycleEnd: contractEnd,
+      cycleDays: 30,
+      hasActiveCycle: false,
+    };
+  }
+
+  // Día de corte mensual basado en planEndsAt (UTC)
+  const cutoffDay = contractEnd.getUTCDate();
+
+  // Buscar la próxima fecha de corte mensual >= referenceDate
+  let year = referenceDate.getUTCFullYear();
+  let month = referenceDate.getUTCMonth();
+
+  const makeCutoff = (y: number, m: number) => {
+    const lastDayOfMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(y, m, Math.min(cutoffDay, lastDayOfMonth), 23, 59, 59, 999));
+  };
+
+  let cycleEnd = makeCutoff(year, month);
+  if (cycleEnd.getTime() <= referenceDate.getTime()) {
+    month += 1;
+    if (month > 11) {
+      month = 0;
+      year += 1;
+    }
+    cycleEnd = makeCutoff(year, month);
+  }
+
+  // No exceder el fin del contrato
+  if (cycleEnd.getTime() > contractEnd.getTime()) {
+    cycleEnd = contractEnd;
+  }
+
+  // Inicio del ciclo mensual = 1 mes antes de cycleEnd
+  let prevYear = cycleEnd.getUTCFullYear();
+  let prevMonth = cycleEnd.getUTCMonth() - 1;
+  if (prevMonth < 0) {
+    prevMonth = 11;
+    prevYear -= 1;
+  }
+  let cycleStart = makeCutoff(prevYear, prevMonth);
+
+  if (validContractStart && validContractStart.getTime() > cycleStart.getTime()) {
+    cycleStart = validContractStart;
+  }
+
+  const rawCycleDays = Math.round((cycleEnd.getTime() - cycleStart.getTime()) / MS_PER_DAY);
+  const cycleDays = Math.max(1, Math.min(31, rawCycleDays || 30));
+
+  return {
+    cycleStart,
+    cycleEnd,
+    cycleDays,
+    hasActiveCycle: true,
+  };
+}
+
+/**
+ * Calcula el precio proporcional por regla de 3 dentro del ciclo MENSUAL vigente (máx. 30/31 días)
+ * cuando se agrega un Hub en medio del mes.
  *
- * Fórmula: precioProrrateado = precioMensual * (díasRestantes / díasTotalesDelCiclo)
+ * Fórmula: precioProrrateado = precioMensual * (díasRestantesDelMes / díasDelMes)
  */
 export function calculateProratedPrice(
   monthlyPrice: number,
@@ -20,54 +102,35 @@ export function calculateProratedPrice(
   now: Date = new Date()
 ): ProrationResult {
   const safePrice = Number.isFinite(monthlyPrice) && monthlyPrice > 0 ? monthlyPrice : 0;
+  const window = getCurrentMonthlyWindow(planStartsAt, planEndsAt, now);
 
-  if (!planEndsAt) {
+  if (!window || !window.hasActiveCycle) {
     return {
       monthlyPrice: safePrice,
       remainingDays: 30,
       cycleDays: 30,
       proratedAmount: Math.round(safePrice),
       hasActiveCycle: false,
-      cycleEndsAt: null,
+      cycleStartsAt: null,
+      cycleEndsAt: window ? window.cycleEnd.toISOString() : null,
     };
   }
 
-  const end = new Date(planEndsAt);
-  if (isNaN(end.getTime())) {
-    return {
-      monthlyPrice: safePrice,
-      remainingDays: 30,
-      cycleDays: 30,
-      proratedAmount: Math.round(safePrice),
-      hasActiveCycle: false,
-      cycleEndsAt: null,
-    };
-  }
-
-  const MS_PER_DAY = 1000 * 60 * 60 * 24;
-  let cycleDays = 30;
-  if (planStartsAt) {
-    const start = new Date(planStartsAt);
-    if (!isNaN(start.getTime()) && end.getTime() > start.getTime()) {
-      const diff = Math.round((end.getTime() - start.getTime()) / MS_PER_DAY);
-      if (diff >= 1 && diff <= 366) {
-        cycleDays = diff;
-      }
-    }
-  }
-
-  const rawRemaining = Math.ceil((end.getTime() - now.getTime()) / MS_PER_DAY);
-  const remainingDays = Math.max(0, Math.min(cycleDays, rawRemaining));
+  const rawRemaining = Math.ceil((window.cycleEnd.getTime() - now.getTime()) / MS_PER_DAY);
+  const remainingDays = Math.max(0, Math.min(window.cycleDays, rawRemaining));
   const proratedAmount =
-    cycleDays > 0 ? Math.round((safePrice * remainingDays) / cycleDays) : Math.round(safePrice);
+    window.cycleDays > 0
+      ? Math.round((safePrice * remainingDays) / window.cycleDays)
+      : Math.round(safePrice);
 
   return {
     monthlyPrice: safePrice,
     remainingDays,
-    cycleDays,
+    cycleDays: window.cycleDays,
     proratedAmount,
-    hasActiveCycle: rawRemaining > 0,
-    cycleEndsAt: end.toISOString(),
+    hasActiveCycle: true,
+    cycleStartsAt: window.cycleStart.toISOString(),
+    cycleEndsAt: window.cycleEnd.toISOString(),
   };
 }
 
