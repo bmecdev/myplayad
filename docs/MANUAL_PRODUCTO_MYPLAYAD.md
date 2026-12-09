@@ -4,7 +4,7 @@
 
 ## 1. Resumen Ejecutivo y Visión del Producto
 
-**MyPlayAd** es una plataforma tecnológica publicitaria de cartelería digital interactiva (*Digital Out-of-Home / Phygital*) que transforma televisores y pantallas comerciales en estaciones de entretenimiento y publicidad de alto impacto.
+**MyPlayAd** es una plataforma tecnológica publicitaria de cartelería digital interactiva (*Digital Out-of-Home / Phygital*) que transforma televisores y Hubs comerciales en estaciones de entretenimiento y publicidad de alto impacto.
 
 A diferencia de la cartelería digital pasiva tradicional, MyPlayAd implementa un **Layout Dual Responsivo**:
 1. **Zona Arcade Interactiva:** Minijuegos retro (Arkanoid, Snake, Space Invaders, Cyber Canyon, etc.) renderizados a 60 fps con estética CRT. Los espectadores en el punto de venta pueden escanear un código QR local con su teléfono móvil y jugar al instante como control remoto, **sin necesidad de descargar aplicaciones** (WebRTC P2P en el navegador).
@@ -17,9 +17,9 @@ A diferencia de la cartelería digital pasiva tradicional, MyPlayAd implementa u
 La plataforma se organiza en cuatro pilares tecnológicos de producto claramente definidos:
 
 * **🕹️ MyPlayAd Hub:** Es el dispositivo y hardware físico edge (la "consola" o microcomputador en punto de venta, basado en **Raspberry Pi 4 o Raspberry Pi 5 desde 1GB RAM**, módem industrial 4G LTE y almacenamiento blindado).
-* **🖥️ MyPlayAd Kiosk:** Es la pantalla interactiva y el entorno de visualización (tótems verticales de centros comerciales, pantallas portables en negocios, o el Kiosco Virtual en navegador `/demo`). Cuenta con dos perfiles de software: **Kiosk Estándar** (`screen/`) y **Kiosk Lite Embebido** (`screen-lite/`).
+* **🖥️ MyPlayAd Kiosk:** Es el Hub interactiva y el entorno de visualización (tótems verticales de centros comerciales, Hubs portables en negocios, o el Kiosco Virtual en navegador `/demo`). Cuenta con dos perfiles de software: **Kiosk Estándar** (`screen/`) y **Kiosk Lite Embebido** (`screen-lite/`).
 * **🎬 MyPlayAd Media:** Es el subsistema de distribución publicitaria y pauta multimedia (gestión de videos comerciales, almacenamiento cloud, sincronización local con FFmpeg, control estricto de cuotas por plan y pausas publicitarias obligatorias pre-juego).
-* **🌐 MyPlayAd Portal:** Es la plataforma web centralizada (`portal/`) en la nube para administración de clientes, asignación de pauta, monitoreo de pantallas, control de energía HDMI-CEC y analítica.
+* **🌐 MyPlayAd Portal:** Es la plataforma web centralizada (`portal/`) en la nube para administración de clientes, asignación de pauta, monitoreo de Hubs, control de energía HDMI-CEC y analítica.
 
 ```mermaid
 flowchart TD
@@ -62,20 +62,20 @@ flowchart TD
 
 ---
 
-## 3. Modalidades Físicas de Pantallas & Conectividad 4G (Plug & Play)
+## 3. Modalidades Físicas de Hubs & Conectividad 4G (Plug & Play)
 
 MyPlayAd dispone de dos formatos de hardware diseñados específicamente para satisfacer las necesidades de visibilidad comercial y movilidad:
 
 ```mermaid
 flowchart LR
-    subgraph ModGrande["🏢 Pantalla Grande Fija"]
+    subgraph ModGrande["🏢 Kiosco Grande"]
         direction TB
         G1["Tótem Vertical 43\" - 65\"+ (4K)"]
         G2["Chasis Fijo Antivandálico"]
         G3["Centros Comerciales / Malls"]
     end
 
-    subgraph ModPortable["🏪 Pantalla Mediana Portable"]
+    subgraph ModPortable["🏪 Kiosco Mediano"]
         direction TB
         P1["Display Compacto 32\" - 43\" (1080p)"]
         P2["Atril Portable / Soporte Rápido"]
@@ -92,13 +92,13 @@ flowchart LR
     ModPortable --> Conectividad
 ```
 
-### 3.1. Pantalla Grande Fija (Para Centros Comerciales / CC y Malls)
+### 3.1. Kiosco Grande (Para Centros Comerciales / CC y Malls)
 * **Entorno Objetivo:** Pasillos principales, plazas de eventos, accesos peatonales y plazoletas de comidas en Centros Comerciales (CC / Malls) de alto tránsito.
 * **Formato Físico:** Tótem vertical estilizado de 43", 55" o 65"+ con panel LCD/LED de alto brillo y resolución Full HD o 4K.
 * **Instalación y Operación:** Estructura fija con base firme para anclaje al suelo y diseño optimizado para proteger los componentes internos en operación comercial continua.
 * **Objetivo Comercial:** Máximo impacto visual publicitario, entretenimiento masivo y permanencia prolongada del cliente frente a las marcas pautantes.
 
-### 3.2. Pantalla Mediana Portable (Para Negocios Locales, Ferias y Stands)
+### 3.2. Kiosco Mediano (Para Negocios Locales, Ferias y Stands)
 * **Entorno Objetivo:** Locales comerciales independientes (retail, bares, restaurantes, gimnasios), ferias de exposición, stands comerciales temporales y eventos corporativos.
 * **Formato Físico:** Pantalla compacta de 32" a 43" en orientación vertical montada sobre base portable ligera o atril ajustable.
 * **Facilidad de Transporte:** Pesa significativamente menos y permite ser trasladada e instalada en menos de 5 minutos por una sola persona.
@@ -110,15 +110,15 @@ Tradicionalmente, instalar cartelería digital en un centro comercial o en un st
 MyPlayAd elimina completamente esta fricción:
 * **Módem Celular 4G LTE Integrado:** Cada estación física cuenta con un módem industrial USB/PCIe con antena de alta ganancia y SIM de datos multi-operador ya configurada.
 * **Cero Configuración de Red Local:** No requiere solicitar contraseñas de redes Wi-Fi públicas ni lidiar con portales cautivos.
-* **Plug & Play Total:** **¡Lo único que necesitas es una toma de electricidad (110V/220V)!** Al conectar el enchufe, la pantalla enciende, se conecta a Internet mediante 4G en menos de 10 segundos, contacta al Portal MyPlayAd, sincroniza los videos locales y comienza su rotación publicitaria y juegos arcade.
+* **Plug & Play Total:** **¡Lo único que necesitas es una toma de electricidad (110V/220V)!** Al conectar el enchufe, el Hub enciende, se conecta a Internet mediante 4G en menos de 10 segundos, contacta al Portal MyPlayAd, sincroniza los videos locales y comienza su rotación publicitaria y juegos arcade.
 
 ### 3.4. Modalidad Kiosco Virtual (Digital Signage en Navegador para PC, Laptops y Smart TVs)
 Para establecimientos comerciales, oficinas, franquicias o stands que deseen proyectar la experiencia publicitaria e interactiva MyPlayAd **sin necesidad de adquirir hardware físico adicional** (consola Raspberry Pi 5 ni módems 4G):
 
 * **Operación 100% Basada en Navegador:** Cualquier ordenador con Windows, macOS, Linux o televisor Smart TV con navegador web moderno puede transformarse instantáneamente en un quiosco MyPlayAd accediendo a `/demo` desde el Portal Web.
-* **Segmentación por Plan y Pantalla:**
-  * Al ingresar con credenciales de **Cliente Comercial**, el Kiosco Virtual detecta el plan suscrito (`currentUser.plan.games`) y desbloquea únicamente los minijuegos contratados, cargando la lista de reproducción de videos asignada a su pantalla virtual.
-  * Al ingresar como **Super Administrador**, habilita el catálogo íntegro de los 13 minijuegos arcade y permite asociar cualquier pantalla registrada o la pantalla virtual global.
+* **Segmentación por Plan y Hub:**
+  * Al ingresar con credenciales de **Cliente Comercial**, el Kiosco Virtual detecta el plan suscrito (`currentUser.plan.games`) y desbloquea únicamente los minijuegos contratados, cargando la lista de reproducción de videos asignada a su Hub virtual.
+  * Al ingresar como **Super Administrador**, habilita el catálogo íntegro de los 13 minijuegos arcade y permite asociar cualquier Hub registrada o el Hub virtual global.
 * **Soporte de Pantalla Completa y Orientaciones:** Permite alternar entre formato apaisado (16:9) y tótem vertical (9:16) con un solo clic o mediante el atajo `F11` para una experiencia inmersiva limpia.
 
 ---
@@ -193,24 +193,24 @@ Para evitar que el Raspberry Pi 5 o el sistema operativo Debian/Wayland entren e
 
 ### 4.7. Suspensión Automática por Inactividad o Vencimiento del Cliente
 El reproductor local consulta de forma periódica (`/api/public/screens/:id/current` y `/api/public/screens/:id/videos`) y reacciona de inmediato ante eventos MQTT `SYNC`:
-* **Cliente Inactivo:** Si el Super Administrador pausa la cuenta del cliente comercial, la pantalla entra de inmediato en modo Standby.
-* **Plan Vencido:** Si la fecha límite de vigencia de la suscripción del cliente expira (`planEndsAt < hoy`), el sistema suspende de forma automática la pantalla.
-* Mientras la pantalla esté en suspensión comercial por inactividad o plan vencido, **no reproducirá videos publicitarios ni minijuegos arcade** hasta que la cuenta sea reactivada y cuente con un plan vigente.
+* **Cliente Inactivo:** Si el Super Administrador pausa la cuenta del cliente comercial, el Hub entra de inmediato en modo Standby.
+* **Plan Vencido:** Si la fecha límite de vigencia de la suscripción del cliente expira (`planEndsAt < hoy`), el sistema suspende de forma automátical Hub.
+* Mientras el Hub esté en suspensión comercial por inactividad o plan vencido, **no reproducirá videos publicitarios ni minijuegos arcade** hasta que la cuenta sea reactivada y cuente con un plan vigente.
 
 ---
 
 ## 5. Motor Arcade y Control Móvil WebRTC (`games/`)
 
 1. **Latencia Cero en QR:** Cada minijuego incluye su propio generador local de códigos QR (`qrcode.min.js`), eliminando peticiones a APIs externas de Google Charts o CDN y garantizando que el QR aparezca al instante en pantalla.
-2. **Conexión P2P Directa (WebRTC DataChannel):** Cuando el usuario escanea el código con su cámara, se conecta a `dev-controllers.myplayad.com` o `controllers.myplayad.com`. Tras un breve intercambio de señalización WebSocket (STUN/TURN), la comunicación entre el móvil y la pantalla pasa a ser directa Peer-to-Peer a través de un canal de datos binario de alta frecuencia (60Hz) con vibración háptica al pulsar botones o mover el pad direccional.
+2. **Conexión P2P Directa (WebRTC DataChannel):** Cuando el usuario escanea el código con su cámara, se conecta a `dev-controllers.myplayad.com` o `controllers.myplayad.com`. Tras un breve intercambio de señalización WebSocket (STUN/TURN), la comunicación entre el móvil y el Hub pasa a ser directa Peer-to-Peer a través de un canal de datos binario de alta frecuencia (60Hz) con vibración háptica al pulsar botones o mover el pad direccional.
 3. **Validación de Identidad y Nickname:** El sistema exige al jugador ingresar un apodo de al menos 2 caracteres antes de habilitar el control, impidiendo inicios de partida accidentales.
-4. **Reproducción Publicitaria Pre-Juego Obligatoria (Pre-Game Video Ad) & Fallback Inteligente:** Cada vez que un jugador escanea el QR y conecta su teléfono, la pantalla arcade consulta la existencia de un spot publicitario activo:
-   * **Con Video Activo:** Se reproduce el video en pantalla completa (`#ad-video-overlay`) con temporizador regresivo. El smartphone muestra la pantalla de espera publicitaria (`#ad-waiting-screen` con *"📺 ¡MIRA LA PANTALLA! Tu partida comenzará automáticamente al finalizar el video"*). Al finalizar el video (o por timeout de 65s), el kiosco envía `{ type: 'game_start' }` por DataChannel, activando los controles táctiles y comenzando el juego.
-   * **Sin Video Asignado (Fallback):** Si la pantalla no tiene videos asignados, **nunca envía `ad_playing`** al celular; envía inmediatamente `{ type: 'game_start' }` para habilitar el mando táctil sin esperas ni bloqueos en el móvil.
+4. **Reproducción Publicitaria Pre-Juego Obligatoria (Pre-Game Video Ad) & Fallback Inteligente:** Cada vez que un jugador escanea el QR y conecta su teléfono, el Hub arcade consulta la existencia de un spot publicitario activo:
+   * **Con Video Activo:** Se reproduce el video en pantalla completa (`#ad-video-overlay`) con temporizador regresivo. El smartphone muestral Hub de espera publicitaria (`#ad-waiting-screen` con *"📺 ¡MIRA LA PANTALLA! Tu partida comenzará automáticamente al finalizar el video"*). Al finalizar el video (o por timeout de 65s), el kiosco envía `{ type: 'game_start' }` por DataChannel, activando los controles táctiles y comenzando el juego.
+   * **Sin Video Asignado (Fallback):** Si el Hub no tiene videos asignados, **nunca envía `ad_playing`** al celular; envía inmediatamente `{ type: 'game_start' }` para habilitar el mando táctil sin esperas ni bloqueos en el móvil.
 5. **Endurecimiento Táctil en Celulares (Mobile Hardening Anti-Zoom & Anti-Selección):** Todos los controladores móviles incorporan bloqueo estricto de gestos de zoom en iOS Safari (`gesturestart`), pellizco multitáctil en Android (`touchmove`), doble toque rápido (`touchend <= 300ms`), menús contextuales (`contextmenu`) y selección accidental de texto (`user-select: none`). Los campos de texto (`<input>` y `<textarea>`) quedan expresamente protegidos para permitir la escritura del apodo sin impedimentos.
 6. **Kiosco Virtual en la Nube (`/demo`):** Para agilizar pruebas, auditorías comerciales y permitir a los clientes operar sin hardware dedicado, el Portal Web incluye el **Kiosco Virtual**:
    * **Modo Twin Console:** Replica fielmente la distribución dual de pantalla (50% juego arcade CRT + 50% video publicitario activo con cabecera `MYPLAYAD TV`).
-   * **Segmentación Estricta por Plan:** Los usuarios clientes únicamente pueden seleccionar y jugar los títulos autorizados en su plan de suscripción (`currentUser.plan.games`), reproduciendo la playlist comercial asignada a su pantalla virtual.
+   * **Segmentación Estricta por Plan:** Los usuarios clientes únicamente pueden seleccionar y jugar los títulos autorizados en su plan de suscripción (`currentUser.plan.games`), reproduciendo la playlist comercial asignada a su Hub virtual.
    * **Control Remoto Directo:** Soporta el escaneo de código QR local y enlace WebRTC en tiempo real idéntico al quiosco físico comercial.
 
 ![Kiosco Virtual MyPlayAd en Modo Horizontal (16:9 TV)](img/12-demo-kiosk-landscape.png)
@@ -233,7 +233,7 @@ El reproductor local consulta de forma periódica (`/api/public/screens/:id/curr
    * Habilitar servicio SSH con autenticación de clave o contraseña.
 
 ### Paso 2: Identificador Único de Pantalla (`config.txt`)
-En la partición de arranque de la MicroSD (`/boot/firmware/config.txt`), añade al final del archivo el ID generado en el Portal Web para esa pantalla:
+En la partición de arranque de la MicroSD (`/boot/firmware/config.txt`), añade al final del archivo el ID generado en el Portal Web para ese Hub:
 ```ini
 # Configuración MyPlayAd Screen
 SCREEN_ID="b34ab9d7-3639-4cbf-85b8-b5bbd306c1ef"
@@ -270,7 +270,7 @@ sudo reboot
 La Raspberry Pi encenderá directamente en modo kiosco vertical a pantalla completa, despertando el televisor por HDMI-CEC.
 
 ### Paso 5: Blindaje Anti-Apagones (Recomendado para Opción A)
-Para hacer la tarjeta MicroSD inmune a apagones abruptos cuando los empleados desconectan la pantalla de la pared:
+Para hacer la tarjeta MicroSD inmune a apagones abruptos cuando los empleados desconectan el Hub de la pared:
 ```bash
 sudo bash ~/screen/screen-lite/scripts/enable-readonly.sh
 sudo reboot
@@ -290,7 +290,7 @@ sudo reboot
   bash ~/screen/power.sh on
   bash ~/screen/power.sh off
   ```
-* **Comprobar videos descargados en la pantalla:**
+* **Comprobar videos descargados en el Hub:**
   ```bash
   ls -lh ~/screen/videos/*/
   ```
@@ -303,7 +303,7 @@ sudo reboot
   sudo bash ~/screen/disable_sleep.sh
   ```
 * **Asociación de Consola física en el Portal:**
-  En el Portal MyPlayAd (módulo Pantallas), cada pantalla física puede vincularse con el identificador de la consola (ej. `consola1`, `consola2`) para saber con precisión qué equipo físico y usuario de Linux está operando en cada punto de venta.
+  En el Portal MyPlayAd (módulo Hubs), cada Hub físico puede vincularse con el identificador de la consola (ej. `consola1`, `consola2`) para saber con precisión qué equipo físico y usuario de Linux está operando en cada punto de venta.
 
 ---
 
@@ -321,10 +321,10 @@ Los televisores comerciales y residenciales no se encienden solo con la presenci
 5. **Doble Puerto Micro-HDMI y Refuerzo de 3 Segundos:** Se emite la señal a ambos puertos de la RPi 5 (`/dev/cec0` y `/dev/cec1`) y se despacha un refuerzo de señal activa (`as`) a los 3 segundos para garantizar que Smart TVs con arranque lento de panel completen la conmutación de entrada.
 
 ### 8.2. Horarios Comerciales y Control Remoto Cloud
-* **Horario de Encendido y Apagado:** Configurable por pantalla desde el Portal (por defecto `08:00` a `22:00`).
-* **Ejecución Automática por MQTT:** El servicio `powerScheduler` evalúa cada minuto el estado de las pantallas y despacha comandos `POWER_ON` o `POWER_OFF` hacia el broker MQTT.
+* **Horario de Encendido y Apagado:** Configurable por Hub desde el Portal (por defecto `08:00` a `22:00`).
+* **Ejecución Automática por MQTT:** El servicio `powerScheduler` evalúa cada minuto el estado de los Hubs y despacha comandos `POWER_ON` o `POWER_OFF` hacia el broker MQTT.
 * **Control Físico HDMI-CEC:** Al recibir `POWER_OFF`, la Raspberry Pi ejecuta `screen/power.sh off` poniendo el televisor en standby real mediante comandos nativos CEC (`echo "standby 0" | cec-client`). Al llegar la hora de encendido (`POWER_ON`), despierta el televisor y activa la entrada HDMI correspondiente (`echo "on 0" | cec-client`).
-* **Capa de Respaldo por Sondeo (Polling):** Si la pantalla se reinicia fuera de horario, la API `/api/public/screens/:id/current` responde indicando que se encuentra en reposo programado (`scheduledPowerOff: true`), activando inmediatamente el modo de reposo visual.
+* **Capa de Respaldo por Sondeo (Polling):** Si el Hub se reinicia fuera de horario, la API `/api/public/screens/:id/current` responde indicando que se encuentra en reposo programado (`scheduledPowerOff: true`), activando inmediatamente el modo de reposo visual.
 
 ### 8.3. Configuración Requerida por Marca de Televisor (HDMI-CEC)
 Para que el televisor reconozca las órdenes de la Raspberry Pi, debe habilitarse el protocolo CEC en su menú de ajustes:
@@ -349,18 +349,18 @@ Para salvaguardar la privacidad comercial y evitar que videos de un cliente se r
    * Cada video tiene asignado un propietario (`video.userId`).
    * Cada pantalla asignada a un cliente tiene un propietario (`screen.userId`).
 2. **Validación en Servidor:**
-   * Al asignar videos existentes en el detalle de una pantalla, la API restringe la consulta estrictamente a los videos pertenecientes al cliente dueño de esa pantalla.
-   * La API pública `/api/public/screens/:id/videos` que descarga los videos en el reproductor físico filtra en su consulta SQL/Prisma que los videos pertenezcan al mismo `userId` de la pantalla.
-   * Si un Super Admin o usuario intenta asignar un video perteneciente al Cliente A en una pantalla del Cliente B, el sistema rechaza la operación con código HTTP 400/403.
+   * Al asignar videos existentes en el detalle de un Hub, la API restringe la consulta estrictamente a los videos pertenecientes al cliente dueño de ese Hub.
+   * La API pública `/api/public/screens/:id/videos` que descarga los videos en el reproductor físico filtra en su consulta SQL/Prisma que los videos pertenezcan al mismo `userId` del Hub.
+   * Si un Super Admin o usuario intenta asignar un video perteneciente al Cliente A en un Hub del Cliente B, el sistema rechaza la operación con código HTTP 400/403.
 
 ---
 
 ## 10. Sistema de Premios, Redención en Caja y Captación de Leads (Multi-tenant)
 
-MyPlayAd incorpora un motor integral de gamificación y generación de prospectos comerciales que premia a los usuarios que superan récords de puntuación en las pantallas físicas:
+MyPlayAd incorpora un motor integral de gamificación y generación de prospectos comerciales que premia a los usuarios que superan récords de puntuación en las Hubs físicos:
 
 1. **Configuración Dinámica y Puntajes Sugeridos:**
-   * Cada pantalla (o **Grupo de Pantallas**) permite configurar incentivos por juego: título del premio (ej: *"1 Café Gratis"*), puntuación mínima requerida (con referencias calibradas **Fácil / Medio / Difícil** para los 13 juegos) y minutos de vigencia para canje inmediato.
+   * Cada pantalla (o **Grupo de Hubs**) permite configurar incentivos por juego: título del premio (ej: *"1 Café Gratis"*), puntuación mínima requerida (con referencias calibradas **Fácil / Medio / Difícil** para los 13 juegos) y minutos de vigencia para canje inmediato.
    * El Super Administrador controla por Plan (`allowRewards`) qué niveles de suscripción tienen habilitado este módulo.
 2. **Captación de Datos y Consentimiento Legal:**
    * Tras superar el récord, el smartphone del jugador presenta un formulario protegido contra zoom donde captura Nombre, Email, WhatsApp y aceptación obligatoria de la política de tratamiento de datos personales y recepción de promociones.
@@ -373,10 +373,10 @@ MyPlayAd incorpora un motor integral de gamificación y generación de prospecto
 
 ---
 
-## 11. Cupo Libre de Juegos por Plan y Grupos de Pantallas
+## 11. Cupo Libre de Juegos por Plan y Grupos de Hubs
 
-* **Selección Libre de Juegos (`maxGames`):** Cada plan define la cantidad máxima de juegos simultáneos que el cliente puede activar del catálogo completo (o acceso ilimitado en planes VIP). El cliente activa o cambia sus juegos libremente desde `/games` y el sistema sincroniza sus pantallas y Kiosco Virtual al instante, desactivando automáticamente cualquier juego que deje de estar habilitado.
-* **Grupos de Pantallas (`ScreenGroup`):** Los clientes con múltiples sedes o televisores pueden agrupar sus pantallas y aplicar masivamente **Juego y Premio** o **Videos** (en modo agregar o reemplazar) con sincronización MQTT en tiempo real, conservando la libertad de ajustar cualquier pantalla individualmente.
+* **Selección Libre de Juegos (`maxGames`):** Cada plan define la cantidad máxima de juegos simultáneos que el cliente puede activar del catálogo completo (o acceso ilimitado en planes VIP). El cliente activa o cambia sus juegos libremente desde `/games` y el sistema sincroniza sus Hubs y Kiosco Virtual al instante, desactivando automáticamente cualquier juego que deje de estar habilitado.
+* **Grupos de Hubs (`ScreenGroup`):** Los clientes con múltiples sedes o televisores pueden agrupar sus Hubs y aplicar masivamente **Juego y Premio** o **Videos** (en modo agregar o reemplazar) con sincronización MQTT en tiempo real, conservando la libertad de ajustar cualquier Hub individualmente.
 
 
 
