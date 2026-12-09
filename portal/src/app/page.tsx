@@ -150,7 +150,7 @@ export default async function Dashboard() {
             </div>
             <div>
               <h3 className="text-lg font-bold text-foreground">Hub MyPlayAd</h3>
-              <p className="text-xs text-emerald-400 font-medium">Conecta a tus TVs o Hubs existentes</p>
+              <p className="text-xs text-emerald-400 font-medium">Conecta a tus TVs existentes</p>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
               Dispositivo inteligente Plug &amp; Play que se conecta por HDMI a cualquier televisor comercial o pantalla existente en tu local, convirtiéndola en una estación interactiva con publicidad y juegos arcade por QR.
