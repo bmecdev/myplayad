@@ -1,6 +1,6 @@
 import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
-import { Monitor, Gamepad2, Film, Users, Award, ShieldCheck, CheckCircle2, Radio, Zap, Building2, Store } from 'lucide-react';
+import { Monitor, Gamepad2, Film, Users, Award, ShieldCheck, CheckCircle2, Radio, Zap, Building2, Store, Cpu } from 'lucide-react';
 import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
@@ -9,7 +9,7 @@ export default async function Dashboard() {
   const currentUser = await getCurrentUser();
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
 
-  let screensCount = 0;
+  let hubsCount = 0;
   let gamesCount = 0;
   let videosCount = 0;
   let clientsCount = 0;
@@ -23,7 +23,7 @@ export default async function Dashboard() {
       prisma.user.count({ where: { role: 'CLIENT' } }),
       prisma.plan.count(),
     ]);
-    screensCount = sc;
+    hubsCount = sc;
     gamesCount = gc;
     videosCount = vc;
     clientsCount = cc;
@@ -35,24 +35,33 @@ export default async function Dashboard() {
         where: {
           schedules: {
             some: {
-              screen: { userId: currentUser.id }
-            }
-          }
-        }
+              screen: { userId: currentUser.id },
+            },
+          },
+        },
       }),
       prisma.game.count(),
     ]);
-    screensCount = sc;
+    hubsCount = sc;
     videosCount = vc;
-    gamesCount = !currentUser.plan
-      ? 0
-      : currentUser.plan.maxGames === null
-      ? totalGamesCount
-      : currentUser.selectedGames?.length || 0;
+
+    const userScreens = currentUser.screens || [];
+    const anyUnlimited = userScreens.some((s) => s.plan && s.plan.maxGames === null);
+    if (anyUnlimited) {
+      gamesCount = totalGamesCount;
+    } else {
+      const uniqueSelected = new Set<string>();
+      for (const s of userScreens) {
+        if (s.plan) {
+          for (const g of s.selectedGames || []) uniqueSelected.add(g.id);
+        }
+      }
+      gamesCount = uniqueSelected.size;
+    }
   }
 
   const superAdminStats = [
-    { name: 'Pantallas Totales', value: screensCount, icon: Monitor, color: 'text-blue-500', bg: 'bg-blue-500/10', href: '/screens' },
+    { name: 'Hubs Totales', value: hubsCount, icon: Monitor, color: 'text-blue-500', bg: 'bg-blue-500/10', href: '/screens' },
     { name: 'Clientes Activos', value: clientsCount, icon: Users, color: 'text-purple-500', bg: 'bg-purple-500/10', href: '/users' },
     { name: 'Planes Creados', value: plansCount, icon: Award, color: 'text-emerald-500', bg: 'bg-emerald-500/10', href: '/plans' },
     { name: 'Juegos Sincronizados', value: gamesCount, icon: Gamepad2, color: 'text-green-500', bg: 'bg-green-500/10', href: '/games' },
@@ -60,9 +69,9 @@ export default async function Dashboard() {
   ];
 
   const clientStats = [
-    { name: 'Mis Pantallas Rentadas', value: screensCount, icon: Monitor, color: 'text-blue-500', bg: 'bg-blue-500/10', href: '/screens' },
+    { name: 'Mis Hubs Activos', value: hubsCount, icon: Monitor, color: 'text-blue-500', bg: 'bg-blue-500/10', href: '/screens' },
     { name: 'Juegos Habilitados', value: gamesCount, icon: Gamepad2, color: 'text-green-500', bg: 'bg-green-500/10', href: '/games' },
-    { name: 'Videos en Mis Pantallas', value: videosCount, icon: Film, color: 'text-purple-500', bg: 'bg-purple-500/10', href: '/videos' },
+    { name: 'Videos en Mis Hubs', value: videosCount, icon: Film, color: 'text-purple-500', bg: 'bg-purple-500/10', href: '/videos' },
   ];
 
   const stats = isSuperAdmin ? superAdminStats : clientStats;
@@ -75,7 +84,7 @@ export default async function Dashboard() {
           <p className="text-muted-foreground mt-1">
             {isSuperAdmin
               ? 'Panel de control maestro de la plataforma MyPlayAd.'
-              : `Bienvenido, ${currentUser?.name || 'Cliente'}. Gestiona tus pantallas interactivas.`}
+              : `Bienvenido, ${currentUser?.name || 'Cliente'}. Gestiona tus Hubs y Kioskos interactivos.`}
           </p>
         </div>
 
@@ -86,9 +95,12 @@ export default async function Dashboard() {
                 <ShieldCheck className="w-4 h-4" /> Super Administrador
               </span>
             ) : (
-              <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-400">
-                <CheckCircle2 className="w-4 h-4" /> Plan: {currentUser.plan?.name || 'Sin Plan'}
-              </span>
+              <Link
+                href="/billing"
+                className="flex items-center gap-1.5 text-xs font-medium text-emerald-400 hover:text-emerald-300 transition-colors"
+              >
+                <CheckCircle2 className="w-4 h-4" /> {hubsCount} Hub{hubsCount === 1 ? '' : 's'} · Ver Mi Facturación
+              </Link>
             )}
           </div>
         )}
@@ -113,57 +125,57 @@ export default async function Dashboard() {
         })}
       </div>
 
-      {/* Sección Informativa: Modalidades Físicas de Pantallas & 4G */}
+      {/* Sección Informativa: Equipos MyPlayAd (Hub, Kiosko Mediano y Kiosko Grande) */}
       <div className="mt-10 pt-6 border-t border-white/5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-xl font-bold tracking-tight flex items-center gap-2">
-              <Monitor className="w-5 h-5 text-primary" /> Modalidades de Pantallas MyPlayAd
+              <Monitor className="w-5 h-5 text-primary" /> Equipos MyPlayAd: Hub y Kioskos
             </h2>
             <p className="text-sm text-muted-foreground mt-0.5">
-              Estaciones físicas interactivas listas para operar en puntos comerciales.
+              Conecta el Hub a tus propios televisores o despliega nuestros Kioskos interactivos llave en mano.
             </p>
           </div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold">
             <Radio className="w-3.5 h-3.5 animate-pulse" />
-            <span>4G LTE Incluido • Solo Electricidad</span>
+            <span>Plug &amp; Play • HDMI / Wi-Fi / 4G LTE</span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Pantalla Grande Fija */}
-          <div className="glass-card rounded-2xl p-6 border border-blue-500/20 space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
-              <Building2 className="w-5 h-5" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {/* Hub MyPlayAd */}
+          <div className="glass-card rounded-2xl p-6 border border-emerald-500/25 space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-400">
+              <Cpu className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-foreground">Pantalla Grande Fija</h3>
-              <p className="text-xs text-blue-400 font-medium">Ideal para Centros Comerciales (CC / Malls)</p>
+              <h3 className="text-lg font-bold text-foreground">Hub MyPlayAd</h3>
+              <p className="text-xs text-emerald-400 font-medium">Conecta a tus TVs o pantallas existentes</p>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Tótem vertical de gran formato (43&quot;, 55&quot;, 65&quot;+) con resolución Full HD / 4K. Diseñado para áreas de alto tráfico peatonal como pasillos principales, plazas centrales y plazoletas de comidas.
+              Dispositivo inteligente Plug &amp; Play que se conecta por HDMI a cualquier televisor comercial o pantalla existente en tu local, convirtiéndola en una estación interactiva con publicidad y juegos arcade por QR.
             </p>
             <div className="pt-2 flex flex-wrap gap-2 text-xs">
               <span className="px-2.5 py-1 rounded-lg bg-white/5 text-slate-300 border border-white/5">
-                Alta Visibilidad 4K
+                Conexión HDMI Directa
               </span>
-              <span className="px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-300 border border-blue-500/20">
-                Instalación Fija Robusta
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                Horizontal o Vertical
               </span>
             </div>
           </div>
 
-          {/* Pantalla Mediana Portable */}
+          {/* Kiosko Mediano */}
           <div className="glass-card rounded-2xl p-6 border border-purple-500/20 space-y-3">
             <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
               <Store className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-foreground">Pantalla Mediana Portable</h3>
+              <h3 className="text-lg font-bold text-foreground">Kiosko Mediano</h3>
               <p className="text-xs text-purple-400 font-medium">Ideal para Negocios Locales, Ferias y Stands</p>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Formato estilizado y ligero (32&quot; a 43&quot;) optimizado para fácil transporte y montaje rápido en recepciones, ferias comerciales, eventos corporativos y tiendas retail. Incluye base portable o atril ajustable.
+              Kiosko estilizado y ligero (32&quot; a 43&quot;) con Hub integrado, optimizado para transporte y montaje rápido en recepciones, tiendas retail, ferias comerciales y eventos corporativos.
             </p>
             <div className="pt-2 flex flex-wrap gap-2 text-xs">
               <span className="px-2.5 py-1 rounded-lg bg-white/5 text-slate-300 border border-white/5">
@@ -171,6 +183,28 @@ export default async function Dashboard() {
               </span>
               <span className="px-2.5 py-1 rounded-lg bg-purple-500/10 text-purple-300 border border-purple-500/20">
                 100% Transportable
+              </span>
+            </div>
+          </div>
+
+          {/* Kiosko Grande */}
+          <div className="glass-card rounded-2xl p-6 border border-blue-500/20 space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
+              <Building2 className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-foreground">Kiosko Grande</h3>
+              <p className="text-xs text-blue-400 font-medium">Ideal para Centros Comerciales (CC / Malls)</p>
+            </div>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Kiosko vertical de gran formato (43&quot;, 55&quot;, 65&quot;+) con resolución Full HD / 4K y Hub integrado. Diseñado para zonas de alto tráfico peatonal como pasillos principales, plazas y plazoletas de comidas.
+            </p>
+            <div className="pt-2 flex flex-wrap gap-2 text-xs">
+              <span className="px-2.5 py-1 rounded-lg bg-white/5 text-slate-300 border border-white/5">
+                Alta Visibilidad 4K
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-300 border border-blue-500/20">
+                Instalación Fija Robusta
               </span>
             </div>
           </div>
@@ -184,10 +218,10 @@ export default async function Dashboard() {
             </div>
             <div>
               <h4 className="font-semibold text-sm text-emerald-300">
-                Tecnología Plug & Play: ¡Lo único que necesitas es electricidad!
+                Tecnología Plug &amp; Play: ¡Conecta y empieza a operar!
               </h4>
               <p className="text-xs text-slate-300 mt-0.5">
-                Todas las pantallas vienen con conectividad 4G LTE móvil integrada de fábrica. No requieres solicitar Wi-Fi, cableado ethernet ni abrir puertos de red.
+                Nuestros Kioskos incluyen conectividad 4G LTE lista de fábrica, y el Hub MyPlayAd se conecta por HDMI y Wi-Fi/Ethernet a tus televisores en minutos.
               </p>
             </div>
           </div>
@@ -195,7 +229,7 @@ export default async function Dashboard() {
             href="/screens"
             className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0 transition-colors cursor-pointer"
           >
-            Ver Mis Pantallas
+            Ver Mis Hubs
           </Link>
         </div>
       </div>

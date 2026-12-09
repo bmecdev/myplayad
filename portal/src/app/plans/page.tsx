@@ -211,7 +211,7 @@ export default function PlansPage() {
 
                 <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 flex items-baseline justify-between">
                   <span className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
-                    Precio mensual / pantalla
+                    Precio mensual / Hub
                   </span>
                   <span className="text-lg font-extrabold text-white font-mono">
                     {formatCurrency(plan.monthlyPrice ?? 0)}
@@ -256,9 +256,9 @@ export default function PlansPage() {
               <div className="pt-4 border-t border-white/5 flex items-center justify-between text-xs text-muted-foreground">
                 <span className="flex items-center gap-1.5">
                   <Monitor className="w-3.5 h-3.5 text-blue-400" />
-                  {plan._count?.screens ?? 0} pantalla(s) activas
+                  {plan._count?.screens ?? 0} hub(s) activos
                 </span>
-                <span className="text-emerald-400 font-medium">Por pantalla</span>
+                <span className="text-emerald-400 font-medium">Por Hub</span>
               </div>
             </div>
           ))}
@@ -316,7 +316,7 @@ export default function PlansPage() {
 
               <div>
                 <label className="block text-xs font-medium uppercase tracking-wider text-slate-300 mb-1">
-                  Precio Mensual por Pantalla (COP)
+                  Precio Mensual por Hub (COP)
                 </label>
                 <div className="relative">
                   <input

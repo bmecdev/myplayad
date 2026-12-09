@@ -390,12 +390,12 @@ export default function ScreensPage() {
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-            <Monitor className="w-8 h-8 text-primary" /> {isSuperAdmin ? 'Pantallas' : 'Mis Pantallas'}
+            <Monitor className="w-8 h-8 text-primary" /> {isSuperAdmin ? 'Hubs' : 'Mis Hubs'}
           </h1>
           <p className="text-muted-foreground mt-2">
             {isSuperAdmin
-              ? 'Gestiona todas las pantallas físicas del sistema y asígnalas a tus clientes.'
-              : 'Pantallas interactivas asignadas a tu cuenta.'}
+              ? 'Gestiona todos los Hubs y Kioskos del sistema y asígnalos a tus clientes.'
+              : 'Hubs y Kioskos interactivos asignados a tu cuenta.'}
           </p>
         </div>
 
@@ -439,7 +439,7 @@ export default function ScreensPage() {
               onClick={() => setIsModalOpen(true)}
               className="bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-2 rounded-xl flex items-center gap-2 transition-colors font-medium shadow-[0_0_15px_rgba(59,130,246,0.3)] text-sm"
             >
-              <Plus className="w-4 h-4" /> Nueva Pantalla
+              <Plus className="w-4 h-4" /> Nuevo Hub
             </button>
           )}
         </div>
@@ -459,12 +459,12 @@ export default function ScreensPage() {
               onChange={(e) => setSelectedClientFilter(e.target.value)}
               className="bg-black/60 border border-white/20 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 cursor-pointer min-w-[260px]"
             >
-              <option value="ALL">Todos los clientes ({screens.length} pantallas)</option>
+              <option value="ALL">Todos los clientes ({screens.length} hubs)</option>
               {users.filter(u => u.role !== 'SUPER_ADMIN').map(u => {
                 const count = screens.filter(s => s.userId === u.id).length;
                 return (
                   <option key={u.id} value={u.id}>
-                    {u.name} (@{u.username}) — {count} {count === 1 ? 'pantalla' : 'pantallas'}
+                    {u.name} (@{u.username}) — {count} {count === 1 ? 'hub' : 'hubs'}
                   </option>
                 );
               })}
@@ -768,7 +768,7 @@ export default function ScreensPage() {
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="glass rounded-2xl w-full max-w-md p-6 shadow-2xl border border-white/10 max-h-[90vh] overflow-y-auto">
-            <h2 className="text-2xl font-bold mb-4">Registrar Pantalla</h2>
+            <h2 className="text-2xl font-bold mb-4">Registrar Hub</h2>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Nombre</label>
@@ -839,7 +839,7 @@ export default function ScreensPage() {
 
               {/* Plan de la Pantalla */}
               <div>
-                <label className="block text-sm font-medium mb-1">Plan de esta Pantalla</label>
+                <label className="block text-sm font-medium mb-1">Plan de este Hub</label>
                 <select
                   className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 text-sm"
                   value={formData.planId}
@@ -873,6 +873,7 @@ export default function ScreensPage() {
                     <option value="OWN" className="bg-[#181a20]">Equipo Propio del Cliente ($0)</option>
                     <option value="HUB" className="bg-[#181a20]">Hub MyPlayAd (En Arriendo)</option>
                     <option value="KIOSK_MEDIUM" className="bg-[#181a20]">Kiosko Mediano (En Arriendo)</option>
+                    <option value="KIOSK_LARGE" className="bg-[#181a20]">Kiosko Grande (En Arriendo)</option>
                   </select>
                 </div>
 

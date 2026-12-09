@@ -80,16 +80,18 @@ export function formatCurrency(amount: number): string {
   }).format(safe);
 }
 
-export type HardwareType = 'OWN' | 'HUB' | 'KIOSK_MEDIUM';
+export type HardwareType = 'OWN' | 'HUB' | 'KIOSK_MEDIUM' | 'KIOSK_LARGE';
 
 export function normalizeHardwareType(value?: string | null): HardwareType {
   if (value === 'HUB') return 'HUB';
   if (value === 'KIOSK_MEDIUM') return 'KIOSK_MEDIUM';
+  if (value === 'KIOSK_LARGE') return 'KIOSK_LARGE';
   return 'OWN';
 }
 
 export function getHardwareLabel(value?: string | null): string {
   if (value === 'HUB') return 'Hub en Arriendo';
   if (value === 'KIOSK_MEDIUM') return 'Kiosko Mediano en Arriendo';
+  if (value === 'KIOSK_LARGE') return 'Kiosko Grande en Arriendo';
   return 'Equipo Propio';
 }

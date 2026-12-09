@@ -212,7 +212,7 @@ export default function GamesPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
             <Gamepad2 className="w-8 h-8 text-green-500" />
-            {isSuperAdmin ? 'Catálogo de Juegos' : 'Juegos por Pantalla'}
+            {isSuperAdmin ? 'Catálogo de Juegos' : 'Juegos por Hub'}
           </h1>
           <p className="text-muted-foreground mt-2">
             {isSuperAdmin
@@ -263,7 +263,7 @@ export default function GamesPage() {
         <div className="glass-card rounded-2xl p-4 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-sm font-medium text-slate-200">
             <Monitor className="w-4 h-4 text-emerald-400" />
-            <span>Configurando juegos para la pantalla:</span>
+            <span>Configurando juegos para el Hub:</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {clientScreens.map((scr) => {

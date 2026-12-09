@@ -238,8 +238,8 @@ export default function BillingPage() {
           </h1>
           <p className="text-muted-foreground mt-1.5 text-sm">
             {isSuperAdmin
-              ? 'Consulta el detalle de cobro mensual y planes asignados a cada pantalla de un cliente.'
-              : 'Resumen detallado de tus pantallas activas, el plan asignado a cada una y el valor total a pagar en tu ciclo.'}
+              ? 'Consulta el detalle de cobro mensual, planes y equipos en arriendo por cada Hub de un cliente.'
+              : 'Resumen detallado de tus Hubs activos, el plan de cada uno, equipos en arriendo y el total a pagar.'}
           </p>
         </div>
 
@@ -292,13 +292,13 @@ export default function BillingPage() {
         {/* Pantallas y Planes */}
         <div className="glass-card rounded-2xl p-6 border border-white/10">
           <div className="flex items-center justify-between text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">
-            <span>Pantallas Facturadas</span>
+            <span>Hubs Facturados</span>
             <Monitor className="w-4 h-4 text-blue-400" />
           </div>
           <div className="text-3xl font-extrabold text-white">
             {targetScreens.length}{' '}
             <span className="text-sm font-normal text-slate-400">
-              pantalla{targetScreens.length === 1 ? '' : 's'}
+              hub{targetScreens.length === 1 ? '' : 's'}
             </span>
           </div>
           <div className="flex flex-wrap gap-1.5 mt-2.5">
@@ -362,10 +362,10 @@ export default function BillingPage() {
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               <Monitor className="w-5 h-5 text-emerald-400" />
-              Detalle por Pantalla
+              Detalle por Hub
             </h2>
             <p className="text-xs text-muted-foreground">
-              Cada pantalla tiene su propio plan; todas comparten la misma fecha de corte mensual.
+              Cada Hub tiene su propio plan y opcionalmente un equipo en arriendo; todos comparten la misma fecha de corte mensual.
             </p>
           </div>
         </div>
@@ -379,7 +379,7 @@ export default function BillingPage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400 bg-black/20">
-                  <th className="py-3.5 px-6">Pantalla</th>
+                  <th className="py-3.5 px-6">Hub</th>
                   <th className="py-3.5 px-4">Plan Asignado</th>
                   <th className="py-3.5 px-4">Equipo en Arriendo</th>
                   <th className="py-3.5 px-4">Incluye</th>
@@ -493,7 +493,7 @@ export default function BillingPage() {
               <tfoot>
                 <tr className="border-t border-white/15 bg-emerald-500/[0.06]">
                   <td colSpan={4} className="py-4 px-6 font-bold text-white">
-                    Total ({billingRows.length} pantalla{billingRows.length === 1 ? '' : 's'})
+                    Total ({billingRows.length} hub{billingRows.length === 1 ? '' : 's'})
                   </td>
                   <td className="py-4 px-4 text-right font-mono text-lg font-extrabold text-white">
                     {formatCurrency(totalMonthly)}

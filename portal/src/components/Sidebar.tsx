@@ -80,18 +80,18 @@ export default function Sidebar() {
 
   const menuItems = [
     { name: 'Dashboard', href: '/', icon: LayoutDashboard },
-    { name: isSuperAdmin ? 'Pantallas' : 'Mis Pantallas', href: '/screens', icon: Monitor },
+    { name: isSuperAdmin ? 'Hubs' : 'Mis Hubs', href: '/screens', icon: Monitor },
     ...(isSuperAdmin
       ? [
           { name: 'Clientes', href: '/users', icon: Users },
           { name: 'Planes', href: '/plans', icon: Award },
         ]
       : []),
-    { name: isSuperAdmin ? 'Juegos' : 'Juegos por Pantalla', href: '/games', icon: Gamepad2 },
+    { name: isSuperAdmin ? 'Juegos' : 'Juegos por Hub', href: '/games', icon: Gamepad2 },
     ...(canUseRewards ? [{ name: 'Premios & Leads', href: '/rewards', icon: Gift }] : []),
     { name: 'Videos', href: '/videos', icon: Film },
     { name: isSuperAdmin ? 'Facturación' : 'Mi Facturación', href: '/billing', icon: Receipt },
-    { name: 'Kiosco Virtual', href: '/demo', icon: Tv },
+    { name: 'Kiosko Virtual', href: '/demo', icon: Tv },
   ];
 
   return (

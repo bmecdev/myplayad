@@ -1699,7 +1699,7 @@ export default function ScreenDetailPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium mb-1.5">Plan de esta Pantalla</label>
+                <label className="block text-sm font-medium mb-1.5">Plan de este Hub</label>
                 <select
                   className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 text-sm"
                   value={selectedPlanId}
@@ -1733,6 +1733,7 @@ export default function ScreenDetailPage() {
                     <option value="OWN" className="bg-[#181a20]">Equipo Propio del Cliente ($0)</option>
                     <option value="HUB" className="bg-[#181a20]">Hub MyPlayAd (En Arriendo)</option>
                     <option value="KIOSK_MEDIUM" className="bg-[#181a20]">Kiosko Mediano (En Arriendo)</option>
+                    <option value="KIOSK_LARGE" className="bg-[#181a20]">Kiosko Grande (En Arriendo)</option>
                   </select>
                 </div>
                 {selectedHardwareType !== 'OWN' && (
