@@ -50,9 +50,10 @@ model Plan {
   maxGames            Int?     @default(3) // null = ilimitados (todos los juegos del catálogo)
   allowRewards        Boolean  @default(true)
   
-  games       Game[]
-  users       User[]
-  screens     Screen[]
+  games          Game[]
+  users          User[]
+  screens        Screen[] @relation("ScreenActivePlan")
+  pendingScreens Screen[] @relation("ScreenPendingPlan")
   
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -71,7 +72,9 @@ model Screen {
   user        User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   planId               String?
-  plan                 Plan?       @relation(fields: [planId], references: [id], onDelete: SetNull)
+  plan                 Plan?       @relation("ScreenActivePlan", fields: [planId], references: [id], onDelete: SetNull)
+  pendingPlanId        String?
+  pendingPlan          Plan?       @relation("ScreenPendingPlan", fields: [pendingPlanId], references: [id], onDelete: SetNull)
   selectedGames        Game[]
 
   // Equipo en arriendo (solo gestionable por Super Admin; el cliente solo visualiza)

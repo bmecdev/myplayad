@@ -6,7 +6,7 @@ import { Monitor, Plus, Trash2, Settings, Lightbulb, UserCheck, UserX, Edit3, Re
 import mqtt from 'mqtt';
 import UpdateModal from '@/components/UpdateModal';
 import ScreenGroupsSection from '@/components/ScreenGroupsSection';
-import { calculateProratedPrice, formatCurrency, getHardwareLabel } from '@/lib/billing';
+import { calculateProratedPrice, formatCurrency, getHardwareLabel, getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
 
 type PlanSummary = {
   id: string;
@@ -43,7 +43,9 @@ type Screen = {
   user?: UserSummary | null;
   planId?: string | null;
   plan?: PlanSummary | null;
-  hardwareType?: 'OWN' | 'HUB' | 'KIOSK_MEDIUM' | string;
+  pendingPlanId?: string | null;
+  pendingPlan?: PlanSummary | null;
+  hardwareType?: 'OWN' | 'HUB' | 'KIOSK_MEDIUM' | 'KIOSK_LARGE' | string;
   hardwareMonthlyPrice?: number;
   displayState?: 'ON' | 'OFF' | string;
   autoPowerEnabled?: boolean;
@@ -257,7 +259,7 @@ export default function ScreensPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (confirm('¿Estás seguro de eliminar esta pantalla?')) {
+    if (confirm('¿Estás seguro de eliminar este Hub?')) {
       await fetch(`/api/screens/${id}`, { method: 'DELETE' });
       fetchScreens();
     }
@@ -275,8 +277,8 @@ export default function ScreensPage() {
     const isCurrentlyOff = screen.displayState === 'OFF';
     const action = isCurrentlyOff ? 'POWER_ON' : 'POWER_OFF';
     const promptMsg = isCurrentlyOff
-      ? `¿Deseas encender la pantalla "${screen.name}" (reactivar señal HDMI y encender TV por HDMI-CEC)?`
-      : `¿Deseas apagar / poner en reposo la pantalla "${screen.name}" (apagar señal HDMI y TV)?`;
+      ? `¿Deseas encender el Hub "${screen.name}" (reactivar señal HDMI y encender TV por HDMI-CEC)?`
+      : `¿Deseas apagar / poner en reposo el Hub "${screen.name}" (apagar señal HDMI y TV)?`;
 
     if (!confirm(promptMsg)) return;
 
@@ -304,15 +306,15 @@ export default function ScreensPage() {
 
     const confirmMsg = isTurnOn
       ? isFilteredClient
-        ? `¿Deseas encender todas las pantallas del cliente "${clientObj?.name || 'seleccionado'}"?`
+        ? `¿Deseas encender todos los Hubs del cliente "${clientObj?.name || 'seleccionado'}"?`
         : isSuperAdmin
-        ? '¿Deseas encender todas las pantallas de la plataforma?'
-        : '¿Deseas encender todas tus pantallas asignadas?'
+        ? '¿Deseas encender todos los Hubs de la plataforma?'
+        : '¿Deseas encender todas tus Hubs asignadas?'
       : isFilteredClient
-        ? `¿Deseas apagar / poner en reposo todas las pantallas del cliente "${clientObj?.name || 'seleccionado'}"?`
+        ? `¿Deseas apagar / poner en reposo todos los Hubs del cliente "${clientObj?.name || 'seleccionado'}"?`
         : isSuperAdmin
-        ? '¿Deseas apagar / poner en reposo todas las pantallas de la plataforma?'
-        : '¿Deseas apagar / poner en reposo todas tus pantallas asignadas?';
+        ? '¿Deseas apagar / poner en reposo todos los Hubs de la plataforma?'
+        : '¿Deseas apagar / poner en reposo todas tus Hubs asignadas?';
 
     if (!confirm(confirmMsg)) return;
 
@@ -405,19 +407,19 @@ export default function ScreensPage() {
             <button
               onClick={() => handleBulkPower('POWER_ON')}
               className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-400 hover:bg-emerald-500/15 transition-colors flex items-center gap-1.5 cursor-pointer"
-              title={isSuperAdmin ? "Encender todas las pantallas de la plataforma" : "Encender todas mis pantallas"}
+              title={isSuperAdmin ? "Encender todos los Hubs de la plataforma" : "Encender todos mis Hubs"}
             >
               <Power className="w-3.5 h-3.5" />
-              <span>Encender Todas</span>
+              <span>Encender Todos</span>
             </button>
             <span className="text-white/20">|</span>
             <button
               onClick={() => handleBulkPower('POWER_OFF')}
               className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-400 hover:bg-amber-500/15 transition-colors flex items-center gap-1.5 cursor-pointer"
-              title={isSuperAdmin ? "Apagar / poner en reposo todas las pantallas de la plataforma" : "Apagar / poner en reposo todas mis pantallas"}
+              title={isSuperAdmin ? "Apagar / poner en reposo todos los Hubs de la plataforma" : "Apagar / poner en reposo todos mis Hubs"}
             >
               <Power className="w-3.5 h-3.5 opacity-60" />
-              <span>Apagar Todas</span>
+              <span>Apagar Todos</span>
             </button>
           </div>
 
@@ -427,13 +429,13 @@ export default function ScreensPage() {
               setIsUpdateModalOpen(true);
             }}
             className="glass hover:bg-white/10 text-white px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all font-medium border border-white/10 shadow-[0_0_15px_rgba(16,185,129,0.15)] cursor-pointer text-sm"
-            title="Actualizar o programar software en las pantallas"
+            title="Actualizar o programar software en los Hubs"
           >
             <RefreshCw className="w-4 h-4 text-emerald-400" />
             <span>Actualizaciones OTA</span>
           </button>
 
-          {/* Solo el Super Administrador puede crear nuevas pantallas */}
+          {/* Solo el Super Administrador puede crear nuevos Hubs */}
           {isSuperAdmin && (
             <button 
               onClick={() => setIsModalOpen(true)}
@@ -469,7 +471,7 @@ export default function ScreensPage() {
                 );
               })}
               <option value="UNASSIGNED">
-                Sin asignar ({screens.filter(s => !s.userId).length} pantallas)
+                Sin asignar ({screens.filter(s => !s.userId).length} Hubs)
               </option>
             </select>
 
@@ -485,7 +487,7 @@ export default function ScreensPage() {
         </div>
       )}
 
-      {/* Sección de Grupos de Pantallas */}
+      {/* Sección de Grupos de Hubs */}
       {!loading && currentUser && (
         <ScreenGroupsSection
           screens={screens}
@@ -509,7 +511,14 @@ export default function ScreensPage() {
                 <div>
                   <div className="flex justify-between items-start mb-3">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-md border font-bold uppercase tracking-wider shrink-0 ${getHardwarePrefixClasses(
+                            screen.hardwareType
+                          )}`}
+                        >
+                          {getHardwareShortPrefix(screen.hardwareType)}
+                        </span>
                         <h3 className="text-xl font-bold">
                           {screen.name}
                         </h3>
@@ -543,8 +552,8 @@ export default function ScreensPage() {
                         }`}
                         title={
                           screen.displayState === 'OFF'
-                            ? 'Pantalla en Reposo / Apagada. Clic para Encender TV'
-                            : 'Pantalla Encendida. Clic para Apagar TV (Standby HDMI-CEC)'
+                            ? 'Hub en Reposo / Apagada. Clic para Encender TV'
+                            : 'Hub Encendido. Clic para Apagar TV (Standby HDMI-CEC)'
                         }
                       >
                         <Power className="w-5 h-5" />
@@ -553,7 +562,7 @@ export default function ScreensPage() {
                       <button 
                         onClick={() => handleIdentify(screen.id)}
                         className="text-green-500/70 hover:text-green-500 transition-colors p-2 rounded-lg hover:bg-green-500/10"
-                        title="Identificar Pantalla"
+                        title="Identificar Hub"
                       >
                         <Lightbulb className="w-5 h-5" />
                       </button>
@@ -583,7 +592,7 @@ export default function ScreensPage() {
                         <Tv className="w-5 h-5" />
                       </Link>
 
-                      {/* Solo el Super Administrador puede eliminar pantallas */}
+                      {/* Solo el Super Administrador puede eliminar Hubs */}
                       {isSuperAdmin && (
                         <button 
                           onClick={() => handleDelete(screen.id)}
@@ -692,6 +701,13 @@ export default function ScreensPage() {
                     )}
                   </div>
 
+                  {screen.pendingPlan && (
+                    <div className="flex items-center justify-between text-[11px] py-1 px-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-300">
+                      <span>Cambio programado (próximo corte):</span>
+                      <span className="font-semibold">→ {screen.pendingPlan.name}</span>
+                    </div>
+                  )}
+
                   {/* Badge de Equipo en Arriendo (Solo lectura para cliente) */}
                   {screen.hardwareType && screen.hardwareType !== 'OWN' && (
                     <div className="flex items-center justify-between text-xs py-1 px-2.5 rounded-lg bg-violet-500/10 border border-violet-500/20">
@@ -755,9 +771,9 @@ export default function ScreensPage() {
               <p className="text-muted-foreground">
                 {selectedClientFilter === 'ALL'
                   ? isSuperAdmin
-                    ? 'No hay pantallas registradas. Haz clic en "Nueva Pantalla" para crear una.'
-                    : 'Aún no tienes pantallas asignadas a tu cuenta. Contacta al administrador.'
-                  : 'No hay pantallas asignadas a este cliente.'}
+                    ? 'No hay Hubs registrados. Haz clic en "Nuevo Hub" para crear una.'
+                    : 'Aún no tienes Hubs asignados a tu cuenta. Contacta al administrador.'
+                  : 'No hay Hubs asignados a este cliente.'}
               </p>
             </div>
           )}
@@ -778,7 +794,7 @@ export default function ScreensPage() {
                   className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
                   value={formData.name}
                   onChange={e => setFormData({...formData, name: e.target.value})}
-                  placeholder="Ej: Pantalla Principal Mall"
+                  placeholder="Ej: Entrada Principal Mall"
                 />
               </div>
               <div>
@@ -825,7 +841,7 @@ export default function ScreensPage() {
                   value={formData.userId}
                   onChange={e => setFormData({ ...formData, userId: e.target.value })}
                 >
-                  <option value="" className="bg-[#181a20]">Sin asignar (Pool de pantallas)</option>
+                  <option value="" className="bg-[#181a20]">Sin asignar (Pool de Hubs)</option>
                   {users.map(u => (
                     <option key={u.id} value={u.id} className="bg-[#181a20]">
                       {u.name} ({u.username})
@@ -833,7 +849,7 @@ export default function ScreensPage() {
                   ))}
                 </select>
                 <p className="text-xs text-muted-foreground mt-1">
-                  El cliente seleccionado tendrá acceso y control sobre esta pantalla al iniciar sesión.
+                  El cliente seleccionado tendrá acceso y control sobre este Hub al iniciar sesión.
                 </p>
               </div>
 
@@ -938,9 +954,9 @@ export default function ScreensPage() {
                 })()}
               </div>
 
-              {/* Orientación de la Pantalla */}
+              {/* Orientación del Hub */}
               <div>
-                <label className="block text-sm font-medium mb-1">Orientación de la Pantalla</label>
+                <label className="block text-sm font-medium mb-1">Orientación del Hub</label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1036,9 +1052,9 @@ export default function ScreensPage() {
       {reassignModalOpen && selectedScreenForReassign && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="glass rounded-2xl w-full max-w-md p-6 shadow-2xl border border-white/10">
-            <h2 className="text-xl font-bold mb-2">Asignar Pantalla a Cliente</h2>
+            <h2 className="text-xl font-bold mb-2">Asignar Hub a Cliente</h2>
             <p className="text-sm text-muted-foreground mb-4">
-              Pantalla: <span className="text-white font-semibold">{selectedScreenForReassign.name}</span>
+              Hub: <span className="text-white font-semibold">{selectedScreenForReassign.name}</span>
             </p>
 
             <form onSubmit={handleSaveReassignment} className="space-y-4">
@@ -1089,7 +1105,7 @@ export default function ScreensPage() {
               <h2 className="text-xl font-bold">Vincular Consola Hardware</h2>
             </div>
             <p className="text-sm text-muted-foreground mb-4">
-              Pantalla: <span className="text-white font-semibold">{selectedScreenForConsole.name}</span>
+              Hub: <span className="text-white font-semibold">{selectedScreenForConsole.name}</span>
             </p>
 
             {/* Box con SCREEN_ID para copiar rápidamente a config.txt */}
@@ -1130,7 +1146,7 @@ export default function ScreensPage() {
                   onChange={e => setConsoleInput(e.target.value)}
                 />
                 <p className="text-xs text-muted-foreground mt-1">
-                  Usuario o nombre del Raspberry Pi 5 que corre esta pantalla. Deja vacío para desvincular.
+                  Usuario o nombre del Raspberry Pi 5 que corre este Hub. Deja vacío para desvincular.
                 </p>
               </div>
 

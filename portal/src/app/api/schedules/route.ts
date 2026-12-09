@@ -57,13 +57,13 @@ export async function POST(request: Request) {
     });
 
     if (!screen) {
-      return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
     }
 
-    // Si es CLIENT, verificar que la pantalla le pertenezca
+    // Si es CLIENT, verificar que el Hub le pertenezca
     if (currentUser.role === 'CLIENT' && screen.userId !== currentUser.id) {
       return NextResponse.json(
-        { error: 'Acceso denegado a esta pantalla' },
+        { error: 'Acceso denegado a este Hub' },
         { status: 403 }
       );
     }
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error:
-              `El plan de esta pantalla (${screen.plan.name}) no incluye el módulo de Premios y Leads.`,
+              `El plan de este Hub (${screen.plan.name}) no incluye el módulo de Premios y Leads.`,
           },
           { status: 403 }
         );
@@ -106,9 +106,9 @@ export async function POST(request: Request) {
       }
 
       // Segmentación estricta de videos por cliente:
-      // Si la pantalla pertenece a un cliente, el video DEBE pertenecer a ese mismo cliente
+      // Si el Hub pertenece a un cliente, el video DEBE pertenecer a ese mismo cliente
       if (!video.userId && screen.userId && currentUser.role === 'SUPER_ADMIN') {
-        // Si el video fue subido por Super Admin sin asignar (global), auto-asignarlo al cliente de esta pantalla
+        // Si el video fue subido por Super Admin sin asignar (global), auto-asignarlo al cliente de este Hub
         await prisma.video.update({
           where: { id: video.id },
           data: { userId: screen.userId },
@@ -117,7 +117,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error:
-              'Segmentación estricta: Los videos de un cliente solo pueden asignarse a pantallas de ese mismo cliente.',
+              'Segmentación estricta: Los videos de un cliente solo pueden asignarse a Hubs de ese mismo cliente.',
           },
           { status: 403 }
         );
@@ -144,7 +144,7 @@ export async function POST(request: Request) {
         if (currentVideosCount >= maxAllowed) {
           return NextResponse.json(
             {
-              error: `Has alcanzado el límite de ${maxAllowed} videos para esta pantalla según tu plan (${currentUser.plan?.name || 'Básico'}). Mejora tu plan o desasigna un video previo para continuar.`,
+              error: `Has alcanzado el límite de ${maxAllowed} videos para este Hub según tu plan (${currentUser.plan?.name || 'Básico'}). Mejora tu plan o desasigna un video previo para continuar.`,
             },
             { status: 403 }
           );
@@ -172,7 +172,7 @@ export async function POST(request: Request) {
       }
     });
 
-    // Notificar a la pantalla por MQTT
+    // Notificar al Hub por MQTT
     await publishSyncEvent(screenId);
 
     return NextResponse.json(schedule, { status: 201 });

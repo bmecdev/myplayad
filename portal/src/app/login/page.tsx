@@ -67,7 +67,7 @@ export default function LoginPage() {
       <div className="absolute bottom-1/4 -right-20 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
 
       <div className="w-full max-w-6xl relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        {/* Columna Izquierda: Presentación de Producto y Modalidades de Pantallas */}
+        {/* Columna Izquierda: Presentación de Producto y Modalidades de Hubs */}
         <div className="lg:col-span-7 space-y-6 text-left">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-semibold uppercase tracking-wider">
             <Radio className="w-3.5 h-3.5 animate-pulse text-blue-400" />
@@ -86,7 +86,7 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* Tarjetas de Modalidades de Pantallas */}
+          {/* Tarjetas de Modalidades de Hubs */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
             {/* Modalidad 1: Pantalla Grande Fija */}
             <div className="glass border border-white/10 rounded-2xl p-5 hover:border-blue-500/30 transition-all bg-[#141820]/70">
@@ -123,7 +123,7 @@ export default function LoginPage() {
                 ¡Lo único que necesitas es electricidad!
               </h4>
               <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                Nuestras pantallas cuentan con <strong className="text-emerald-400 font-semibold">conexión 4G LTE autónoma incluida</strong>. No requieres solicitar claves de Wi-Fi locales, configurar routers ni lidiar con firewalls corporativos. Solo conecta a la corriente y arranca al instante.
+                Nuestras Hubs cuentan con <strong className="text-emerald-400 font-semibold">conexión 4G LTE autónoma incluida</strong>. No requieres solicitar claves de Wi-Fi locales, configurar routers ni lidiar con firewalls corporativos. Solo conecta a la corriente y arranca al instante.
               </p>
             </div>
           </div>
@@ -138,7 +138,7 @@ export default function LoginPage() {
                 <ShieldCheck className="w-7 h-7 text-white" />
               </div>
               <h2 className="text-2xl font-bold text-gradient tracking-tight">Acceso al Portal</h2>
-              <p className="text-xs text-muted-foreground mt-1">Gestiona tus pantallas, videos y campañas</p>
+              <p className="text-xs text-muted-foreground mt-1">Gestiona tus Hubs, videos y campañas</p>
             </div>
 
             {/* Alerta de Error */}

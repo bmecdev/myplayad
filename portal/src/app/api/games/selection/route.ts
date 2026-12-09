@@ -85,7 +85,7 @@ export async function POST(request: Request) {
         selectedGameIds: updated.selectedGames.map((g) => g.id),
       });
     } else {
-      // REMOVE: desconectar juego de la selección del cliente y desactivarlo de sus pantallas
+      // REMOVE: desconectar juego de la selección del cliente y desactivarlo de sus Hubs
       const updated = await prisma.user.update({
         where: { id: currentUser.id },
         data: {

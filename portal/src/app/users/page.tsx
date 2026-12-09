@@ -108,7 +108,7 @@ export default function UsersPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Modal State (Asignación Rápida de Pantallas a Cliente)
+  // Modal State (Asignación Rápida de Hubs a Cliente)
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [assignActiveTab, setAssignActiveTab] = useState<'view' | 'assign'>('view');
   const [assigningUser, setAssigningUser] = useState<UserItem | null>(null);
@@ -350,7 +350,7 @@ export default function UsersPage() {
       return;
     }
 
-    if (!confirm(`¿Estás seguro de eliminar al usuario "${user.name}" (@${user.username})? Las pantallas asociadas quedarán sin asignar.`)) {
+    if (!confirm(`¿Estás seguro de eliminar al usuario "${user.name}" (@${user.username})? Las Hubs asociadas quedarán sin asignar.`)) {
       return;
     }
 
@@ -447,7 +447,7 @@ export default function UsersPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setAssignError(data.error || 'Error al guardar la asignación de pantallas');
+        setAssignError(data.error || 'Error al guardar la asignación de Hubs');
         setAssignSubmitting(false);
         return;
       }
@@ -468,7 +468,7 @@ export default function UsersPage() {
     return diff < 120000;
   };
 
-  // Filtrado de pantallas para el modal de asignación
+  // Filtrado de Hubs para el modal de asignación
   const filteredScreens = allScreens.filter((s) => {
     const term = assignSearch.toLowerCase().trim();
     if (!term) return true;
@@ -486,7 +486,7 @@ export default function UsersPage() {
             <Users className="w-8 h-8 text-primary" /> Clientes y Usuarios
           </h1>
           <p className="text-muted-foreground mt-2">
-            Administra las cuentas de clientes, asigna pantallas físicas y planes de suscripción.
+            Administra las cuentas de clientes, asigna Hubs físicos y planes de suscripción.
           </p>
         </div>
         <button
@@ -509,7 +509,7 @@ export default function UsersPage() {
                   <th className="py-4 px-6">Estado</th>
                   <th className="py-4 px-6">Rol</th>
                   <th className="py-4 px-6">Plan & Vigencia</th>
-                  <th className="py-4 px-6">Pantallas Asignadas</th>
+                  <th className="py-4 px-6">Hubs Asignados</th>
                   <th className="py-4 px-6 text-right">Acciones</th>
                 </tr>
               </thead>
@@ -582,7 +582,7 @@ export default function UsersPage() {
                               planExpired
                                 ? 'Plan vencido. El cliente fue desactivado automáticamente. Haz clic para renovar su plan.'
                                 : isClientActive
-                                ? 'Cliente activo. Haz clic para pausar/desactivar sus pantallas'
+                                ? 'Cliente activo. Haz clic para pausar/desactivar sus Hubs'
                                 : 'Cliente inactivo. Haz clic para activar y reanudar transmisiones'
                             }
                           >
@@ -654,7 +654,7 @@ export default function UsersPage() {
                                       ))}
                                     </div>
                                   ) : (
-                                    <span className="text-xs text-slate-400">Sin pantallas aún</span>
+                                    <span className="text-xs text-slate-400">Sin Hubs aún</span>
                                   )}
                                   {totalMonthly > 0 && (
                                     <span className="text-[11px] font-mono font-semibold text-white">
@@ -689,7 +689,7 @@ export default function UsersPage() {
                         )}
                       </td>
 
-                      {/* Columna Pantallas Asignadas con Gestión Directa */}
+                      {/* Columna Hubs Asignados con Gestión Directa */}
                       <td className="py-4 px-6">
                         {isSuperAdmin ? (
                           <span className="inline-flex items-center gap-1.5 text-xs text-purple-300 bg-purple-500/10 px-2.5 py-1 rounded-full border border-purple-500/20 font-medium">
@@ -702,15 +702,15 @@ export default function UsersPage() {
                               <button
                                 onClick={() => openAssignModal(user, 'view')}
                                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 transition-all hover:scale-[1.02] cursor-pointer"
-                                title="Ver detalles de pantallas asignadas"
+                                title="Ver detalles de Hubs asignados"
                               >
                                 <Eye className="w-3.5 h-3.5" />
-                                <span>{screensCount} {screensCount === 1 ? 'Pantalla' : 'Pantallas'}</span>
+                                <span>{screensCount} {screensCount === 1 ? 'Pantalla' : 'Hubs'}</span>
                               </button>
                               <button
                                 onClick={() => openAssignModal(user, 'assign')}
                                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 transition-all hover:scale-[1.02] cursor-pointer"
-                                title="Asignar o desasignar pantallas"
+                                title="Asignar o desasignar Hubs"
                               >
                                 <Monitor className="w-3 h-3" />
                                 <span>+ Asignar</span>
@@ -719,7 +719,7 @@ export default function UsersPage() {
 
                             {!isClientActive && (
                               <span className="text-[10px] text-red-400/90 bg-red-500/10 px-2 py-0.5 rounded border border-red-500/20 font-medium">
-                                ⏸ Pantallas suspendidas (inactivo)
+                                ⏸ Hubs suspendidas (inactivo)
                               </span>
                             )}
 
@@ -756,12 +756,12 @@ export default function UsersPage() {
                       {/* Acciones */}
                       <td className="py-4 px-6 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          {/* Botón rápido para ver y gestionar pantallas (Clientes) */}
+                          {/* Botón rápido para ver y gestionar Hubs (Clientes) */}
                           {!isSuperAdmin && (
                             <button
                               onClick={() => openAssignModal(user, 'view')}
                               className="p-2 hover:bg-emerald-500/10 rounded-lg text-slate-300 hover:text-emerald-400 transition-colors"
-                              title="Ver y gestionar pantallas de este cliente"
+                              title="Ver y gestionar Hubs de este cliente"
                             >
                               <Monitor className="w-4 h-4" />
                             </button>
@@ -815,14 +815,14 @@ export default function UsersPage() {
         </div>
       )}
 
-      {/* Modal Dedicado de Pantallas del Cliente (Ver y Asignar) */}
+      {/* Modal Dedicado de Hubs del Cliente (Ver y Asignar) */}
       {isAssignModalOpen && assigningUser && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="glass rounded-2xl w-full max-w-xl p-6 shadow-2xl border border-white/10 flex flex-col max-h-[90vh]">
             <div className="flex justify-between items-start mb-4">
               <div>
                 <h2 className="text-xl font-bold flex items-center gap-2">
-                  <Monitor className="w-5 h-5 text-primary" /> Pantallas del Cliente
+                  <Monitor className="w-5 h-5 text-primary" /> Hubs del Cliente
                 </h2>
                 <p className="text-sm text-muted-foreground mt-1">
                   Cliente: <span className="text-white font-semibold">{assigningUser.name}</span> (@{assigningUser.username})
@@ -836,7 +836,7 @@ export default function UsersPage() {
               </button>
             </div>
 
-            {/* Pestañas: Ver Pantallas Asignadas vs Asignar / Gestionar */}
+            {/* Pestañas: Ver Hubs Asignados vs Asignar / Gestionar */}
             <div className="flex border-b border-white/10 mb-4 gap-2">
               <button
                 type="button"
@@ -848,7 +848,7 @@ export default function UsersPage() {
                 }`}
               >
                 <Eye className="w-4 h-4" />
-                <span>Pantallas Asignadas ({assigningUser.screens?.length || 0})</span>
+                <span>Hubs Asignados ({assigningUser.screens?.length || 0})</span>
               </button>
               <button
                 type="button"
@@ -878,17 +878,17 @@ export default function UsersPage() {
                   <div className="text-center py-12 px-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02]">
                     <Monitor className="w-10 h-10 mx-auto text-slate-500 mb-3 opacity-60" />
                     <h3 className="text-sm font-semibold text-slate-200 mb-1">
-                      No tiene pantallas asignadas
+                      No tiene Hubs asignados
                     </h3>
                     <p className="text-xs text-muted-foreground mb-4 max-w-sm mx-auto">
-                      Este cliente aún no tiene pantallas vinculadas. Haz clic en el botón de abajo para asignarle pantallas.
+                      Este cliente aún no tiene Hubs vinculadas. Haz clic en el botón de abajo para asignarle Hubs.
                     </p>
                     <button
                       type="button"
                       onClick={() => setAssignActiveTab('assign')}
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-md transition-all"
                     >
-                      <Monitor className="w-3.5 h-3.5" /> Asignar Pantallas Ahora
+                      <Monitor className="w-3.5 h-3.5" /> Asignar Hubs Ahora
                     </button>
                   </div>
                 ) : (
@@ -946,7 +946,7 @@ export default function UsersPage() {
                             href={`/screens/${screen.id}`}
                             target="_blank"
                             className="p-2 hover:bg-white/10 rounded-lg text-slate-300 hover:text-white transition-colors"
-                            title="Abrir panel detallado de esta pantalla"
+                            title="Abrir panel detallado de este Hub"
                           >
                             <ExternalLink className="w-4 h-4" />
                           </Link>
@@ -955,7 +955,7 @@ export default function UsersPage() {
                             onClick={() => handleQuickUnassign(screen.id)}
                             disabled={assignSubmitting}
                             className="p-2 hover:bg-destructive/15 rounded-lg text-slate-400 hover:text-destructive transition-colors disabled:opacity-50"
-                            title="Desvincular esta pantalla del cliente"
+                            title="Desvincular este Hub del cliente"
                           >
                             <Unlink className="w-4 h-4" />
                           </button>
@@ -968,7 +968,7 @@ export default function UsersPage() {
             ) : (
               /* PESTAÑA 2: ASIGNACIÓN Y GESTIÓN CON CHECKBOXES */
               <>
-                {/* Buscador de pantallas */}
+                {/* Buscador de Hubs */}
                 <div className="relative mb-3">
                   <Search className="w-4 h-4 absolute left-3 top-3 text-muted-foreground" />
                   <input
@@ -982,7 +982,7 @@ export default function UsersPage() {
 
                 {/* Acciones masivas */}
                 <div className="flex justify-between items-center text-xs text-muted-foreground mb-3 px-1">
-                  <span>{filteredScreens.length} pantalla(s) encontradas</span>
+                  <span>{filteredScreens.length} Hub(s) encontradas</span>
                   <div className="flex gap-2">
                     <button
                       type="button"
@@ -1002,13 +1002,13 @@ export default function UsersPage() {
                   </div>
                 </div>
 
-                {/* Lista de Pantallas con Checkboxes */}
+                {/* Lista de Hubs con Checkboxes */}
                 <div className="flex-1 overflow-y-auto space-y-2 pr-1 min-h-[220px]">
                   {filteredScreens.length === 0 ? (
                     <div className="text-center py-10 text-muted-foreground text-sm">
                       {allScreens.length === 0
-                        ? 'No hay pantallas creadas en el sistema todavía. Crea pantallas en la sección "Pantallas".'
-                        : 'No se encontraron pantallas con esa búsqueda.'}
+                        ? 'No hay Hubs creadas en el sistema todavía. Crea Hubs en la sección "Hubs".'
+                        : 'No se encontraron Hubs con esa búsqueda.'}
                     </div>
                   ) : (
                     filteredScreens.map((screen) => {
@@ -1094,7 +1094,7 @@ export default function UsersPage() {
                     {assigningUser.screens?.length || 0}{' '}
                     {(assigningUser.screens?.length || 0) === 1
                       ? 'pantalla asignada'
-                      : 'pantallas asignadas'}
+                      : 'Hubs asignados'}
                   </span>
                   <div className="flex gap-2">
                     <button
@@ -1102,7 +1102,7 @@ export default function UsersPage() {
                       onClick={() => setAssignActiveTab('assign')}
                       className="px-3 py-1.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 transition-colors text-xs font-semibold flex items-center gap-1.5"
                     >
-                      <Monitor className="w-3.5 h-3.5" /> Asignar / Cambiar Pantallas
+                      <Monitor className="w-3.5 h-3.5" /> Asignar / Cambiar Hubs
                     </button>
                     <button
                       type="button"
@@ -1119,7 +1119,7 @@ export default function UsersPage() {
                     {assignScreenIds.length}{' '}
                     {assignScreenIds.length === 1
                       ? 'pantalla seleccionada'
-                      : 'pantallas seleccionadas'}
+                      : 'Hubs seleccionados'}
                   </span>
                   <div className="flex gap-2">
                     <button
@@ -1128,7 +1128,7 @@ export default function UsersPage() {
                       className="px-3 py-1.5 rounded-xl hover:bg-white/5 transition-colors text-xs text-slate-300"
                       disabled={assignSubmitting}
                     >
-                      Volver a Pantallas
+                      Volver a Hubs
                     </button>
                     <button
                       type="button"
@@ -1242,7 +1242,7 @@ export default function UsersPage() {
                     Planes por Pantalla
                   </label>
                   <div className="px-3 py-2 rounded-xl bg-white/[0.03] border border-white/10 text-[11px] text-slate-400 leading-snug">
-                    Cada pantalla de este cliente tiene su propio plan (se asigna en <strong>Pantallas</strong>). Aquí defines la fecha de cobro unificada.
+                    Cada pantalla de este cliente tiene su propio plan (se asigna en <strong>Hubs</strong>). Aquí defines la fecha de cobro unificada.
                   </div>
                 </div>
               </div>
@@ -1292,7 +1292,7 @@ export default function UsersPage() {
                     {!formData.isActive && (
                       <p className="text-[11px] text-amber-400/90 mt-1.5 flex items-center gap-1.5 bg-amber-500/10 p-2 rounded-lg border border-amber-500/20">
                         <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
-                        Las pantallas de este cliente se pausarán y no mostrarán videos ni juegos mientras esté inactivo.
+                        Las Hubs de este cliente se pausarán y no mostrarán videos ni juegos mientras esté inactivo.
                       </p>
                     )}
                   </div>
@@ -1397,20 +1397,20 @@ export default function UsersPage() {
                 </div>
               )}
 
-              {/* Selector de Pantallas Asignadas al crear o editar cliente */}
+              {/* Selector de Hubs Asignados al crear o editar cliente */}
               {formData.role === 'CLIENT' && (
                 <div className="pt-2 border-t border-white/5">
                   <label className="block text-xs font-medium uppercase tracking-wider text-slate-300 mb-2 flex items-center justify-between">
-                    <span>Pantallas Asignadas ({formData.screenIds.length})</span>
+                    <span>Hubs Asignados ({formData.screenIds.length})</span>
                     <span className="text-[11px] text-muted-foreground font-normal lowercase">
-                      selecciona las pantallas para este cliente
+                      selecciona los Hubs para este cliente
                     </span>
                   </label>
 
                   <div className="max-h-40 overflow-y-auto space-y-1.5 p-2 rounded-xl bg-black/30 border border-slate-700/60">
                     {allScreens.length === 0 ? (
                       <p className="text-xs text-muted-foreground text-center py-2">
-                        No hay pantallas creadas en el sistema.
+                        No hay Hubs creadas en el sistema.
                       </p>
                     ) : (
                       allScreens.map((screen) => {

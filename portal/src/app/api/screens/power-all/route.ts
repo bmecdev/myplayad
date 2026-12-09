@@ -46,8 +46,8 @@ export async function POST(request: Request) {
           count: updated.count,
           message:
             action === 'POWER_ON'
-              ? `Se encendieron ${updated.count} pantallas del cliente seleccionado.`
-              : `Se apagaron / pusieron en reposo ${updated.count} pantallas del cliente seleccionado.`,
+              ? `Se encendieron ${updated.count} Hubs del cliente seleccionado.`
+              : `Se apagaron / pusieron en reposo ${updated.count} Hubs del cliente seleccionado.`,
         });
       }
 
@@ -67,12 +67,12 @@ export async function POST(request: Request) {
         count: updated.count,
         message:
           action === 'POWER_ON'
-            ? `Se emitió orden de encendido a todas las pantallas (${updated.count} pantallas).`
-            : `Se emitió orden de apagado a todas las pantallas (${updated.count} pantallas).`,
+            ? `Se emitió orden de encendido a todos los Hubs (${updated.count} Hubs).`
+            : `Se emitió orden de apagado a todos los Hubs (${updated.count} Hubs).`,
       });
     }
 
-    // 2. Cliente (Todas sus pantallas asignadas)
+    // 2. Cliente (Todas sus Hubs asignadas)
     const clientScreens = await prisma.screen.findMany({
       where: { userId: currentUser.id },
       select: { id: true, name: true },
@@ -80,7 +80,7 @@ export async function POST(request: Request) {
 
     if (clientScreens.length === 0) {
       return NextResponse.json(
-        { error: 'No tienes pantallas asignadas actualmente.' },
+        { error: 'No tienes Hubs asignados actualmente.' },
         { status: 400 }
       );
     }
@@ -104,11 +104,11 @@ export async function POST(request: Request) {
       count: clientScreens.length,
       message:
         action === 'POWER_ON'
-          ? `Se encendieron ${clientScreens.length} pantallas asignadas a tu cuenta.`
-          : `Se apagaron / pusieron en reposo ${clientScreens.length} pantallas asignadas a tu cuenta.`,
+          ? `Se encendieron ${clientScreens.length} Hubs asignados a tu cuenta.`
+          : `Se apagaron / pusieron en reposo ${clientScreens.length} Hubs asignados a tu cuenta.`,
     });
   } catch (error) {
     console.error('Error controlling all screens power:', error);
-    return NextResponse.json({ error: 'Error controlando energía de pantallas' }, { status: 500 });
+    return NextResponse.json({ error: 'Error controlando energía de Hubs' }, { status: 500 });
   }
 }

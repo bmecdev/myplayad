@@ -29,6 +29,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             allowRewards: true,
           },
         },
+        pendingPlan: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            monthlyPrice: true,
+            maxVideosPerScreen: true,
+            maxGames: true,
+            allowRewards: true,
+          },
+        },
         selectedGames: {
           select: {
             id: true,
@@ -57,18 +68,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     });
 
     if (!screen) {
-      return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
     }
 
-    // Si es CLIENT, solo puede acceder si la pantalla le fue asignada
+    // Si es CLIENT, solo puede acceder si el Hub le fue asignada
     if (currentUser.role === 'CLIENT' && screen.userId !== currentUser.id) {
       return NextResponse.json(
-        { error: 'Acceso denegado. No tienes permisos para gestionar esta pantalla.' },
+        { error: 'Acceso denegado. No tienes permisos para gestionar este Hub.' },
         { status: 403 }
       );
     }
 
-    // Videos asignados a esta pantalla vía programación
+    // Videos asignados a este Hub vía programación
     const videos = screen.schedules
       .filter(s => s.videoId && s.video)
       .map(s => s.video)
@@ -127,6 +138,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         user: screen.user,
         planId: screen.planId,
         plan: screen.plan,
+        pendingPlanId: screen.pendingPlanId,
+        pendingPlan: screen.pendingPlan,
         selectedGames: screen.selectedGames || [],
         hardwareType: screen.hardwareType || 'OWN',
         hardwareMonthlyPrice: screen.hardwareMonthlyPrice || 0,
@@ -187,7 +200,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     });
 
     if (!existingScreen) {
-      return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
     }
 
     // Verificar permisos
@@ -195,7 +208,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: 'Acceso denegado' }, { status: 403 });
     }
 
-    // Solo el Super Admin puede reasignar el cliente o el plan de la pantalla
+    // Solo el Super Admin puede reasignar el cliente o el plan del Hub
     const updatedUserId =
       currentUser.role === 'SUPER_ADMIN' && userId !== undefined
         ? (userId === 'none' || !userId ? null : userId)
@@ -237,6 +250,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
             : existingScreen.consoleId,
         userId: updatedUserId,
         planId: updatedPlanId,
+        ...(planChanged ? { pendingPlanId: null } : {}),
         hardwareType: updatedHardwareType,
         hardwareMonthlyPrice: updatedHardwarePrice,
         orientation:
@@ -303,10 +317,10 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    // Los administradores de clientes NO pueden borrar pantallas
+    // Los administradores de clientes NO pueden borrar Hubs
     if (currentUser.role !== 'SUPER_ADMIN') {
       return NextResponse.json(
-        { error: 'Acceso denegado. Solo el Super Administrador puede eliminar pantallas.' },
+        { error: 'Acceso denegado. Solo el Super Administrador puede eliminar Hubs.' },
         { status: 403 }
       );
     }

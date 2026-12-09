@@ -18,7 +18,7 @@ import {
   ExternalLink,
   HardDrive,
 } from 'lucide-react';
-import { calculateProratedPrice, formatCurrency, getHardwareLabel } from '@/lib/billing';
+import { calculateProratedPrice, formatCurrency, getHardwareLabel, getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
 
 type ScreenBillingItem = {
   id: string;
@@ -26,7 +26,8 @@ type ScreenBillingItem = {
   location?: string | null;
   createdAt?: string;
   planId?: string | null;
-  hardwareType?: 'OWN' | 'HUB' | 'KIOSK_MEDIUM' | string;
+  pendingPlanId?: string | null;
+  hardwareType?: 'OWN' | 'HUB' | 'KIOSK_MEDIUM' | 'KIOSK_LARGE' | string;
   hardwareMonthlyPrice?: number;
   plan?: {
     id: string;
@@ -36,6 +37,12 @@ type ScreenBillingItem = {
     maxVideosPerScreen?: number;
     maxGames?: number | null;
     allowRewards?: boolean;
+  } | null;
+  pendingPlan?: {
+    id: string;
+    name: string;
+    slug?: string;
+    monthlyPrice?: number;
   } | null;
 };
 
@@ -128,7 +135,7 @@ export default function BillingPage() {
     return screens.filter((s: any) => s.userId === targetClient.id);
   }, [targetClient, isSuperAdmin, screens]);
 
-  // Calcular desglose por pantalla (tarifa mensual + prorrateo si se creó dentro del ciclo actual)
+  // Calcular desglose por Hub (tarifa mensual + prorrateo si se creó dentro del ciclo actual)
   const billingRows = useMemo(() => {
     const startMs = targetClient?.planStartsAt ? new Date(targetClient.planStartsAt).getTime() : null;
     const endMs = targetClient?.planEndsAt ? new Date(targetClient.planEndsAt).getTime() : null;
@@ -289,7 +296,7 @@ export default function BillingPage() {
           </p>
         </div>
 
-        {/* Pantallas y Planes */}
+        {/* Hubs y Planes */}
         <div className="glass-card rounded-2xl p-6 border border-white/10">
           <div className="flex items-center justify-between text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">
             <span>Hubs Facturados</span>
@@ -316,7 +323,7 @@ export default function BillingPage() {
                 </span>
               ))
             ) : (
-              <span className="text-xs text-slate-500">Sin pantallas asignadas</span>
+              <span className="text-xs text-slate-500">Sin Hubs asignados</span>
             )}
           </div>
         </div>
@@ -372,7 +379,7 @@ export default function BillingPage() {
 
         {billingRows.length === 0 ? (
           <div className="p-10 text-center text-muted-foreground text-sm">
-            No hay pantallas registradas para esta cuenta.
+            No hay Hubs registrados para esta cuenta.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -395,9 +402,16 @@ export default function BillingPage() {
                     <td className="py-4 px-6">
                       <Link
                         href={`/screens/${screen.id}`}
-                        className="font-semibold text-white hover:text-emerald-400 transition-colors inline-flex items-center gap-1.5"
+                        className="font-semibold text-white hover:text-emerald-400 transition-colors inline-flex flex-wrap items-center gap-2"
                       >
-                        {screen.name}
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-md border font-bold uppercase tracking-wider ${getHardwarePrefixClasses(
+                            screen.hardwareType
+                          )}`}
+                        >
+                          {getHardwareShortPrefix(screen.hardwareType)}
+                        </span>
+                        <span>{screen.name}</span>
                         <ExternalLink className="w-3.5 h-3.5 opacity-60" />
                       </Link>
                       {screen.location && (
@@ -415,6 +429,11 @@ export default function BillingPage() {
                           <div className="text-[11px] text-slate-400 font-mono mt-1">
                             {formatCurrency(planPrice)}/mes
                           </div>
+                          {screen.pendingPlan && (
+                            <div className="text-[11px] text-amber-300 mt-1 font-medium">
+                              → Próximo corte: {screen.pendingPlan.name} ({formatCurrency(screen.pendingPlan.monthlyPrice || 0)}/mes)
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/25 text-xs">
@@ -520,7 +539,7 @@ export default function BillingPage() {
             ¿Cómo funciona el cobro unificado y el prorrateo?
           </div>
           <p className="text-slate-400 leading-relaxed">
-            Todas tus pantallas se consolidan en un único pago mensual con la misma fecha de corte. Si agregas una nueva pantalla en medio del mes, solo se cobra la fracción proporcional a los días restantes hasta tu fecha de corte (regla de 3), y a partir del siguiente mes entra con su tarifa mensual normal.
+            Todas tus Hubs se consolidan en un único pago mensual con la misma fecha de corte. Si agregas una nuevo Hub en medio del mes, solo se cobra la fracción proporcional a los días restantes hasta tu fecha de corte (regla de 3), y a partir del siguiente mes entra con su tarifa mensual normal.
           </p>
         </div>
       </div>

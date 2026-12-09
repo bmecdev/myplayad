@@ -145,7 +145,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       updateData.password = hashPassword(String(password).trim());
     }
 
-    // Si se enviaron screenIds, actualizar la asignación de pantallas del cliente
+    // Si se enviaron screenIds, actualizar la asignación de Hubs del cliente
     if (Array.isArray(screenIds)) {
       await prisma.screen.updateMany({
         where: {
@@ -197,12 +197,12 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       },
     });
 
-    // Si cambió el plan del usuario, desactivar juegos que ya no estén habilitados en sus pantallas
+    // Si cambió el plan del usuario, desactivar juegos que ya no estén habilitados en sus Hubs
     if (planId !== undefined) {
       await syncUserScreenGames(id);
     }
 
-    // Notificar por MQTT a las pantallas vinculadas para que sincronicen en tiempo real su estado
+    // Notificar por MQTT a los Hubs vinculadas para que sincronicen en tiempo real su estado
     try {
       const affectedScreens = await prisma.screen.findMany({
         where: { userId: id },
@@ -212,7 +212,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         publishSyncEvent(scr.id);
       }
     } catch (e) {
-      console.warn('Error publicando sync de pantallas para usuario:', e);
+      console.warn('Error publicando sync de Hubs para usuario:', e);
     }
 
     return NextResponse.json(updated);
@@ -244,7 +244,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       );
     }
 
-    // Desvincular pantallas asignadas antes de eliminar
+    // Desvincular Hubs asignados antes de eliminar
     await prisma.screen.updateMany({
       where: { userId: id },
       data: { userId: null },

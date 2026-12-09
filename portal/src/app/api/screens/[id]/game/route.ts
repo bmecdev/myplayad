@@ -26,7 +26,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: 'Missing gameId' }, { status: 400 });
     }
 
-    // 1. Verificar existencia de la pantalla y su plan
+    // 1. Verificar existencia del Hub y su plan
     const screen = await prisma.screen.findUnique({
       where: { id: screenId },
       include: {
@@ -36,13 +36,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
 
     if (!screen) {
-      return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
     }
 
-    // 2. Si es CLIENT, validar pertenencia de la pantalla
+    // 2. Si es CLIENT, validar pertenencia del Hub
     if (currentUser.role === 'CLIENT' && screen.userId !== currentUser.id) {
       return NextResponse.json(
-        { error: 'Acceso denegado. No tienes permisos para gestionar esta pantalla.' },
+        { error: 'Acceso denegado. No tienes permisos para gestionar este Hub.' },
         { status: 403 }
       );
     }
@@ -70,7 +70,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         return NextResponse.json(
           {
             error:
-              `El plan de esta pantalla (${screen.plan.name}) no incluye el módulo de Premios y Leads. Contacta al administrador para habilitarlo.`,
+              `El plan de este Hub (${screen.plan.name}) no incluye el módulo de Premios y Leads. Contacta al administrador para habilitarlo.`,
           },
           { status: 403 }
         );
@@ -78,7 +78,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     const now = new Date();
-    // Desactivar juegos activos previamente en esta pantalla
+    // Desactivar juegos activos previamente en este Hub
     await prisma.schedule.updateMany({
       where: {
         screenId,
@@ -133,12 +133,12 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     });
 
     if (!screen) {
-      return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
     }
 
     if (currentUser.role === 'CLIENT' && screen.userId !== currentUser.id) {
       return NextResponse.json(
-        { error: 'Acceso denegado. No tienes permisos para gestionar esta pantalla.' },
+        { error: 'Acceso denegado. No tienes permisos para gestionar este Hub.' },
         { status: 403 }
       );
     }
@@ -186,12 +186,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     });
 
     if (!screen) {
-      return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
     }
 
     if (currentUser.role === 'CLIENT' && screen.userId !== currentUser.id) {
       return NextResponse.json(
-        { error: 'Acceso denegado. No tienes permisos para gestionar esta pantalla.' },
+        { error: 'Acceso denegado. No tienes permisos para gestionar este Hub.' },
         { status: 403 }
       );
     }
@@ -200,7 +200,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return NextResponse.json(
         {
           error:
-            `El plan de esta pantalla (${screen.plan?.name || 'Sin plan'}) no incluye el módulo de Premios y Leads.`,
+            `El plan de este Hub (${screen.plan?.name || 'Sin plan'}) no incluye el módulo de Premios y Leads.`,
         },
         { status: 403 }
       );
@@ -220,7 +220,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     if (!activeSchedule) {
       return NextResponse.json(
-        { error: 'No hay ningún juego activo en esta pantalla para configurar un premio.' },
+        { error: 'No hay ningún juego activo en este Hub para configurar un premio.' },
         { status: 404 }
       );
     }

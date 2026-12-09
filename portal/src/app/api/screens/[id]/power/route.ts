@@ -26,13 +26,13 @@ export async function POST(
     });
 
     if (!screen) {
-      return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
     }
 
-    // Verificar permisos: Cliente solo sobre sus pantallas
+    // Verificar permisos: Cliente solo sobre sus Hubs
     if (currentUser.role === 'CLIENT' && screen.userId !== currentUser.id) {
       return NextResponse.json(
-        { error: 'Acceso denegado. No tienes permisos para controlar la energía de esta pantalla.' },
+        { error: 'Acceso denegado. No tienes permisos para controlar la energía de este Hub.' },
         { status: 403 }
       );
     }

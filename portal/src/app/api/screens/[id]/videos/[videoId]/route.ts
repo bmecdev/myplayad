@@ -21,10 +21,10 @@ export async function DELETE(
     });
 
     if (!screen) {
-      return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
     }
 
-    // Si es CLIENT, solo puede gestionar sus propias pantallas
+    // Si es CLIENT, solo puede gestionar sus propias Hubs
     if (currentUser.role === 'CLIENT' && screen.userId !== currentUser.id) {
       return NextResponse.json(
         { error: 'Acceso denegado: Esta pantalla no pertenece a tu cuenta.' },
@@ -32,7 +32,7 @@ export async function DELETE(
       );
     }
 
-    // Desasignar el video de esta pantalla eliminando su programación
+    // Desasignar el video de este Hub eliminando su programación
     const result = await prisma.schedule.deleteMany({
       where: {
         screenId,
@@ -40,18 +40,18 @@ export async function DELETE(
       },
     });
 
-    // Notificar a la pantalla física para que actualice su rotación por MQTT de inmediato
+    // Notificar al Hub física para que actualice su rotación por MQTT de inmediato
     await publishSyncEvent(screenId);
 
     return NextResponse.json({
       success: true,
-      message: 'Video desasignado de la pantalla con éxito',
+      message: 'Video desasignado del Hub con éxito',
       count: result.count,
     });
   } catch (error: any) {
     console.error('Error desasignando video de pantalla:', error);
     return NextResponse.json(
-      { error: error.message || 'Error al desasignar video de la pantalla' },
+      { error: error.message || 'Error al desasignar video del Hub' },
       { status: 500 }
     );
   }

@@ -8,7 +8,7 @@ export type ProrationResult = {
 };
 
 /**
- * Calcula el precio proporcional por regla de 3 cuando se agrega una pantalla
+ * Calcula el precio proporcional por regla de 3 cuando se agrega un Hub
  * en medio del ciclo de facturación mensual de un cliente.
  *
  * Fórmula: precioProrrateado = precioMensual * (díasRestantes / díasTotalesDelCiclo)
@@ -94,4 +94,20 @@ export function getHardwareLabel(value?: string | null): string {
   if (value === 'KIOSK_MEDIUM') return 'Kiosco Mediano en Arriendo';
   if (value === 'KIOSK_LARGE') return 'Kiosco Grande en Arriendo';
   return 'Equipo Propio';
+}
+
+export function getHardwareShortPrefix(value?: string | null): string {
+  if (value === 'KIOSK_LARGE') return 'Kiosco Grande';
+  if (value === 'KIOSK_MEDIUM') return 'Kiosco Mediano';
+  return 'Hub';
+}
+
+export function getHardwarePrefixClasses(value?: string | null): string {
+  if (value === 'KIOSK_LARGE') {
+    return 'bg-blue-500/15 text-blue-300 border-blue-500/30';
+  }
+  if (value === 'KIOSK_MEDIUM') {
+    return 'bg-purple-500/15 text-purple-300 border-purple-500/30';
+  }
+  return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
 }

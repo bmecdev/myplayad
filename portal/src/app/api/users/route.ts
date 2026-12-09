@@ -218,7 +218,7 @@ export async function POST(request: Request) {
       },
     });
 
-    // Si se enviaron pantallas a asignar inicialmente
+    // Si se enviaron Hubs a asignar inicialmente
     if (Array.isArray(screenIds) && screenIds.length > 0) {
       await prisma.screen.updateMany({
         where: { id: { in: screenIds } },

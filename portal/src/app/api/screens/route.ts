@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
 import { calculateProratedPrice, normalizeHardwareType } from '@/lib/billing';
+import { applyDuePendingPlansForUser } from '@/lib/gameQuota';
 
 export async function GET(request: Request) {
   try {
@@ -14,6 +15,9 @@ export async function GET(request: Request) {
     const userIdFilter = searchParams.get('userId');
 
     const isClient = currentUser.role === 'CLIENT';
+    if (isClient) {
+      await applyDuePendingPlansForUser(currentUser.id).catch(() => {});
+    }
 
     let whereClause: any = undefined;
     if (isClient) {
@@ -31,6 +35,17 @@ export async function GET(request: Request) {
       orderBy: { createdAt: 'desc' },
       include: {
         plan: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            monthlyPrice: true,
+            maxVideosPerScreen: true,
+            maxGames: true,
+            allowRewards: true,
+          },
+        },
+        pendingPlan: {
           select: {
             id: true,
             name: true,
@@ -87,10 +102,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    // Los administradores de clientes NO pueden crear pantallas
+    // Los administradores de clientes NO pueden crear Hubs
     if (currentUser.role !== 'SUPER_ADMIN') {
       return NextResponse.json(
-        { error: 'Acceso denegado. Solo el Super Administrador puede crear nuevas pantallas.' },
+        { error: 'Acceso denegado. Solo el Super Administrador puede crear nuevos Hubs.' },
         { status: 403 }
       );
     }

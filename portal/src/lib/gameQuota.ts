@@ -5,7 +5,7 @@ import { publishSyncEvent } from '@/lib/mqttPublisher';
  * Sincroniza la selección de juegos y el juego activo de una PANTALLA específica
  * cuando cambia su plan, se reduce el cupo maxGames de su plan o se quita un juego.
  * Desactiva automáticamente cualquier Schedule de juego que ya no esté permitido
- * en esa pantalla y notifica por MQTT.
+ * en ese Hub y notifica por MQTT.
  */
 export async function syncScreenGames(
   screenId: string
@@ -83,7 +83,7 @@ export async function syncScreenGames(
 }
 
 /**
- * Sincroniza todas las pantallas de un cliente.
+ * Sincroniza todos los Hubs de un cliente.
  */
 export async function syncUserScreenGames(
   userId: string
@@ -106,4 +106,42 @@ export async function syncUserScreenGames(
     disabledSchedules,
     affectedScreens: Array.from(new Set(affectedScreens)),
   };
+}
+
+/**
+ * Aplica los cambios de plan programados (pendingPlanId -> planId) de un cliente
+ * cuando su fecha de corte ya llegó (planEndsAt <= now) o al renovar ciclo.
+ */
+export async function applyDuePendingPlansForUser(userId: string, forceApply = false): Promise<number> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      planEndsAt: true,
+      screens: {
+        where: { pendingPlanId: { not: null } },
+        select: { id: true, pendingPlanId: true },
+      },
+    },
+  });
+
+  if (!user || user.screens.length === 0) return 0;
+
+  const now = new Date();
+  const isDue = forceApply || (user.planEndsAt !== null && user.planEndsAt <= now);
+  if (!isDue) return 0;
+
+  for (const s of user.screens) {
+    if (!s.pendingPlanId) continue;
+    await prisma.screen.update({
+      where: { id: s.id },
+      data: {
+        planId: s.pendingPlanId,
+        pendingPlanId: null,
+      },
+    });
+    await syncScreenGames(s.id);
+  }
+
+  return user.screens.length;
 }

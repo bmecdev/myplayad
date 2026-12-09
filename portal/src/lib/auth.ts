@@ -161,7 +161,7 @@ export async function ensureSuperAdminAndDefaultPlans() {
       });
     }
 
-    // 3. Backfill idempotente: migrar pantallas sin planId para que hereden el plan legacy de su cliente
+    // 3. Backfill idempotente: migrar Hubs sin planId para que hereden el plan legacy de su cliente
     const legacyScreens = await prisma.screen.findMany({
       where: {
         planId: null,
@@ -219,6 +219,7 @@ export async function getCurrentUser() {
           orderBy: { createdAt: 'asc' },
           include: {
             plan: true,
+            pendingPlan: true,
             selectedGames: { select: { id: true, slug: true, name: true } },
           },
         },
@@ -253,6 +254,7 @@ export async function getUserFromApiRequest(req: { cookies: Partial<{ [key: stri
           orderBy: { createdAt: 'asc' },
           include: {
             plan: true,
+            pendingPlan: true,
             selectedGames: { select: { id: true, slug: true, name: true } },
           },
         },

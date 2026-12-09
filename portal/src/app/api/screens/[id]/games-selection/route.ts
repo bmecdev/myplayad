@@ -24,11 +24,11 @@ export async function POST(
     });
 
     if (!screen) {
-      return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
     }
 
     if (currentUser.role === 'CLIENT' && screen.userId !== currentUser.id) {
-      return NextResponse.json({ error: 'Acceso denegado a esta pantalla' }, { status: 403 });
+      return NextResponse.json({ error: 'Acceso denegado a este Hub' }, { status: 403 });
     }
 
     if (!screen.plan) {
@@ -118,7 +118,7 @@ export async function POST(
   } catch (error) {
     console.error('Error updating screen game selection:', error);
     return NextResponse.json(
-      { error: 'Error al actualizar la selección de juegos de la pantalla' },
+      { error: 'Error al actualizar la selección de juegos del Hub' },
       { status: 500 }
     );
   }

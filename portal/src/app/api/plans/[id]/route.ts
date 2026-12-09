@@ -93,7 +93,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       },
     });
 
-    // Si cambió maxGames, sincronizar todas las pantallas que usan este plan
+    // Si cambió maxGames, sincronizar todos los Hubs que usan este plan
     if (maxGames !== undefined && updated.screens.length > 0) {
       await Promise.all(updated.screens.map((s) => syncScreenGames(s.id)));
     }
@@ -114,7 +114,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
 
     const { id } = await params;
 
-    // Desasociar pantallas y usuarios antes de borrar
+    // Desasociar Hubs y usuarios antes de borrar
     await prisma.screen.updateMany({
       where: { planId: id },
       data: { planId: null },

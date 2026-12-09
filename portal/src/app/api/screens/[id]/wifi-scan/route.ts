@@ -20,7 +20,7 @@ export async function POST(
     });
 
     if (!screen) {
-      return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
     }
 
     if (currentUser.role !== 'SUPER_ADMIN' && screen.userId !== currentUser.id) {

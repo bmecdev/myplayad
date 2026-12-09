@@ -4,7 +4,7 @@ import LayoutShell from '@/components/LayoutShell';
 
 export const metadata: Metadata = {
   title: 'MyPlayAd Portal',
-  description: 'Portal administrativo para pantallas interactivas.',
+  description: 'Portal administrativo para Hubs interactivas.',
 };
 
 export default function RootLayout({

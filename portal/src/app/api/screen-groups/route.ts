@@ -57,11 +57,11 @@ export async function GET(request: Request) {
     return NextResponse.json(groups);
   } catch (error) {
     console.error('Error fetching screen groups:', error);
-    return NextResponse.json({ error: 'Error al obtener grupos de pantallas' }, { status: 500 });
+    return NextResponse.json({ error: 'Error al obtener grupos de Hubs' }, { status: 500 });
   }
 }
 
-// POST /api/screen-groups -> Crear un nuevo grupo de pantallas
+// POST /api/screen-groups -> Crear un nuevo grupo de Hubs
 export async function POST(request: Request) {
   try {
     const currentUser = await getCurrentUser();
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
     const isSuperAdmin = currentUser.role === 'SUPER_ADMIN';
     const ownerId = isSuperAdmin && userId ? userId : currentUser.id;
 
-    // Validar que todas las pantallas seleccionadas pertenezcan al dueño del grupo (multi-tenant)
+    // Validar que todos los Hubs seleccionadas pertenezcan al dueño del grupo (multi-tenant)
     const validScreenIds: string[] = [];
     if (Array.isArray(screenIds) && screenIds.length > 0) {
       const ownedScreens = await prisma.screen.findMany({
@@ -97,7 +97,7 @@ export async function POST(request: Request) {
 
       if (ownedScreens.length !== screenIds.length) {
         return NextResponse.json(
-          { error: 'Algunas pantallas seleccionadas no pertenecen al cliente propietario del grupo.' },
+          { error: 'Algunas Hubs seleccionados no pertenecen al cliente propietario del grupo.' },
           { status: 403 }
         );
       }
@@ -131,6 +131,6 @@ export async function POST(request: Request) {
     return NextResponse.json(group, { status: 201 });
   } catch (error) {
     console.error('Error creating screen group:', error);
-    return NextResponse.json({ error: 'Error al crear grupo de pantallas' }, { status: 500 });
+    return NextResponse.json({ error: 'Error al crear grupo de Hubs' }, { status: 500 });
   }
 }

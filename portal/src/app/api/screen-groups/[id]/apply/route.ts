@@ -4,7 +4,7 @@ import { getCurrentUser } from '@/lib/auth';
 import { publishSyncEvent } from '@/lib/mqttPublisher';
 
 // POST /api/screen-groups/[id]/apply
-// Aplica masivamente GAME, REWARD o VIDEOS a todas las pantallas del grupo
+// Aplica masivamente GAME, REWARD o VIDEOS a todos los Hubs del grupo
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const currentUser = await getCurrentUser();
@@ -43,7 +43,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     if (group.screens.length === 0) {
       return NextResponse.json(
-        { error: 'Este grupo no tiene pantallas asociadas. Agrega al menos una pantalla primero.' },
+        { error: 'Este grupo no tiene Hubs asociadas. Agrega al menos un Hub primero.' },
         { status: 400 }
       );
     }
@@ -68,7 +68,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         rewardExpireMinutes,
       } = body;
 
-      // Quitar juego de todas las pantallas del grupo
+      // Quitar juego de todos los Hubs del grupo
       if (!gameId) {
         await prisma.schedule.updateMany({
           where: {
@@ -81,12 +81,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         await Promise.all(screenIds.map((sid) => publishSyncEvent(sid)));
         return NextResponse.json({
           success: true,
-          message: `Juego removido de ${screenIds.length} pantalla(s) del grupo "${group.name}".`,
+          message: `Juego removido de ${screenIds.length} Hub(s) del grupo "${group.name}".`,
           affectedScreens: screenIds.length,
         });
       }
 
-      // Validar permisos por cada pantalla del grupo si es CLIENT
+      // Validar permisos por cada Hub del grupo si es CLIENT
       if (currentUser.role === 'CLIENT') {
         for (const s of group.screens) {
           if (!s.plan) {
@@ -100,7 +100,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             if (!allowedIds.includes(gameId)) {
               return NextResponse.json(
                 {
-                  error: `Este juego no está activado en la pantalla "${s.name}". Actívalo primero en "Juegos".`,
+                  error: `Este juego no está activado en el Hub "${s.name}". Actívalo primero en "Juegos".`,
                 },
                 { status: 403 }
               );
@@ -108,14 +108,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           }
           if (Boolean(rewardEnabled) && !s.plan.allowRewards) {
             return NextResponse.json(
-              { error: `El plan de la pantalla "${s.name}" (${s.plan.name}) no incluye Premios y Leads.` },
+              { error: `El plan del Hub "${s.name}" (${s.plan.name}) no incluye Premios y Leads.` },
               { status: 403 }
             );
           }
         }
       }
 
-      // Desactivar juegos activos previos en las pantallas del grupo
+      // Desactivar juegos activos previos en los Hubs del grupo
       await prisma.schedule.updateMany({
         where: {
           screenId: { in: screenIds },
@@ -150,7 +150,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
       return NextResponse.json({
         success: true,
-        message: `Juego aplicado a ${screenIds.length} pantalla(s) del grupo "${group.name}".`,
+        message: `Juego aplicado a ${screenIds.length} Hub(s) del grupo "${group.name}".`,
         affectedScreens: screenIds.length,
       });
     }
@@ -165,7 +165,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         const blocked = group.screens.find((s) => !s.plan || !s.plan.allowRewards);
         if (blocked) {
           return NextResponse.json(
-            { error: `El plan de la pantalla "${blocked.name}" no incluye el módulo de Premios y Leads.` },
+            { error: `El plan del Hub "${blocked.name}" no incluye el módulo de Premios y Leads.` },
             { status: 403 }
           );
         }
@@ -193,7 +193,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         return NextResponse.json(
           {
             error:
-              'Ninguna pantalla de este grupo tiene un juego activo actualmente. Asigna primero un juego al grupo.',
+              'Ningun Hub de este grupo tiene un juego activo actualmente. Asigna primero un juego al grupo.',
           },
           { status: 400 }
         );
@@ -218,8 +218,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({
         success: true,
         message: Boolean(rewardEnabled)
-          ? `Premio "${String(rewardTitle).trim()}" aplicado a ${affectedIds.length} pantalla(s) con juego activo.`
-          : `Premio desactivado en ${affectedIds.length} pantalla(s) del grupo "${group.name}".`,
+          ? `Premio "${String(rewardTitle).trim()}" aplicado a ${affectedIds.length} Hub(s) con juego activo.`
+          : `Premio desactivado en ${affectedIds.length} Hub(s) del grupo "${group.name}".`,
         affectedScreens: affectedIds.length,
       });
     }
@@ -265,7 +265,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           if (videoIds.length > maxForScreen) {
             return NextResponse.json(
               {
-                error: `Has seleccionado ${videoIds.length} videos, pero la pantalla "${s.name}" (${s.plan?.name || 'Estándar'}) permite máximo ${maxForScreen} videos.`,
+                error: `Has seleccionado ${videoIds.length} videos, pero el Hub "${s.name}" (${s.plan?.name || 'Estándar'}) permite máximo ${maxForScreen} videos.`,
               },
               { status: 403 }
             );
@@ -323,8 +323,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         success: true,
         message:
           applyMode === 'REPLACE'
-            ? `Lista de videos reemplazada (${videoIds.length} video(s)) en ${screenIds.length} pantalla(s) del grupo "${group.name}".`
-            : `${videoIds.length} video(s) agregados a ${screenIds.length} pantalla(s) del grupo "${group.name}".`,
+            ? `Lista de videos reemplazada (${videoIds.length} video(s)) en ${screenIds.length} Hub(s) del grupo "${group.name}".`
+            : `${videoIds.length} video(s) agregados a ${screenIds.length} Hub(s) del grupo "${group.name}".`,
         affectedScreens: screenIds.length,
       });
     }

@@ -220,7 +220,7 @@ export default function ScreenGroupsSection({
         type: 'success',
         message: editingGroup
           ? `Grupo "${data.name}" actualizado.`
-          : `Grupo "${data.name}" creado con ${data.screens?.length || 0} pantalla(s).`,
+          : `Grupo "${data.name}" creado con ${data.screens?.length || 0} Hub(s).`,
       });
     } catch (err: any) {
       setFeedback({ type: 'error', message: err.message || 'Error de conexión' });
@@ -230,7 +230,7 @@ export default function ScreenGroupsSection({
   };
 
   const handleDeleteGroup = async (group: ScreenGroupItem) => {
-    if (!confirm(`¿Eliminar el grupo "${group.name}"?\n\nLas pantallas NO se eliminarán, solo la agrupación.`)) return;
+    if (!confirm(`¿Eliminar el grupo "${group.name}"?\n\nLas Hubs NO se eliminarán, solo la agrupación.`)) return;
     try {
       const res = await fetch(`/api/screen-groups/${group.id}`, { method: 'DELETE' });
       if (res.ok) {
@@ -327,10 +327,10 @@ export default function ScreenGroupsSection({
         <div>
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
             <FolderKanban className="w-5 h-5 text-cyan-400" />
-            Grupos de Pantallas ({groups.length})
+            Grupos de Hubs ({groups.length})
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Agrupa tus pantallas (ej. por sede o zona) para asignarles el mismo juego, videos o premio en un solo paso.
+            Agrupa tus Hubs (ej. por sede o zona) para asignarles el mismo juego, videos o premio en un solo paso.
           </p>
         </div>
         <button
@@ -372,7 +372,7 @@ export default function ScreenGroupsSection({
         <div className="text-xs text-muted-foreground py-4">Cargando grupos...</div>
       ) : groups.length === 0 ? (
         <div className="glass-card rounded-2xl p-5 border border-dashed border-white/10 text-center text-sm text-muted-foreground">
-          Aún no tienes grupos creados. Crea un grupo para asignar juegos, videos o premios a varias pantallas a la vez.
+          Aún no tienes grupos creados. Crea un grupo para asignar juegos, videos o premios a varias Hubs a la vez.
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -421,10 +421,10 @@ export default function ScreenGroupsSection({
                     </div>
                   </div>
 
-                  {/* Pantallas del grupo */}
+                  {/* Hubs del grupo */}
                   <div className="flex flex-wrap gap-1.5">
                     {group.screens.length === 0 ? (
-                      <span className="text-xs text-amber-400/80 italic">Sin pantallas asignadas</span>
+                      <span className="text-xs text-amber-400/80 italic">Sin Hubs asignados</span>
                     ) : (
                       group.screens.map((s) => (
                         <span
@@ -470,7 +470,7 @@ export default function ScreenGroupsSection({
           <div className="glass rounded-2xl w-full max-w-lg p-6 shadow-2xl border border-white/10 max-h-[90vh] flex flex-col">
             <h3 className="text-xl font-bold mb-4 flex items-center gap-2 text-cyan-400">
               <FolderKanban className="w-5 h-5" />
-              {editingGroup ? 'Editar Grupo de Pantallas' : 'Nuevo Grupo de Pantallas'}
+              {editingGroup ? 'Editar Grupo de Hubs' : 'Nuevo Grupo de Hubs'}
             </h3>
 
             <form onSubmit={handleSaveGroup} className="space-y-4 overflow-y-auto flex-1 pr-1">
@@ -515,7 +515,7 @@ export default function ScreenGroupsSection({
                 </label>
                 <input
                   type="text"
-                  placeholder="Ej: Pantallas ubicadas en zona de comidas"
+                  placeholder="Ej: Hubs ubicadas en zona de comidas"
                   value={groupForm.description}
                   onChange={(e) => setGroupForm({ ...groupForm, description: e.target.value })}
                   className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-cyan-400"
@@ -524,11 +524,11 @@ export default function ScreenGroupsSection({
 
               <div>
                 <label className="block text-xs font-medium uppercase text-slate-300 mb-2">
-                  Pantallas en este Grupo ({groupForm.screenIds.length}/{screensForGroupForm.length})
+                  Hubs en este Grupo ({groupForm.screenIds.length}/{screensForGroupForm.length})
                 </label>
                 {screensForGroupForm.length === 0 ? (
                   <p className="text-xs text-amber-400/80 italic">
-                    No hay pantallas disponibles para este cliente.
+                    No hay Hubs disponibles para este cliente.
                   </p>
                 ) : (
                   <div className="space-y-1.5 max-h-48 overflow-y-auto p-2 bg-black/30 rounded-xl border border-white/5">
@@ -587,7 +587,7 @@ export default function ScreenGroupsSection({
               {actionType === 'VIDEOS' && <><Film className="w-5 h-5 text-purple-400" /> Asignar Videos al Grupo</>}
             </h3>
             <p className="text-xs text-muted-foreground mb-4">
-              Grupo: <strong className="text-cyan-300">{actionGroup.name}</strong> ({actionGroup.screens.length} pantalla(s))
+              Grupo: <strong className="text-cyan-300">{actionGroup.name}</strong> ({actionGroup.screens.length} Hub(s))
             </p>
 
             <form onSubmit={(e) => handleApplyAction(e, false)} className="space-y-4 overflow-y-auto flex-1 pr-1">
@@ -703,7 +703,7 @@ export default function ScreenGroupsSection({
                     <div>
                       <span className="text-sm font-bold text-amber-400 block">Habilitar Premio en el Grupo</span>
                       <span className="text-xs text-muted-foreground">
-                        Se aplicará a todas las pantallas del grupo que tengan juego activo.
+                        Se aplicará a todos los Hubs del grupo que tengan juego activo.
                       </span>
                     </div>
                     <input

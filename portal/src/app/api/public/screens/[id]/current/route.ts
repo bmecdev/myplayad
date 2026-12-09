@@ -19,7 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const { id: screenId } = await params;
     const now = new Date();
 
-    // Consultar estado de la pantalla y de su cliente propietario
+    // Consultar estado del Hub y de su cliente propietario
     const screen = await prisma.screen.findUnique({
       where: { id: screenId },
       include: {
@@ -48,7 +48,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     });
 
     // 1. Si el cliente propietario está inactivo o su plan no está vigente,
-    // la pantalla NO reproduce ni videos ni juegos (entra en standby suspendido)
+    // el Hub NO reproduce ni videos ni juegos (entra en standby suspendido)
     if (screen?.user) {
       const isClientInactive = screen.user.isActive === false;
       const isPlanExpired = screen.user.planEndsAt ? new Date(screen.user.planEndsAt) < now : false;

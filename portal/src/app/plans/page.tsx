@@ -222,7 +222,7 @@ export default function PlansPage() {
                 <div className="flex flex-wrap items-center gap-2 mb-4">
                   <span className="text-xs px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-300 border border-blue-500/20 font-medium flex items-center gap-1.5">
                     <Film className="w-3.5 h-3.5 text-blue-400" />
-                    {plan.maxVideosPerScreen ?? 15} videos por pantalla
+                    {plan.maxVideosPerScreen ?? 15} videos por Hub
                   </span>
                   <span
                     className={`text-xs px-2.5 py-1 rounded-lg border font-medium flex items-center gap-1.5 ${
@@ -335,13 +335,13 @@ export default function PlansPage() {
                   <DollarSign className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-1">
-                  Se usa para calcular el cobro mensual total del cliente y el prorrateo por regla de 3 al agregar pantallas a mitad de mes.
+                  Se usa para calcular el cobro mensual total del cliente y el prorrateo por regla de 3 al agregar Hubs a mitad de mes.
                 </p>
               </div>
 
               <div>
                 <label className="block text-xs font-medium uppercase tracking-wider text-slate-300 mb-1">
-                  Máximo de Videos por Pantalla
+                  Máximo de Videos por Hub
                 </label>
                 <div className="relative">
                   <input
@@ -360,7 +360,7 @@ export default function PlansPage() {
                   <Film className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-1">
-                  Cantidad máxima de videos en rotación que cada pantalla de este plan puede tener asignada.
+                  Cantidad máxima de videos en rotación que cada Hub de este plan puede tener asignada.
                 </p>
               </div>
 

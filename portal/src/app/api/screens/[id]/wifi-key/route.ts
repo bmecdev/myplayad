@@ -23,12 +23,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     });
 
     if (!screen) {
-      return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
     }
 
     if (currentUser.role === 'CLIENT' && screen.userId !== currentUser.id) {
       return NextResponse.json(
-        { error: 'Acceso denegado. No tienes permisos sobre esta pantalla.' },
+        { error: 'Acceso denegado. No tienes permisos sobre este Hub.' },
         { status: 403 }
       );
     }
@@ -69,12 +69,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
 
     if (!screen) {
-      return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
     }
 
     if (currentUser.role === 'CLIENT' && screen.userId !== currentUser.id) {
       return NextResponse.json(
-        { error: 'Acceso denegado. No tienes permisos sobre esta pantalla.' },
+        { error: 'Acceso denegado. No tienes permisos sobre este Hub.' },
         { status: 403 }
       );
     }

@@ -20,11 +20,13 @@ import {
   Monitor,
 } from 'lucide-react';
 import { ARCADE_GAMES_CATALOG, getGameUrl, getControllerUrl, CatalogGame } from '@/lib/gamesCatalog';
+import { getHardwareShortPrefix } from '@/lib/billing';
 
 type ClientScreenItem = {
   id: string;
   name: string;
   location?: string | null;
+  hardwareType?: string | null;
   planId?: string | null;
   plan?: {
     id: string;
@@ -194,7 +196,7 @@ export default function GamesPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setSelectionError(data.error || 'No se pudo actualizar la selección de juegos de esta pantalla.');
+        setSelectionError(data.error || 'No se pudo actualizar la selección de juegos de este Hub.');
         return;
       }
       await fetchData(activeScreen.id);
@@ -218,11 +220,11 @@ export default function GamesPage() {
             {isSuperAdmin
               ? 'Haz clic en cualquier juego para abrirlo y probarlo en vivo con teclado o móvil.'
               : !activeScreen
-              ? 'Aún no tienes pantallas asignadas a tu cuenta.'
+              ? 'Aún no tienes Hubs asignados a tu cuenta.'
               : isUnlimitedPlan
               ? `El plan de "${activeScreen.name}" (${activePlan?.name}) incluye acceso ilimitado a todos los juegos.`
               : hasPlan
-              ? `Elige hasta ${maxGames} juego(s) para la pantalla "${activeScreen.name}" (${activePlan?.name}).`
+              ? `Elige hasta ${maxGames} juego(s) paral Hub "${activeScreen.name}" (${activePlan?.name}).`
               : `La pantalla "${activeScreen.name}" aún no tiene un plan asignado. Contacta al administrador.`}
           </p>
         </div>
@@ -282,6 +284,9 @@ export default function GamesPage() {
                       : 'bg-black/30 border-white/10 text-slate-300 hover:bg-white/5'
                   }`}
                 >
+                  <span className="text-[10px] uppercase font-bold opacity-80">
+                    [{getHardwareShortPrefix(scr.hardwareType)}]
+                  </span>
                   <span>{scr.name}</span>
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/40 text-slate-300">
                     {scr.plan ? scr.plan.name : 'Sin plan'}
@@ -581,7 +586,7 @@ export default function GamesPage() {
                   <span><strong>[Espacio / Enter]</strong> Iniciar / Acción</span>
                 </span>
                 <span className="hidden sm:flex items-center gap-1.5 text-gray-400">
-                  <span>Haz clic dentro de la pantalla para tomar el foco de teclado.</span>
+                  <span>Haz clic dentro del Hub para tomar el foco de teclado.</span>
                 </span>
               </div>
 

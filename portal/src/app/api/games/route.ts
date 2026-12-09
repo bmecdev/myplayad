@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     const showAll = url.searchParams.get('all') === 'true';
     const screenIdParam = url.searchParams.get('screenId');
 
-    // Resolver la pantalla objetivo (si se especifica screenId o la primera pantalla del cliente)
+    // Resolver el Hub objetivo (si se especifica screenId o la primera pantalla del cliente)
     const userScreens = currentUser.screens || [];
     const targetScreen = screenIdParam
       ? userScreens.find((s) => s.id === screenIdParam) || null
@@ -54,14 +54,14 @@ export async function GET(request: Request) {
     const isUnlimitedPlan = hasPlan && screenPlan?.maxGames === null;
     const selectedGameIds = new Set((targetScreen?.selectedGames || []).map((g) => g.id));
 
-    // Si es CLIENT y no solicita catálogo completo, devolver juegos activos de esa pantalla (o unión de sus pantallas si no pasó screenId)
+    // Si es CLIENT y no solicita catálogo completo, devolver juegos activos de ese Hub (o unión de sus Hubs si no pasó screenId)
     if (isClient && !showAll) {
       if (screenIdParam) {
         if (!hasPlan) return NextResponse.json([]);
         if (isUnlimitedPlan) return NextResponse.json(allGames);
         return NextResponse.json(allGames.filter((g) => selectedGameIds.has(g.id)));
       }
-      // Sin screenId: si alguna pantalla tiene plan ilimitado, devolver todos; si no, unión de selectedGames de todas sus pantallas
+      // Sin screenId: si algun Hub tiene plan ilimitado, devolver todos; si no, unión de selectedGames de todas sus Hubs
       const anyUnlimited = userScreens.some((s) => s.plan && s.plan.maxGames === null);
       if (anyUnlimited) return NextResponse.json(allGames);
       const unionIds = new Set<string>();

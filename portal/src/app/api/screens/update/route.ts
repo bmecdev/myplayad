@@ -30,12 +30,12 @@ export async function POST(request: Request) {
       const totalScreens = await prisma.screen.count();
       return NextResponse.json({
         success: true,
-        message: `Orden de actualización broadcast emitida para todas las pantallas del sistema (${totalScreens} pantallas).`,
+        message: `Orden de actualización broadcast emitida para todos los Hubs del sistema (${totalScreens} Hubs).`,
         count: totalScreens,
       });
     }
 
-    // 2. Caso Todas las Pantallas de un Cliente
+    // 2. Caso Todos los Hubs de un Cliente
     if (targetType === 'CLIENT_ALL') {
       const targetUserId = currentUser.role === 'SUPER_ADMIN' ? (userId || currentUser.id) : currentUser.id;
 
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
 
       if (clientScreens.length === 0) {
         return NextResponse.json(
-          { error: 'El cliente no tiene pantallas asignadas actualmente.' },
+          { error: 'El cliente no tiene Hubs asignados actualmente.' },
           { status: 400 }
         );
       }
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
 
       return NextResponse.json({
         success: true,
-        message: `Orden de actualización enviada a ${clientScreens.length} pantalla(s) del cliente.`,
+        message: `Orden de actualización enviada a ${clientScreens.length} Hub(s) del cliente.`,
         count: clientScreens.length,
       });
     }
@@ -76,13 +76,13 @@ export async function POST(request: Request) {
       });
 
       if (!screen) {
-        return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+        return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
       }
 
       // Si es cliente, verificar que le pertenezca
       if (currentUser.role === 'CLIENT' && screen.userId !== currentUser.id) {
         return NextResponse.json(
-          { error: 'Acceso denegado. No tienes permisos para actualizar esta pantalla.' },
+          { error: 'Acceso denegado. No tienes permisos para actualizar este Hub.' },
           { status: 403 }
         );
       }

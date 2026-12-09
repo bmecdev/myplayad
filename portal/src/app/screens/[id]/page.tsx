@@ -2,12 +2,12 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Monitor, ArrowLeft, Film, Gamepad2, Trash2, Upload, Loader2, CheckCircle2, AlertCircle, Calendar, RefreshCw, Power, RotateCw, Cpu, Copy, Check, Clock, Sun, Moon, Save, Unlink, Smartphone, Tv, Gift } from 'lucide-react';
+import { Monitor, ArrowLeft, Film, Gamepad2, Trash2, Upload, Loader2, CheckCircle2, AlertCircle, Calendar, RefreshCw, Power, RotateCw, Cpu, Copy, Check, Clock, Sun, Moon, Save, Unlink, Smartphone, Tv, Gift, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import UpdateModal from '@/components/UpdateModal';
 import WifiKeyCard, { WifiNetworkInfo } from '@/components/WifiKeyCard';
 import { getSuggestedScoresForSlug } from '@/lib/gamesCatalog';
-import { formatCurrency, getHardwareLabel } from '@/lib/billing';
+import { formatCurrency, getHardwareLabel, getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
 
 type Video = {
   id: string;
@@ -63,8 +63,18 @@ type ScreenDetail = {
     maxGames?: number | null;
     allowRewards?: boolean;
   } | null;
+  pendingPlanId?: string | null;
+  pendingPlan?: {
+    id: string;
+    name: string;
+    slug?: string;
+    monthlyPrice?: number;
+    maxVideosPerScreen?: number;
+    maxGames?: number | null;
+    allowRewards?: boolean;
+  } | null;
   selectedGames?: { id: string; name: string; slug: string }[];
-  hardwareType?: 'OWN' | 'HUB' | 'KIOSK_MEDIUM' | string;
+  hardwareType?: 'OWN' | 'HUB' | 'KIOSK_MEDIUM' | 'KIOSK_LARGE' | string;
   hardwareMonthlyPrice?: number;
 };
 
@@ -187,6 +197,18 @@ export default function ScreenDetailPage() {
   const [selectedHardwareType, setSelectedHardwareType] = useState<string>('OWN');
   const [selectedHardwarePrice, setSelectedHardwarePrice] = useState<number>(0);
 
+  // Modal Renombrar Hub (Cliente y Admin)
+  const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
+  const [renameName, setRenameName] = useState('');
+  const [renameLocation, setRenameLocation] = useState('');
+  const [renaming, setRenaming] = useState(false);
+
+  // Modal Cambio Programado de Plan (Cliente -> próxima fecha de corte)
+  const [isPlanChangeModalOpen, setIsPlanChangeModalOpen] = useState(false);
+  const [scheduledPlanId, setScheduledPlanId] = useState<string>('');
+  const [savingPlanChange, setSavingPlanChange] = useState(false);
+  const [planChangeMsg, setPlanChangeMsg] = useState<string | null>(null);
+
   // OTA Update Modal State
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
 
@@ -197,7 +219,7 @@ export default function ScreenDetailPage() {
   const [savingPowerSchedule, setSavingPowerSchedule] = useState(false);
   const [powerScheduleSuccess, setPowerScheduleSuccess] = useState(false);
 
-  // Screen Orientation State (Orientación de Pantalla)
+  // Screen Orientation State (Orientación del Hub)
   const [orientation, setOrientation] = useState<'PORTRAIT' | 'LANDSCAPE'>('PORTRAIT');
   const [savingOrientation, setSavingOrientation] = useState(false);
   const [orientationSuccess, setOrientationSuccess] = useState(false);
@@ -209,18 +231,16 @@ export default function ScreenDetailPage() {
         const meData = await meRes.json();
         setCurrentUser(meData.user);
         if (meData.user?.role === 'SUPER_ADMIN') {
-          const [usersRes, plansRes] = await Promise.all([
-            fetch('/api/users'),
-            fetch('/api/plans'),
-          ]);
+          const usersRes = await fetch('/api/users');
           if (usersRes.ok) {
             const usersData = await usersRes.json();
             setClientUsers(usersData);
           }
-          if (plansRes.ok) {
-            const plansData = await plansRes.json();
-            setAvailablePlans(plansData);
-          }
+        }
+        const plansRes = await fetch('/api/plans');
+        if (plansRes.ok) {
+          const plansData = await plansRes.json();
+          setAvailablePlans(plansData);
         }
       }
 
@@ -399,8 +419,8 @@ export default function ScreenDetailPage() {
     const isCurrentlyOff = screen.displayState === 'OFF';
     const action = isCurrentlyOff ? 'POWER_ON' : 'POWER_OFF';
     const promptMsg = isCurrentlyOff
-      ? `¿Deseas encender la pantalla "${screen.name}" (reactivar señal HDMI y encender TV por HDMI-CEC)?`
-      : `¿Deseas apagar / poner en reposo la pantalla "${screen.name}" (apagar señal HDMI y TV)?`;
+      ? `¿Deseas encender el Hub "${screen.name}" (reactivar señal HDMI y encender TV por HDMI-CEC)?`
+      : `¿Deseas apagar / poner en reposo el Hub "${screen.name}" (apagar señal HDMI y TV)?`;
 
     if (!confirm(promptMsg)) return;
 
@@ -423,7 +443,7 @@ export default function ScreenDetailPage() {
 
   const handleReboot = async () => {
     if (!screen) return;
-    if (!confirm(`¿Estás seguro de reiniciar el dispositivo de la pantalla "${screen.name}"?`)) return;
+    if (!confirm(`¿Estás seguro de reiniciar el dispositivo del Hub "${screen.name}"?`)) return;
 
     try {
       const res = await fetch(`/api/screens/${screen.id}/power`, {
@@ -439,7 +459,7 @@ export default function ScreenDetailPage() {
   };
 
   const handleRemoveGame = async () => {
-    if (confirm('¿Estás seguro de quitar el juego programado? La pantalla volverá a mostrar solo videos.')) {
+    if (confirm('¿Estás seguro de quitar el juego programado? El Hub volverá a mostrar solo videos.')) {
       await fetch(`/api/screens/${screenId}/game`, {
         method: 'DELETE'
       });
@@ -455,7 +475,7 @@ export default function ScreenDetailPage() {
   };
 
   const handleRemoveVideoFromScreen = async (videoId: string, videoTitle: string) => {
-    if (confirm(`¿Deseas desasignar el video "${videoTitle}" de esta pantalla?\n\nDejará de rotar en este televisor, pero seguirá disponible en tu biblioteca de videos.`)) {
+    if (confirm(`¿Deseas desasignar el video "${videoTitle}" de este Hub?\n\nDejará de rotar en este televisor, pero seguirá disponible en tu biblioteca de videos.`)) {
       try {
         const res = await fetch(`/api/screens/${screenId}/videos/${videoId}`, { method: 'DELETE' });
         const data = await res.json().catch(() => ({}));
@@ -554,11 +574,11 @@ export default function ScreenDetailPage() {
               }
               return true;
             }
-            // Si la pantalla pertenece a un cliente, SOLO mostrar videos de ese mismo cliente
+            // Si el Hub pertenece a un cliente, SOLO mostrar videos de ese mismo cliente
             if (screen?.userId) {
               return v.userId === screen.userId;
             }
-            // Si la pantalla no tiene cliente asignado, solo mostrar videos sin cliente (globales)
+            // Si el Hub no tiene cliente asignado, solo mostrar videos sin cliente (globales)
             return !v.userId;
           })
         );
@@ -573,7 +593,7 @@ export default function ScreenDetailPage() {
 
     const maxAllowed = screen?.plan?.maxVideosPerScreen ?? 15;
     if (currentUser?.role === 'CLIENT' && (videos.length + selectedVideoIds.length) > maxAllowed) {
-      alert(`No es posible asignar ${selectedVideoIds.length} videos. El plan de esta pantalla permite un máximo de ${maxAllowed} videos (actualmente ya tiene ${videos.length}).`);
+      alert(`No es posible asignar ${selectedVideoIds.length} videos. El plan de este Hub permite un máximo de ${maxAllowed} videos (actualmente ya tiene ${videos.length}).`);
       return;
     }
 
@@ -620,8 +640,29 @@ export default function ScreenDetailPage() {
           <ArrowLeft className="w-5 h-5" />
         </Link>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-            <Monitor className="w-8 h-8 text-primary" /> {screen.name}
+          <h1 className="text-3xl font-bold tracking-tight flex flex-wrap items-center gap-2.5">
+            <Monitor className="w-8 h-8 text-primary shrink-0" />
+            <span
+              className={`text-xs px-2.5 py-1 rounded-lg border font-bold uppercase tracking-wider ${getHardwarePrefixClasses(
+                screen.hardwareType
+              )}`}
+            >
+              {getHardwareShortPrefix(screen.hardwareType)}
+            </span>
+            <span>{screen.name}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setRenameName(screen.name || '');
+                setRenameLocation(screen.location || '');
+                setIsRenameModalOpen(true);
+              }}
+              className="text-xs px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+              title="Renombrar este Hub"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Renombrar</span>
+            </button>
           </h1>
           <div className="flex flex-wrap items-center gap-2 mt-1.5">
             <p className="text-muted-foreground text-sm">{screen.location}</p>
@@ -633,7 +674,7 @@ export default function ScreenDetailPage() {
                   setIsReassignModalOpen(true);
                 }}
                 className="text-xs px-2.5 py-0.5 rounded-full bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/20 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-                title="Cambiar cliente y plan asignados a esta pantalla"
+                title="Cambiar cliente y plan asignados a este Hub"
               >
                 <span>Cliente: {screen.user ? screen.user.name : 'Sin asignar'}</span>
                 <span className="text-[10px] bg-blue-500/20 px-1.5 py-0.2 rounded ml-0.5">Editar</span>
@@ -653,18 +694,33 @@ export default function ScreenDetailPage() {
                   setIsReassignModalOpen(true);
                 }}
                 className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-                title="Cambiar el plan o equipo en arriendo de esta pantalla"
+                title="Cambiar el plan o equipo en arriendo de este Hub"
               >
                 <span>Plan: {screen.plan ? screen.plan.name : 'Sin plan'}</span>
                 <span className="text-[10px] bg-emerald-500/20 px-1.5 py-0.2 rounded ml-0.5">Cambiar</span>
               </button>
-            ) : screen.plan ? (
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
-                Plan: {screen.plan.name}
-              </span>
             ) : (
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 font-medium">
-                Sin Plan Asignado
+              <button
+                type="button"
+                onClick={() => {
+                  setScheduledPlanId(screen.pendingPlanId || screen.planId || '');
+                  setPlanChangeMsg(null);
+                  setIsPlanChangeModalOpen(true);
+                }}
+                className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/25 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Programar cambio de plan para la próxima fecha de corte"
+              >
+                <span>Plan: {screen.plan ? screen.plan.name : 'Sin Plan'}</span>
+                <span className="text-[10px] bg-emerald-500/20 px-1.5 py-0.2 rounded ml-0.5">Cambiar</span>
+              </button>
+            )}
+
+            {screen.pendingPlan && (
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium">
+                → Cambia a {screen.pendingPlan.name}
+                {screen.user?.planEndsAt
+                  ? ` el ${new Date(screen.user.planEndsAt).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', timeZone: 'UTC' })}`
+                  : ' en el próximo corte'}
               </span>
             )}
 
@@ -749,7 +805,7 @@ export default function ScreenDetailPage() {
             <Link
               href={`/demo?screenId=${screen.id}`}
               className="text-xs px-2.5 py-0.5 rounded-full bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/20 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Lanzar esta pantalla en el navegador como Kiosco Virtual para PC o Smart TV"
+              title="Lanzar este Hub en el navegador como Kiosco Virtual para PC o Smart TV"
             >
               <Tv className="w-3 h-3 text-cyan-400" />
               <span>Kiosco Virtual</span>
@@ -787,12 +843,12 @@ export default function ScreenDetailPage() {
               }`}
               title={
                 screen.displayState === 'OFF'
-                  ? 'Pantalla en Reposo / Apagada. Clic para Encender TV'
-                  : 'Pantalla Encendida. Clic para Apagar TV (Standby HDMI-CEC)'
+                  ? 'Hub en Reposo / Apagada. Clic para Encender TV'
+                  : 'Hub Encendido. Clic para Apagar TV (Standby HDMI-CEC)'
               }
             >
               <Power className="w-3 h-3" />
-              <span>{screen.displayState === 'OFF' ? 'Pantalla en Reposo (Encender)' : 'Display Activo (Apagar)'}</span>
+              <span>{screen.displayState === 'OFF' ? 'Hub en Reposo (Encender)' : 'Display Activo (Apagar)'}</span>
             </button>
 
             <button
@@ -847,7 +903,7 @@ export default function ScreenDetailPage() {
                   </div>
                 </div>
                 <p className="text-sm text-gray-400">
-                  Esta pantalla mostrará este juego. Si hay videos, se mostrarán en la parte inferior o cuando el usuario no esté jugando.
+                  Este Hub mostrará este juego. Si hay videos, se mostrarán en la parte inferior o cuando el usuario no esté jugando.
                 </p>
                 <div className="pt-4 border-t border-white/5 flex flex-wrap gap-3">
                   {canUseRewards && (
@@ -885,7 +941,7 @@ export default function ScreenDetailPage() {
             ) : (
               <div className="text-center py-6">
                 <Gamepad2 className="w-12 h-12 text-muted-foreground mx-auto mb-3 opacity-30" />
-                <p className="text-muted-foreground mb-4">No hay ningún juego programado. La pantalla mostrará un ciclo de videos continuo.</p>
+                <p className="text-muted-foreground mb-4">No hay ningún juego programado. El Hub mostrará un ciclo de videos continuo.</p>
                 <div className="flex gap-3 justify-center">
                   <button 
                     onClick={() => setIsGameModalOpen(true)}
@@ -950,7 +1006,7 @@ export default function ScreenDetailPage() {
                 <div>
                   <p className="font-semibold text-sm text-slate-200">Control Automático Diario (HDMI-CEC)</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Enciende y apaga la pantalla automáticamente todos los días según el horario fijado.
+                    Enciende y apagal Hub automáticamente todos los días según el horario fijado.
                   </p>
                 </div>
                 <label className="relative inline-flex items-center cursor-pointer shrink-0">
@@ -1028,10 +1084,10 @@ export default function ScreenDetailPage() {
             </div>
           </div>
 
-          {/* Orientación y Disposición de Pantalla (Hot Rotate) */}
+          {/* Orientación y Disposición del Hub (Hot Rotate) */}
           <div className="mt-6 space-y-4">
             <h3 className="text-lg font-bold flex items-center gap-2 text-cyan-400">
-              <Tv className="w-5 h-5" /> Orientación y Disposición de Pantalla
+              <Tv className="w-5 h-5" /> Orientación y Disposición del Hub
             </h3>
 
             <div className="glass-card rounded-2xl p-5 border border-cyan-500/20 space-y-4">
@@ -1130,14 +1186,14 @@ export default function ScreenDetailPage() {
               {orientationSuccess && (
                 <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-xs flex items-center gap-2 animate-in fade-in">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>¡Orientación actualizada y comando MQTT enviado a la pantalla!</span>
+                  <span>¡Orientación actualizada y comando MQTT enviado al Hub!</span>
                 </div>
               )}
 
               {savingOrientation && (
                 <div className="flex items-center gap-2 text-xs text-slate-400">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-400" />
-                  <span>Aplicando rotación y sincronizando pantalla...</span>
+                  <span>Aplicando rotación y sincronizando Hub...</span>
                 </div>
               )}
             </div>
@@ -1162,7 +1218,7 @@ export default function ScreenDetailPage() {
           <div className="flex flex-wrap justify-between items-center gap-3">
             <div>
               <h2 className="text-xl font-bold flex items-center gap-2 text-purple-400">
-                <Film className="w-6 h-6" /> Videos de esta Pantalla
+                <Film className="w-6 h-6" /> Videos de este Hub
               </h2>
               {(() => {
                 const maxAllowed = screen.plan?.maxVideosPerScreen ?? 15;
@@ -1198,7 +1254,7 @@ export default function ScreenDetailPage() {
             {videos.length === 0 ? (
               <div className="text-center py-8 glass-card rounded-2xl border-dashed">
                 <Film className="w-10 h-10 text-muted-foreground mx-auto mb-3 opacity-30" />
-                <p className="text-sm text-muted-foreground">No hay videos asignados a esta pantalla.</p>
+                <p className="text-sm text-muted-foreground">No hay videos asignados a este Hub.</p>
               </div>
             ) : (
               videos.map(video => (
@@ -1215,7 +1271,7 @@ export default function ScreenDetailPage() {
                   <button 
                     onClick={() => handleRemoveVideoFromScreen(video.id, video.title)}
                     className="text-amber-400 hover:text-amber-300 px-3 py-1.5 rounded-lg hover:bg-amber-500/10 transition-colors opacity-90 sm:opacity-0 sm:group-hover:opacity-100 flex items-center gap-1.5 text-xs font-medium cursor-pointer border border-amber-500/20"
-                    title="Desasignar de esta pantalla"
+                    title="Desasignar de este Hub"
                   >
                     <Unlink className="w-3.5 h-3.5" />
                     <span>Desasignar</span>
@@ -1512,7 +1568,7 @@ export default function ScreenDetailPage() {
       {isVideoModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="glass rounded-2xl w-full max-w-md p-6 shadow-2xl border border-white/10">
-            <h2 className="text-2xl font-bold mb-4">Subir Video a Pantalla</h2>
+            <h2 className="text-2xl font-bold mb-4">Subir Video a este Hub</h2>
             <form onSubmit={handleUploadVideo} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Título</label>
@@ -1582,7 +1638,7 @@ export default function ScreenDetailPage() {
             <div className="overflow-y-auto flex-1 space-y-2 mb-4 pr-2">
               {allVideos.length === 0 ? (
                 <div className="text-center py-6 text-muted-foreground text-sm">
-                  <p>No hay videos disponibles para esta pantalla o todos ya están asignados.</p>
+                  <p>No hay videos disponibles para este Hub o todos ya están asignados.</p>
                 </div>
               ) : (
                 allVideos.map(video => (
@@ -1642,13 +1698,219 @@ export default function ScreenDetailPage() {
         </div>
       )}
 
-      {/* Modal Reasignar Cliente (Super Admin) */}
+      {/* Modal Renombrar Hub (Cliente y Super Admin) */}
+      {isRenameModalOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="glass rounded-2xl w-full max-w-md p-6 shadow-2xl border border-white/10">
+            <h2 className="text-xl font-bold mb-1 flex items-center gap-2">
+              <Pencil className="w-5 h-5 text-emerald-400" />
+              Renombrar Hub
+            </h2>
+            <p className="text-xs text-muted-foreground mb-4">
+              El prefijo <strong>{getHardwareShortPrefix(screen.hardwareType)}</strong> se mantiene automáticamente antes del nombre.
+            </p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!renameName.trim()) return;
+                setRenaming(true);
+                try {
+                  const res = await fetch(`/api/screens/${screen.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      name: renameName.trim(),
+                      location: renameLocation.trim(),
+                    }),
+                  });
+                  if (res.ok) {
+                    setIsRenameModalOpen(false);
+                    fetchScreenData();
+                  }
+                } finally {
+                  setRenaming(false);
+                }
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label className="block text-sm font-medium mb-1">Nombre del Hub</label>
+                <input
+                  required
+                  type="text"
+                  value={renameName}
+                  onChange={(e) => setRenameName(e.target.value)}
+                  placeholder="Ej: Entrada Principal"
+                  className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Ubicación</label>
+                <input
+                  type="text"
+                  value={renameLocation}
+                  onChange={(e) => setRenameLocation(e.target.value)}
+                  placeholder="Ej: Piso 1 - Caja"
+                  className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsRenameModalOpen(false)}
+                  className="px-4 py-2 rounded-xl hover:bg-white/5 text-sm"
+                  disabled={renaming}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={renaming || !renameName.trim()}
+                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-4 py-2 rounded-xl text-sm disabled:opacity-50 cursor-pointer"
+                >
+                  {renaming ? 'Guardando...' : 'Guardar Nombre'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Programar Cambio de Plan para la próxima fecha de corte (Cliente) */}
+      {isPlanChangeModalOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="glass rounded-2xl w-full max-w-lg p-6 shadow-2xl border border-emerald-500/25">
+            <h2 className="text-xl font-bold mb-1">Cambiar Plan de este Hub</h2>
+            <p className="text-xs text-muted-foreground mb-4">
+              El cambio se aplicará automáticamente en tu próxima fecha de corte
+              {screen.user?.planEndsAt
+                ? ` (${new Date(screen.user.planEndsAt).toLocaleDateString('es-CO', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'UTC' })})`
+                : ''}.
+              Hasta entonces seguirás usando <strong>{screen.plan?.name || 'tu plan actual'}</strong>.
+            </p>
+
+            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+              {availablePlans.map((p) => {
+                const isCurrent = p.id === screen.planId;
+                const isSelected = p.id === scheduledPlanId;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setScheduledPlanId(p.id)}
+                    className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-emerald-500/15 border-emerald-400 text-white'
+                        : 'bg-black/30 border-white/10 text-slate-300 hover:bg-white/5'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-sm flex items-center gap-2">
+                        {p.name}
+                        {isCurrent && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-300">
+                            Plan actual
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-mono text-sm font-bold text-emerald-300">
+                        {formatCurrency(p.monthlyPrice || 0)}/mes
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-400 mt-1">
+                      {p.maxGames === null ? 'Juegos ilimitados' : `Hasta ${p.maxGames ?? 3} juegos`} · {p.maxVideosPerScreen ?? 15} videos · {p.allowRewards !== false ? 'Con Premios & Leads' : 'Sin Premios'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {planChangeMsg && (
+              <div className="mt-3 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300">
+                {planChangeMsg}
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-between items-center gap-2 mt-5 pt-3 border-t border-white/10">
+              {screen.pendingPlanId ? (
+                <button
+                  type="button"
+                  disabled={savingPlanChange}
+                  onClick={async () => {
+                    setSavingPlanChange(true);
+                    try {
+                      await fetch(`/api/screens/${screen.id}/plan-change`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ pendingPlanId: null }),
+                      });
+                      setIsPlanChangeModalOpen(false);
+                      fetchScreenData();
+                    } finally {
+                      setSavingPlanChange(false);
+                    }
+                  }}
+                  className="text-xs text-amber-300 hover:text-amber-200 underline cursor-pointer"
+                >
+                  Cancelar cambio programado
+                </button>
+              ) : (
+                <span />
+              )}
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPlanChangeModalOpen(false)}
+                  className="px-4 py-2 rounded-xl hover:bg-white/5 text-sm"
+                  disabled={savingPlanChange}
+                >
+                  Cerrar
+                </button>
+                <button
+                  type="button"
+                  disabled={savingPlanChange || !scheduledPlanId}
+                  onClick={async () => {
+                    setSavingPlanChange(true);
+                    setPlanChangeMsg(null);
+                    try {
+                      const res = await fetch(`/api/screens/${screen.id}/plan-change`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ pendingPlanId: scheduledPlanId }),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) {
+                        setPlanChangeMsg(data.error || 'Error programando cambio de plan');
+                        return;
+                      }
+                      setIsPlanChangeModalOpen(false);
+                      fetchScreenData();
+                    } finally {
+                      setSavingPlanChange(false);
+                    }
+                  }}
+                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-4 py-2 rounded-xl text-sm disabled:opacity-50 cursor-pointer"
+                >
+                  {savingPlanChange
+                    ? 'Guardando...'
+                    : scheduledPlanId === screen.planId
+                    ? 'Mantener Plan Actual'
+                    : 'Programar para Próximo Corte'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Reasignar Cliente / Plan / Arriendo (Super Admin) */}
       {isReassignModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="glass rounded-2xl w-full max-w-md p-6 shadow-2xl border border-white/10">
-            <h2 className="text-xl font-bold mb-2">Asignar Pantalla a Cliente</h2>
+            <h2 className="text-xl font-bold mb-2">Asignar Hub a Cliente</h2>
             <p className="text-sm text-muted-foreground mb-4">
-              Pantalla: <span className="text-white font-semibold">{screen.name}</span>
+              Hub: <span className="text-white font-semibold">{screen.name}</span>
             </p>
 
             <form
@@ -1694,7 +1956,7 @@ export default function ScreenDetailPage() {
                   ))}
                 </select>
                 <p className="text-xs text-muted-foreground mt-1">
-                  El cliente asignado podrá visualizar esta pantalla, subir videos y programar juegos.
+                  El cliente asignado podrá visualizar este Hub, subir videos y programar juegos.
                 </p>
               </div>
 
@@ -1713,7 +1975,7 @@ export default function ScreenDetailPage() {
                   ))}
                 </select>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Define el cupo de videos, juegos y permisos de premios exclusivos para esta pantalla.
+                  Define el cupo de videos, juegos y permisos de premios exclusivos para este Hub.
                 </p>
               </div>
 
@@ -1788,7 +2050,7 @@ export default function ScreenDetailPage() {
               <h2 className="text-xl font-bold">Vincular Consola Hardware</h2>
             </div>
             <p className="text-sm text-muted-foreground mb-4">
-              Pantalla: <span className="text-white font-semibold">{screen.name}</span>
+              Hub: <span className="text-white font-semibold">{screen.name}</span>
             </p>
 
             {/* Box con SCREEN_ID para copiar rápidamente a config.txt */}
@@ -1855,7 +2117,7 @@ export default function ScreenDetailPage() {
                   onChange={(e) => setConsoleInput(e.target.value)}
                 />
                 <p className="text-xs text-muted-foreground mt-1">
-                  Usuario o nombre del Raspberry Pi 5 que corre esta pantalla. Deja vacío para desvincular.
+                  Usuario o nombre del Raspberry Pi 5 que corre este Hub. Deja vacío para desvincular.
                 </p>
               </div>
 

@@ -62,14 +62,14 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         }
       }
 
-      // Si el cliente asignado cambió, desvincular de pantallas que no pertenezcan al nuevo dueño
+      // Si el cliente asignado cambió, desvincular de Hubs que no pertenezcan al nuevo dueño
       if (updatedUserId !== existingVideo.userId) {
         const conflictingSchedules = existingVideo.schedules.filter((s) => {
           if (!updatedUserId) {
-            // El video ahora es global: no puede permanecer en pantallas de clientes
+            // El video ahora es global: no puede permanecer en Hubs de clientes
             return s.screen?.userId !== null;
           } else {
-            // El video ahora pertenece a updatedUserId: no puede permanecer en pantallas de otro cliente
+            // El video ahora pertenece a updatedUserId: no puede permanecer en Hubs de otro cliente
             return s.screen?.userId !== updatedUserId;
           }
         });
@@ -113,7 +113,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       },
     });
 
-    // Notificar MQTT a pantallas afectadas
+    // Notificar MQTT a Hubs afectadas
     for (const screenId of affectedScreens) {
       try {
         await publishSyncEvent(screenId);
@@ -165,7 +165,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       );
     }
 
-    // Identificar todas las pantallas afectadas donde este video estaba asignado
+    // Identificar todos los Hubs afectadas donde este video estaba asignado
     const affectedScreenIds = Array.from(new Set(video.schedules.map((s) => s.screenId)));
 
     // Eliminación segura del archivo físico en disco (sin bloquear si hay permisos restrictivos o si ya fue removido)
@@ -208,7 +208,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       }),
     ]);
 
-    // Notificar por MQTT a todas las pantallas afectadas para que sincronicen su playlist de inmediato
+    // Notificar por MQTT a todos los Hubs afectadas para que sincronicen su playlist de inmediato
     for (const screenId of affectedScreenIds) {
       try {
         await publishSyncEvent(screenId);
@@ -219,7 +219,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
 
     return NextResponse.json({
       success: true,
-      message: 'Video eliminado correctamente de la biblioteca y de todas las pantallas.',
+      message: 'Video eliminado correctamente de la biblioteca y de todos los Hubs.',
       affectedScreensCount: affectedScreenIds.length,
     });
   } catch (error: any) {

@@ -149,7 +149,7 @@ export default function WifiKeyCard({
               Conexión Wi-Fi del Hub (Llave USB)
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Genera una llave cifrada para conectar esta pantalla a tu red Wi-Fi copiando un solo archivo en cualquier USB.
+              Genera una llave cifrada para conectar este Hub a tu red Wi-Fi copiando un solo archivo en cualquier USB.
             </p>
           </div>
 
@@ -221,7 +221,7 @@ export default function WifiKeyCard({
               {step === 'form' ? 'Configurar Conexión Wi-Fi' : '¡Llave de Conexión Lista!'}
             </h3>
             <p className="text-xs text-muted-foreground mb-4">
-              Pantalla: <strong className="text-white">{screenName}</strong>
+              Hub: <strong className="text-white">{screenName}</strong>
             </p>
 
             {step === 'form' ? (

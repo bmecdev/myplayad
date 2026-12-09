@@ -174,7 +174,7 @@ export default function VideosPage() {
 
   const handleDelete = async (id: string, title?: string) => {
     const videoName = title ? `"${title}"` : 'este video';
-    if (confirm(`¿Estás seguro de borrar ${videoName} y todas sus programaciones?\n\nSe eliminará de la biblioteca y de todas las pantallas donde esté asignado actualmente.`)) {
+    if (confirm(`¿Estás seguro de borrar ${videoName} y todas sus programaciones?\n\nSe eliminará de la biblioteca y de todos los Hubs donde esté asignado actualmente.`)) {
       try {
         const res = await fetch(`/api/videos/${id}`, { method: 'DELETE' });
         const data = await res.json().catch(() => ({}));
@@ -191,7 +191,7 @@ export default function VideosPage() {
 
   const openAssignModal = (video: Video) => {
     setSelectedVideo(video);
-    // Extraer los IDs de las pantallas donde este video ya está asignado
+    // Extraer los IDs de los Hubs donde este video ya está asignado
     const assignedScreenIds = video.schedules.map(s => s.screenId).filter(Boolean);
     setSelectedScreenIds(assignedScreenIds);
     setIsAssignModalOpen(true);
@@ -211,7 +211,7 @@ export default function VideosPage() {
         setIsAssignModalOpen(false);
         fetchData();
       } else {
-        alert(data.error || 'Error al asignar pantallas');
+        alert(data.error || 'Error al asignar Hubs');
       }
     } catch (err: any) {
       console.error(err);
@@ -273,7 +273,7 @@ export default function VideosPage() {
           <p className="text-muted-foreground mt-2">
             {isSuperAdmin
               ? 'Biblioteca general de videos segmentada por cliente.'
-              : 'Sube y gestiona los videos de tus campañas para tus pantallas.'}
+              : 'Sube y gestiona los videos de tus campañas para tus Hubs.'}
           </p>
         </div>
         <button 
@@ -379,14 +379,14 @@ export default function VideosPage() {
                 <div className="mt-2 flex items-center justify-between border-t border-white/5 pt-3">
                   <div 
                     className="flex items-center gap-1.5 text-xs bg-purple-500/10 text-purple-300 w-max px-2 py-1 rounded cursor-help"
-                    title={video.schedules.length > 0 ? video.schedules.map((s: any) => s.screen?.name).filter(Boolean).join('\n') : 'No está asignado a ninguna pantalla'}
+                    title={video.schedules.length > 0 ? video.schedules.map((s: any) => s.screen?.name).filter(Boolean).join('\n') : 'No está asignado a ningun Hub'}
                   >
                     <Monitor className="w-3 h-3" />
                     {video.schedules.length === 0 
                       ? 'Sin asignar' 
                       : video.schedules.length === 1 
                         ? '1 Pantalla' 
-                        : `${video.schedules.length} Pantallas`
+                        : `${video.schedules.length} Hubs`
                     }
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -405,10 +405,10 @@ export default function VideosPage() {
                       type="button"
                       onClick={() => openAssignModal(video)}
                       className="text-xs flex items-center gap-1 bg-white/5 hover:bg-white/10 text-white px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
-                      title="Gestionar Pantallas"
+                      title="Gestionar Hubs"
                     >
                       <Monitor className="w-3 h-3" />
-                      Pantallas
+                      Hubs
                     </button>
                   </div>
                 </div>
@@ -562,20 +562,20 @@ export default function VideosPage() {
         </div>
       )}
 
-      {/* Modal Asignar a Pantallas */}
+      {/* Modal Asignar a Hubs */}
       {isAssignModalOpen && selectedVideo && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="glass rounded-2xl w-full max-w-md p-6 shadow-2xl border border-white/10 flex flex-col max-h-[80vh]">
-            <h2 className="text-2xl font-bold mb-2">Asignar a Pantallas</h2>
+            <h2 className="text-2xl font-bold mb-2">Asignar a Hubs</h2>
             <p className="text-sm text-muted-foreground mb-4">
-              Selecciona en qué pantallas se mostrará el video <strong>{selectedVideo.title}</strong>.
+              Selecciona en qué Hubs se mostrará el video <strong>{selectedVideo.title}</strong>.
             </p>
             
             <div className="overflow-y-auto flex-1 space-y-2 mb-4 pr-2">
               {(() => {
                 const assignableScreens = screens.filter(s => {
                   if (!isSuperAdmin) return true;
-                  // Si el video pertenece a un cliente, SOLO mostrar pantallas de ese mismo cliente
+                  // Si el video pertenece a un cliente, SOLO mostrar Hubs de ese mismo cliente
                   if (selectedVideo.userId) {
                     return s.userId === selectedVideo.userId;
                   }
@@ -586,7 +586,7 @@ export default function VideosPage() {
                 if (assignableScreens.length === 0) {
                   return (
                     <div className="text-center py-6 text-muted-foreground text-sm">
-                      <p>No hay pantallas disponibles en el sistema.</p>
+                      <p>No hay Hubs disponibles en el sistema.</p>
                     </div>
                   );
                 }
@@ -696,7 +696,7 @@ export default function VideosPage() {
                     ))}
                 </select>
                 <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                  Al asignarlo a un cliente, el video pasará a su biblioteca personal y podrá asignarse a sus pantallas respetando los límites de su plan.
+                  Al asignarlo a un cliente, el video pasará a su biblioteca personal y podrá asignarse a sus Hubs respetando los límites de su plan.
                 </p>
               </div>
 
@@ -704,7 +704,7 @@ export default function VideosPage() {
                 <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-200/90 flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                   <div>
-                    <strong>Aviso:</strong> Este video está asignado a {videoForClientAssign.schedules.length} {videoForClientAssign.schedules.length === 1 ? 'pantalla' : 'pantallas'}. Si cambias el cliente, se desvinculará automáticamente de cualquier pantalla que no pertenezca al nuevo cliente seleccionado.
+                    <strong>Aviso:</strong> Este video está asignado a {videoForClientAssign.schedules.length} {videoForClientAssign.schedules.length === 1 ? 'pantalla' : 'Hubs'}. Si cambias el cliente, se desvinculará automáticamente de cualquier pantalla que no pertenezca al nuevo cliente seleccionado.
                   </div>
                 </div>
               )}

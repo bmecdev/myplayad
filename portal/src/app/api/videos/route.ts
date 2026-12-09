@@ -89,7 +89,7 @@ export async function POST(request: Request) {
       });
 
       if (!targetScreen) {
-        return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+        return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
       }
     }
 
@@ -99,7 +99,7 @@ export async function POST(request: Request) {
 
       if (targetScreen) {
         if (targetScreen.userId !== currentUser.id) {
-          return NextResponse.json({ error: 'Acceso denegado a esta pantalla' }, { status: 403 });
+          return NextResponse.json({ error: 'Acceso denegado a este Hub' }, { status: 403 });
         }
 
         const maxVideos = currentUser.plan?.maxVideosPerScreen ?? 15;
@@ -114,7 +114,7 @@ export async function POST(request: Request) {
         if (currentCount >= maxVideos) {
           return NextResponse.json(
             {
-              error: `Has alcanzado el límite de ${maxVideos} videos para esta pantalla según tu plan (${currentUser.plan?.name || 'Básico'}).`,
+              error: `Has alcanzado el límite de ${maxVideos} videos para este Hub según tu plan (${currentUser.plan?.name || 'Básico'}).`,
             },
             { status: 403 }
           );

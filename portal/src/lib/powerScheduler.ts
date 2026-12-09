@@ -27,7 +27,7 @@ export function getCurrentTimeString(date: Date = new Date(), timeZone: string =
 }
 
 /**
- * Determina si una pantalla debe estar encendida según su horario programado
+ * Determina si un Hub debe estar encendida según su horario programado
  */
 export function isScreenScheduledOn(
   screen: PowerScheduleConfig,
@@ -35,7 +35,7 @@ export function isScreenScheduledOn(
   timeZone: string = 'America/Bogota'
 ): boolean {
   if (!screen.autoPowerEnabled) {
-    // Si la programación automática está desactivada, la pantalla permanece encendida
+    // Si la programación automática está desactivada, el Hub permanece encendida
     return true;
   }
 
@@ -66,7 +66,7 @@ export function isScreenScheduledOn(
 }
 
 /**
- * Procesa todas las pantallas registradas y envía comandos POWER_ON / POWER_OFF
+ * Procesa todos los Hubs registradas y envía comandos POWER_ON / POWER_OFF
  * vía MQTT si su estado actual no coincide con el horario programado.
  */
 export async function processScreenPowerSchedules() {
@@ -87,7 +87,7 @@ export async function processScreenPowerSchedules() {
       const shouldBeOn = isScreenScheduledOn(screen, now);
       const expectedDisplayState = shouldBeOn ? 'ON' : 'OFF';
 
-      // Si el estado de la pantalla difiere del que manda el horario:
+      // Si el estado del Hub difiere del que manda el horario:
       if (screen.displayState !== expectedDisplayState) {
         const action = shouldBeOn ? 'POWER_ON' : 'POWER_OFF';
         console.log(

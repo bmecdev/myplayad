@@ -34,7 +34,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       });
 
       if (!targetScreen) {
-        return res.status(404).json({ error: 'Pantalla no encontrada' });
+        return res.status(404).json({ error: 'Hub no encontrado' });
       }
     }
 
@@ -43,7 +43,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       if (targetScreen) {
         if (targetScreen.userId !== currentUser.id) {
-          return res.status(403).json({ error: 'Acceso denegado a esta pantalla' });
+          return res.status(403).json({ error: 'Acceso denegado a este Hub' });
         }
 
         // Validar límite del plan del cliente
@@ -58,7 +58,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
         if (currentVideosCount >= maxVideos) {
           return res.status(403).json({
-            error: `Has alcanzado el límite de ${maxVideos} videos para esta pantalla según tu plan (${currentUser.plan?.name || 'Básico'}). Mejora tu plan o desasigna un video previo.`
+            error: `Has alcanzado el límite de ${maxVideos} videos para este Hub según tu plan (${currentUser.plan?.name || 'Básico'}). Mejora tu plan o desasigna un video previo.`
           });
         }
       }

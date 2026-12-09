@@ -232,7 +232,7 @@ export default function UpdateModal({
               <RefreshCw className="w-6 h-6 text-primary animate-spin-slow" /> Mantenimiento y Actualizaciones
             </h2>
             <p className="text-xs text-muted-foreground mt-1">
-              Despliega la última versión de producción (<span className="text-emerald-400 font-mono">origin/main</span>) en las pantallas físicas vía MQTT.
+              Despliega la última versión de producción (<span className="text-emerald-400 font-mono">origin/main</span>) en los Hubs físicas vía MQTT.
             </p>
           </div>
           <button
@@ -336,14 +336,14 @@ export default function UpdateModal({
                         <div>
                           <p className="font-semibold text-sm">Toda la Plataforma (Flota Completa)</p>
                           <p className="text-xs text-muted-foreground">
-                            Emite comando broadcast a todas las pantallas activas del sistema.
+                            Emite comando broadcast a todos los Hubs activas del sistema.
                           </p>
                         </div>
                       </div>
                     </label>
                   )}
 
-                  {/* Opción: Todas las pantallas del cliente */}
+                  {/* Opción: Todas los Hubs del cliente */}
                   <label
                     className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
                       targetType === 'CLIENT_ALL'
@@ -363,10 +363,10 @@ export default function UpdateModal({
                       <Users className="w-4 h-4 text-blue-400" />
                       <div>
                         <p className="font-semibold text-sm">
-                          {isSuperAdmin ? 'Todas las pantallas asignadas a clientes' : `Todas mis pantallas (${screens.length})`}
+                          {isSuperAdmin ? 'Todas los Hubs asignadas a clientes' : `Todos mis Hubs (${screens.length})`}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          Actualiza simultáneamente todo el parque de pantallas asociadas.
+                          Actualiza simultáneamente todo el parque de Hubs asociadas.
                         </p>
                       </div>
                     </div>
@@ -391,9 +391,9 @@ export default function UpdateModal({
                     <div className="flex items-center gap-2">
                       <Monitor className="w-4 h-4 text-emerald-400" />
                       <div>
-                        <p className="font-semibold text-sm">Una Pantalla Específica</p>
+                        <p className="font-semibold text-sm">Un Hub Específica</p>
                         <p className="text-xs text-muted-foreground">
-                          Aplica la actualización únicamente a la pantalla seleccionada.
+                          Aplica la actualización únicamente al Hub seleccionada.
                         </p>
                       </div>
                     </div>
@@ -431,7 +431,7 @@ export default function UpdateModal({
                   <Zap className="w-4 h-4 text-amber-400" /> Ejecución Inmediata
                 </p>
                 <p>
-                  Al hacer clic en el botón, el portal enviará un comando MQTT directo a la pantalla.
+                  Al hacer clic en el botón, el portal enviará un comando MQTT directo al Hub.
                   La pantalla ejecutará <code className="bg-black/40 px-1 py-0.5 rounded text-primary">update.sh</code>,
                   descargará la última versión de <strong className="text-emerald-400">production (main)</strong> y reiniciará su servicio
                   sin cerrar ni interrumpir videos locales.

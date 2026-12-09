@@ -48,7 +48,7 @@ export async function processDueUpdateSchedules() {
           data: {
             status: 'EXECUTED',
             executedAt: new Date(),
-            resultNote: 'Orden de actualización enviada por MQTT a la pantalla.',
+            resultNote: 'Orden de actualización enviada por MQTT al Hub.',
           },
         });
       } catch (err: any) {

@@ -214,7 +214,7 @@ export default function VirtualKioskPage() {
 
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
 
-  // 1. Obtener usuario de sesión y pantallas accesibles al cargar la página
+  // 1. Obtener usuario de sesión y Hubs accesibles al cargar la página
   useEffect(() => {
     Promise.all([
       fetch('/api/auth/me').then((res) => (res.ok ? res.json() : null)).catch(() => null),
@@ -232,12 +232,12 @@ export default function VirtualKioskPage() {
           setSelectedScreenId(qScreenId);
           initialScreen = screensData.find((s) => s.id === qScreenId) || null;
         } else if (screensData.length > 0) {
-          // Seleccionar por defecto la primera pantalla si el usuario tiene pantallas creadas
+          // Seleccionar por defecto la primera pantalla si el usuario tiene Hubs creadas
           setSelectedScreenId(screensData[0].id);
           initialScreen = screensData[0];
         }
 
-        // Si la pantalla inicial tiene un juego activo programado, aplicarlo antes de montar el juego
+        // Si el Hub inicial tiene un juego activo programado, aplicarlo antes de montar el juego
         if (initialScreen?.schedules) {
           const activeGameSchedule = initialScreen.schedules.find(
             (sch) => sch.game && sch.game.slug && sch.isActive
@@ -256,7 +256,7 @@ export default function VirtualKioskPage() {
     return screens.find((s) => s.id === selectedScreenId) || null;
   }, [screens, selectedScreenId]);
 
-  // 2. Juegos permitidos según el plan de la pantalla seleccionada (o superadmin)
+  // 2. Juegos permitidos según el plan del Hub seleccionada (o superadmin)
   const allowedGames = useMemo(() => {
     if (isSuperAdmin) {
       return ARCADE_GAMES_CATALOG;
@@ -287,12 +287,12 @@ export default function VirtualKioskPage() {
   // 3. Sincronizar pantalla seleccionada: orientación, videos asignados y juego programado
   useEffect(() => {
     if (selectedScreen) {
-      // Orientación de la pantalla
+      // Orientación del Hub
       if (selectedScreen.orientation === 'PORTRAIT' || selectedScreen.orientation === 'LANDSCAPE') {
         setOrientation(selectedScreen.orientation);
       }
 
-      // Videos asignados a esta pantalla específica
+      // Videos asignados a este Hub específica
       const screenVideos: VideoItem[] = [];
       if (Array.isArray(selectedScreen.schedules)) {
         selectedScreen.schedules.forEach((sch) => {
@@ -310,12 +310,12 @@ export default function VirtualKioskPage() {
         setSelectedVideoSource('playlist');
         setCurrentVideoIdx(0);
       } else {
-        // Sin videos asignados aún a esta pantalla
+        // Sin videos asignados aún a este Hub
         setVideos([]);
         setSelectedVideoSource('default');
       }
 
-      // Juego activo programado en la pantalla
+      // Juego activo programado en el Hub
       const activeGameSchedule = selectedScreen.schedules?.find(
         (sch) => sch.game && sch.game.slug && sch.isActive
       );
@@ -326,7 +326,7 @@ export default function VirtualKioskPage() {
         }
       }
     } else {
-      // Modo libre (Super Admin sin pantalla seleccionada o catálogo global)
+      // Modo libre (Super Admin sin Hub seleccionada o catálogo global)
       fetch('/api/videos')
         .then((res) => (res.ok ? res.json() : []))
         .then((data: VideoItem[]) => {
@@ -628,11 +628,11 @@ export default function VirtualKioskPage() {
               value={selectedScreenId}
               onChange={(e) => setSelectedScreenId(e.target.value)}
               className="bg-black/50 border border-cyan-500/30 text-cyan-300 text-sm rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-cyan-500/50 outline-none cursor-pointer max-w-[240px] truncate"
-              title="Pantalla asociada al Kiosco Virtual"
+              title="Hub asociado al Kiosco Virtual"
             >
               {isSuperAdmin && (
                 <option value="default" className="bg-[#0b1612] text-white">
-                  ★ Catálogo Libre (Todas las pantallas)
+                  ★ Catálogo Libre (Todas los Hubs)
                 </option>
               )}
               {screens.map((s) => (
@@ -642,7 +642,7 @@ export default function VirtualKioskPage() {
               ))}
               {screens.length === 0 && !isSuperAdmin && (
                 <option value="default" className="bg-[#0b1612] text-white">
-                  Pantalla Virtual por Defecto
+                  Hub Virtual por Defecto
                 </option>
               )}
             </select>
@@ -776,13 +776,13 @@ export default function VirtualKioskPage() {
         </div>
       </div>
 
-      {/* Alerta contextual si la pantalla no tiene videos asignados */}
+      {/* Alerta contextual si el Hub no tiene videos asignados */}
       {selectedScreen && videos.length === 0 && (
         <div className="flex items-center justify-between p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
             <span>
-              La pantalla <strong>{selectedScreen.name}</strong> aún no tiene videos comerciales asignados. Reproduciendo el spot de demostración.
+              El Hub <strong>{selectedScreen.name}</strong> aún no tiene videos comerciales asignados. Reproduciendo el spot de demostración.
             </span>
           </div>
           <Link
@@ -1065,7 +1065,7 @@ export default function VirtualKioskPage() {
             <span>Mando Móvil WebRTC</span>
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            Escanea el código QR que se muestra en la pantalla del juego con cualquier smartphone para
+            Escanea el código QR que se muestra en el Hub del juego con cualquier smartphone para
             convertir el teléfono en un mando arcade háptico en tiempo real a 60 FPS sin instalar apps.
           </p>
         </div>

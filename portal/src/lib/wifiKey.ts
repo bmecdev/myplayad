@@ -24,7 +24,7 @@ function deriveKeyForScreen(screenId: string): Buffer {
 
 /**
  * Genera el contenido cifrado (AES-256-GCM) del archivo `myplayad-wifi.key`
- * vinculado criptográficamente al `screenId` de la pantalla.
+ * vinculado criptográficamente al `screenId` del Hub.
  * La contraseña y el SSID nunca viajan ni se almacenan en texto plano en la USB.
  */
 export function createWifiKeyPayload(

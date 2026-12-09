@@ -43,7 +43,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. Obtener la pantalla y el cliente dueño (Multi-tenant)
+    // 1. Obtener el Hub y el cliente dueño (Multi-tenant)
     const screen = await prisma.screen.findUnique({
       where: { id: screenId },
       include: {
@@ -73,7 +73,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Verificar que exista un juego con premio activo en esta pantalla
+    // 2. Verificar que exista un juego con premio activo en este Hub
     const now = new Date();
     const activeSchedule = await prisma.schedule.findFirst({
       where: {

@@ -26,7 +26,7 @@ export async function PUT(
       return NextResponse.json({ error: 'Video no encontrado' }, { status: 404 });
     }
 
-    // Segmentación estricta: Si el video pertenece a un cliente, ninguna pantalla de otro cliente puede ser asignada
+    // Segmentación estricta: Si el video pertenece a un cliente, ningun Hub de otro cliente puede ser asignada
     if (video.userId && requestedScreenIds.length > 0) {
       const foreignScreens = await prisma.screen.findMany({
         where: {
@@ -39,20 +39,20 @@ export async function PUT(
       if (foreignScreens.length > 0) {
         return NextResponse.json(
           {
-            error: `Segmentación de videos por cliente: Las pantallas [${foreignScreens.map((s) => s.name).join(', ')}] pertenecen a otro cliente y no pueden recibir este video.`,
+            error: `Segmentación de videos por cliente: Las Hubs [${foreignScreens.map((s) => s.name).join(', ')}] pertenecen a otro cliente y no pueden recibir este video.`,
           },
           { status: 400 }
         );
       }
     } else if (!video.userId && requestedScreenIds.length > 0 && currentUser.role === 'SUPER_ADMIN') {
-      // Si el video no tenía cliente asignado (global) y Super Admin lo asigna a pantallas de un cliente:
+      // Si el video no tenía cliente asignado (global) y Super Admin lo asigna a Hubs de un cliente:
       const assignedScreens = await prisma.screen.findMany({
         where: { id: { in: requestedScreenIds } },
         select: { userId: true },
       });
       const uniqueUserIds = Array.from(new Set(assignedScreens.map((s) => s.userId).filter(Boolean))) as string[];
       if (uniqueUserIds.length === 1) {
-        // Auto-asignar el video al cliente dueño de estas pantallas
+        // Auto-asignar el video al cliente dueño de estos Hubs
         await prisma.video.update({
           where: { id: videoId },
           data: { userId: uniqueUserIds[0] },
@@ -62,7 +62,7 @@ export async function PUT(
 
     let allowedTargetScreenIds = requestedScreenIds;
 
-    // Si es CLIENT, solo puede gestionar sus propias pantallas y sus propios videos
+    // Si es CLIENT, solo puede gestionar sus propias Hubs y sus propios videos
     if (currentUser.role === 'CLIENT') {
       if (video.userId !== currentUser.id) {
         return NextResponse.json(
@@ -102,7 +102,7 @@ export async function PUT(
         }
       }
 
-      // Mantener asignaciones de pantallas que pertenecen a otros clientes
+      // Mantener asignaciones de Hubs que pertenecen a otros clientes
       const otherScreensSchedules = await prisma.schedule.findMany({
         where: {
           videoId,
@@ -126,7 +126,7 @@ export async function PUT(
         ...currentClientScreenIds.filter(id => !allowedTargetScreenIds.includes(id)),
       ]);
 
-      // Borrar solo las programaciones de este video en las pantallas de este cliente
+      // Borrar solo las programaciones de este video en los Hubs de este cliente
       await prisma.schedule.deleteMany({
         where: {
           videoId,

@@ -45,6 +45,7 @@ export async function GET() {
           location: s.location,
           createdAt: s.createdAt,
           planId: s.planId,
+          pendingPlanId: s.pendingPlanId,
           hardwareType: s.hardwareType,
           hardwareMonthlyPrice: s.hardwareMonthlyPrice,
           plan: s.plan
@@ -56,6 +57,17 @@ export async function GET() {
                 maxVideosPerScreen: s.plan.maxVideosPerScreen,
                 maxGames: s.plan.maxGames,
                 allowRewards: s.plan.allowRewards,
+              }
+            : null,
+          pendingPlan: s.pendingPlan
+            ? {
+                id: s.pendingPlan.id,
+                name: s.pendingPlan.name,
+                slug: s.pendingPlan.slug,
+                monthlyPrice: s.pendingPlan.monthlyPrice,
+                maxVideosPerScreen: s.pendingPlan.maxVideosPerScreen,
+                maxGames: s.pendingPlan.maxGames,
+                allowRewards: s.pendingPlan.allowRewards,
               }
             : null,
           selectedGames: (s.selectedGames || []).map(g => ({

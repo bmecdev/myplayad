@@ -217,8 +217,8 @@ export default function RewardsPage() {
     if (leads.length === 0) return;
 
     const headers = isSuperAdmin
-      ? ['Cliente', 'Código', 'Nombre', 'Email', 'WhatsApp', 'Juego', 'Puntaje', 'Premio', 'Estado', 'Fecha Registro', 'Fecha Canje', 'Pantalla']
-      : ['Código', 'Nombre', 'Email', 'WhatsApp', 'Juego', 'Puntaje', 'Premio', 'Estado', 'Fecha Registro', 'Fecha Canje', 'Pantalla'];
+      ? ['Cliente', 'Código', 'Nombre', 'Email', 'WhatsApp', 'Juego', 'Puntaje', 'Premio', 'Estado', 'Fecha Registro', 'Fecha Canje', 'Hub']
+      : ['Código', 'Nombre', 'Email', 'WhatsApp', 'Juego', 'Puntaje', 'Premio', 'Estado', 'Fecha Registro', 'Fecha Canje', 'Hub'];
 
     const rows = leads.map(l => {
       const base = [

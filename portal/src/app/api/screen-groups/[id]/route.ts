@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
 
-// PUT /api/screen-groups/[id] -> Actualizar nombre, descripción y pantallas del grupo
+// PUT /api/screen-groups/[id] -> Actualizar nombre, descripción y Hubs del grupo
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const currentUser = await getCurrentUser();
@@ -46,7 +46,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         });
         if (ownedScreens.length !== screenIds.length) {
           return NextResponse.json(
-            { error: 'Todas las pantallas del grupo deben pertenecer al cliente propietario.' },
+            { error: 'Todas los Hubs del grupo deben pertenecer al cliente propietario.' },
             { status: 403 }
           );
         }
@@ -83,7 +83,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   }
 }
 
-// DELETE /api/screen-groups/[id] -> Eliminar el grupo (las pantallas NO se eliminan)
+// DELETE /api/screen-groups/[id] -> Eliminar el grupo (los Hubs NO se eliminan)
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const currentUser = await getCurrentUser();

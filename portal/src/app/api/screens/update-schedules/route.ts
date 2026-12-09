@@ -106,7 +106,7 @@ export async function POST(request: Request) {
       const schedule = await prisma.updateSchedule.create({
         data: {
           targetType: 'CLIENT_ALL',
-          targetName: `Todas las pantallas de ${userTarget.name} (${userTarget._count.screens} pantallas)`,
+          targetName: `Todas los Hubs de ${userTarget.name} (${userTarget._count.screens} Hubs)`,
           scheduledAt: scheduledDate,
           userId: targetUserId,
         },
@@ -122,11 +122,11 @@ export async function POST(request: Request) {
 
       const screen = await prisma.screen.findUnique({ where: { id: screenId } });
       if (!screen) {
-        return NextResponse.json({ error: 'Pantalla no encontrada' }, { status: 404 });
+        return NextResponse.json({ error: 'Hub no encontrado' }, { status: 404 });
       }
 
       if (currentUser.role === 'CLIENT' && screen.userId !== currentUser.id) {
-        return NextResponse.json({ error: 'Acceso denegado a esta pantalla' }, { status: 403 });
+        return NextResponse.json({ error: 'Acceso denegado a este Hub' }, { status: 403 });
       }
 
       const schedule = await prisma.updateSchedule.create({
