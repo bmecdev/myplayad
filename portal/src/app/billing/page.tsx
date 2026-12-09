@@ -34,6 +34,7 @@ type ScreenBillingItem = {
     name: string;
     slug?: string;
     monthlyPrice?: number;
+    annualPrice?: number;
     maxVideosPerScreen?: number;
     maxGames?: number | null;
     allowRewards?: boolean;
@@ -43,6 +44,7 @@ type ScreenBillingItem = {
     name: string;
     slug?: string;
     monthlyPrice?: number;
+    annualPrice?: number;
   } | null;
 };
 
@@ -52,6 +54,7 @@ type ClientSummary = {
   username: string;
   role: 'SUPER_ADMIN' | 'CLIENT';
   isActive?: boolean;
+  billingCycle?: 'MONTHLY' | 'ANNUAL' | string;
   planStartsAt?: string | null;
   planEndsAt?: string | null;
   screens?: ScreenBillingItem[];
@@ -135,7 +138,11 @@ export default function BillingPage() {
     return screens.filter((s: any) => s.userId === targetClient.id);
   }, [targetClient, isSuperAdmin, screens]);
 
-  // Calcular desglose por Hub (tarifa mensual + prorrateo SOLO si se creó dentro del mes actual)
+  const isAnnualCloud = targetClient?.billingCycle === 'ANNUAL';
+
+  // Calcular desglose por Hub:
+  // - Servicio de Nube (Plan): Mensual o Anual según billingCycle del cliente
+  // - Renta de Equipos (Hub / Kiosco Mediano / Kiosco Grande): SIEMPRE Mensual
   const billingRows = useMemo(() => {
     const monthlyWindow = getCurrentMonthlyWindow(
       targetClient?.planStartsAt,
@@ -144,12 +151,18 @@ export default function BillingPage() {
     );
 
     return targetScreens.map((screen) => {
-      const planPrice = screen.plan?.monthlyPrice ?? 0;
+      const planMonthlyPrice = screen.plan?.monthlyPrice ?? 0;
+      const planAnnualPrice =
+        screen.plan?.annualPrice && screen.plan.annualPrice > 0
+          ? screen.plan.annualPrice
+          : planMonthlyPrice * 12;
+      const planPrice = isAnnualCloud ? planAnnualPrice : planMonthlyPrice;
+
       const hardwarePrice =
         screen.hardwareType && screen.hardwareType !== 'OWN'
           ? screen.hardwareMonthlyPrice ?? 0
           : 0;
-      const monthlyPrice = planPrice + hardwarePrice;
+      const monthlyPrice = (isAnnualCloud ? 0 : planMonthlyPrice) + hardwarePrice;
       const createdMs = screen.createdAt ? new Date(screen.createdAt).getTime() : null;
 
       // Un Hub se prorratea solo si fue agregado en medio del mes vigente (ventana de ~30 días)
@@ -170,6 +183,8 @@ export default function BillingPage() {
       return {
         screen,
         planPrice,
+        planMonthlyPrice,
+        planAnnualPrice,
         hardwarePrice,
         monthlyPrice,
         addedMidCycle,
@@ -177,7 +192,7 @@ export default function BillingPage() {
         currentCycleCharge: proration ? proration.proratedAmount : Math.round(monthlyPrice),
       };
     });
-  }, [targetScreens, targetClient]);
+  }, [targetScreens, targetClient, isAnnualCloud]);
 
   const totalPlansMonthly = useMemo(
     () => billingRows.reduce((sum, r) => sum + r.planPrice, 0),
@@ -277,26 +292,53 @@ export default function BillingPage() {
         {/* Total a Pagar */}
         <div className="glass-card rounded-2xl p-6 border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-transparent to-transparent">
           <div className="flex items-center justify-between text-xs uppercase tracking-wider text-emerald-300 font-semibold mb-2">
-            <span>{hasAnyProrated ? 'Total Ciclo Actual' : 'Total Mensual a Pagar'}</span>
+            <span>
+              {isAnnualCloud
+                ? 'Servicio Nube (Anual) + Renta (Mensual)'
+                : hasAnyProrated
+                ? 'Total Este Mes (Prorrateado)'
+                : 'Total Mensual a Pagar'}
+            </span>
             <Receipt className="w-4 h-4" />
           </div>
-          <div className="text-3xl font-extrabold text-white font-mono tracking-tight">
-            {formatCurrency(hasAnyProrated ? totalCurrentCycle : totalMonthly)}
-          </div>
-          <p className="text-xs text-slate-300 mt-2">
-            {hasAnyProrated ? (
-              <>
-                Próximo ciclo completo: <strong className="text-white font-mono">{formatCurrency(totalMonthly)}/mes</strong>
-              </>
-            ) : (
-              <>
-                Planes: <strong className="text-white font-mono">{formatCurrency(totalPlansMonthly)}</strong>
-                {totalHardwareMonthly > 0 && (
-                  <> · Arriendo equipos: <strong className="text-violet-300 font-mono">{formatCurrency(totalHardwareMonthly)}</strong></>
+          {isAnnualCloud ? (
+            <div className="space-y-1.5">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs text-cyan-300">Planes Nube (Anual):</span>
+                <span className="text-2xl font-extrabold text-white font-mono">
+                  {formatCurrency(totalPlansMonthly)}
+                  <span className="text-xs font-normal text-slate-400"> /año</span>
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between pt-1.5 border-t border-white/10">
+                <span className="text-xs text-violet-300">Arriendo Equipos (Mensual):</span>
+                <span className="text-xl font-extrabold text-violet-200 font-mono">
+                  {formatCurrency(hasAnyProrated ? totalCurrentCycle : totalHardwareMonthly)}
+                  <span className="text-xs font-normal text-slate-400"> /mes</span>
+                </span>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="text-3xl font-extrabold text-white font-mono tracking-tight">
+                {formatCurrency(hasAnyProrated ? totalCurrentCycle : totalMonthly)}
+              </div>
+              <p className="text-xs text-slate-300 mt-2">
+                {hasAnyProrated ? (
+                  <>
+                    Próximo mes completo: <strong className="text-white font-mono">{formatCurrency(totalMonthly)}/mes</strong>
+                  </>
+                ) : (
+                  <>
+                    Planes Nube: <strong className="text-white font-mono">{formatCurrency(totalPlansMonthly)}/mes</strong>
+                    {totalHardwareMonthly > 0 && (
+                      <> · Arriendo equipos: <strong className="text-violet-300 font-mono">{formatCurrency(totalHardwareMonthly)}/mes</strong></>
+                    )}
+                  </>
                 )}
-              </>
-            )}
-          </p>
+              </p>
+            </>
+          )}
         </div>
 
         {/* Hubs y Planes */}
@@ -430,7 +472,7 @@ export default function BillingPage() {
                             {screen.plan.name}
                           </span>
                           <div className="text-[11px] text-slate-400 font-mono mt-1">
-                            {formatCurrency(planPrice)}/mes
+                            {formatCurrency(planPrice)}/{isAnnualCloud ? 'año' : 'mes'}
                           </div>
                           {screen.pendingPlan && (
                             <div className="text-[11px] text-amber-300 mt-1 font-medium">
@@ -539,10 +581,10 @@ export default function BillingPage() {
         <div className="space-y-1">
           <div className="font-semibold text-sky-300 flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            ¿Cómo funciona el cobro unificado y el prorrateo?
+            ¿Cómo funciona la facturación (Nube Mensual/Anual y Renta Mensual)?
           </div>
           <p className="text-slate-400 leading-relaxed">
-            Todas tus Hubs se consolidan en un único pago mensual con la misma fecha de corte. Si agregas una nuevo Hub en medio del mes, solo se cobra la fracción proporcional a los días restantes hasta tu fecha de corte (regla de 3), y a partir del siguiente mes entra con su tarifa mensual normal.
+            El <strong>servicio de nube (planes por Hub)</strong> tiene únicamente dos modalidades: <strong>Mensual</strong> o <strong>Anual</strong>. La <strong>renta de equipos físicos (Hub, Kiosco Mediano o Kiosco Grande)</strong> se factura únicamente de forma <strong>mensual</strong>. Si agregas un Hub a mitad del mes, el cobro mensual se ajusta por regla de 3 a los días restantes del mes.
           </p>
         </div>
       </div>

@@ -15,6 +15,7 @@ export async function GET() {
         email: user.email,
         name: user.name,
         role: user.role,
+        billingCycle: user.billingCycle || 'MONTHLY',
         planStartsAt: user.planStartsAt,
         planEndsAt: user.planEndsAt,
         plan: user.plan
@@ -54,6 +55,7 @@ export async function GET() {
                 name: s.plan.name,
                 slug: s.plan.slug,
                 monthlyPrice: s.plan.monthlyPrice,
+                annualPrice: s.plan.annualPrice,
                 maxVideosPerScreen: s.plan.maxVideosPerScreen,
                 maxGames: s.plan.maxGames,
                 allowRewards: s.plan.allowRewards,
@@ -65,6 +67,7 @@ export async function GET() {
                 name: s.pendingPlan.name,
                 slug: s.pendingPlan.slug,
                 monthlyPrice: s.pendingPlan.monthlyPrice,
+                annualPrice: s.pendingPlan.annualPrice,
                 maxVideosPerScreen: s.pendingPlan.maxVideosPerScreen,
                 maxGames: s.pendingPlan.maxGames,
                 allowRewards: s.pendingPlan.allowRewards,

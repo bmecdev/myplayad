@@ -16,6 +16,7 @@ type PlanItem = {
   slug: string;
   description?: string | null;
   monthlyPrice?: number;
+  annualPrice?: number;
   maxVideosPerScreen?: number;
   maxGames?: number | null;
   allowRewards?: boolean;
@@ -38,6 +39,7 @@ export default function PlansPage() {
     slug: '',
     description: '',
     monthlyPrice: 0,
+    annualPrice: 0,
     maxVideosPerScreen: 15,
     unlimitedGames: false,
     maxGames: 3,
@@ -72,6 +74,7 @@ export default function PlansPage() {
       slug: '',
       description: '',
       monthlyPrice: 0,
+      annualPrice: 0,
       maxVideosPerScreen: 15,
       unlimitedGames: false,
       maxGames: 3,
@@ -88,6 +91,7 @@ export default function PlansPage() {
       slug: plan.slug,
       description: plan.description || '',
       monthlyPrice: plan.monthlyPrice ?? 0,
+      annualPrice: plan.annualPrice ?? 0,
       maxVideosPerScreen: plan.maxVideosPerScreen ?? 15,
       unlimitedGames: plan.maxGames === null,
       maxGames: plan.maxGames ?? 3,
@@ -111,6 +115,7 @@ export default function PlansPage() {
         slug: formData.slug,
         description: formData.description,
         monthlyPrice: Math.max(0, Number(formData.monthlyPrice) || 0),
+        annualPrice: Math.max(0, Number(formData.annualPrice) || 0),
         maxVideosPerScreen: Math.max(1, formData.maxVideosPerScreen || 1),
         maxGames: formData.unlimitedGames ? null : Math.max(1, formData.maxGames || 1),
         allowRewards: formData.allowRewards,
@@ -209,14 +214,29 @@ export default function PlansPage() {
                   {plan.description || 'Sin descripción.'}
                 </p>
 
-                <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 flex items-baseline justify-between">
-                  <span className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
-                    Precio mensual / Hub
-                  </span>
-                  <span className="text-lg font-extrabold text-white font-mono">
-                    {formatCurrency(plan.monthlyPrice ?? 0)}
-                    <span className="text-[11px] font-normal text-slate-400"> /mes</span>
-                  </span>
+                <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-1">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
+                      Nube Mensual / Hub
+                    </span>
+                    <span className="text-base font-extrabold text-white font-mono">
+                      {formatCurrency(plan.monthlyPrice ?? 0)}
+                      <span className="text-[11px] font-normal text-slate-400"> /mes</span>
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between pt-1 border-t border-white/5">
+                    <span className="text-[11px] uppercase tracking-wider text-cyan-300/80 font-medium">
+                      Nube Anual / Hub
+                    </span>
+                    <span className="text-sm font-bold text-cyan-300 font-mono">
+                      {formatCurrency(
+                        plan.annualPrice && plan.annualPrice > 0
+                          ? plan.annualPrice
+                          : (plan.monthlyPrice ?? 0) * 12
+                      )}
+                      <span className="text-[11px] font-normal text-slate-400"> /año</span>
+                    </span>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 mb-4">
@@ -314,30 +334,53 @@ export default function PlansPage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-medium uppercase tracking-wider text-slate-300 mb-1">
-                  Precio Mensual por Hub (COP)
-                </label>
-                <div className="relative">
-                  <input
-                    required
-                    type="number"
-                    min="0"
-                    step="1000"
-                    placeholder="Ej: 150000"
-                    value={formData.monthlyPrice === 0 ? '' : formData.monthlyPrice}
-                    onChange={(e) => {
-                      const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
-                      setFormData({ ...formData, monthlyPrice: isNaN(val) ? 0 : val });
-                    }}
-                    className="w-full bg-black/40 border border-slate-700/80 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
-                  />
-                  <DollarSign className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium uppercase tracking-wider text-slate-300 mb-1">
+                    Precio Mensual por Hub (COP)
+                  </label>
+                  <div className="relative">
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="1000"
+                      placeholder="Ej: 150000"
+                      value={formData.monthlyPrice === 0 ? '' : formData.monthlyPrice}
+                      onChange={(e) => {
+                        const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                        setFormData({ ...formData, monthlyPrice: isNaN(val) ? 0 : val });
+                      }}
+                      className="w-full bg-black/40 border border-slate-700/80 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                    />
+                    <DollarSign className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  Se usa para calcular el cobro mensual total del cliente y el prorrateo por regla de 3 al agregar Hubs a mitad de mes.
-                </p>
+
+                <div>
+                  <label className="block text-xs font-medium uppercase tracking-wider text-cyan-300 mb-1">
+                    Precio Anual por Hub (COP)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min="0"
+                      step="1000"
+                      placeholder="Vacío = 12 meses"
+                      value={formData.annualPrice === 0 ? '' : formData.annualPrice}
+                      onChange={(e) => {
+                        const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                        setFormData({ ...formData, annualPrice: isNaN(val) ? 0 : val });
+                      }}
+                      className="w-full bg-black/40 border border-slate-700/80 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                    />
+                    <DollarSign className="w-4 h-4 text-cyan-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
               </div>
+              <p className="text-[11px] text-muted-foreground -mt-2">
+                Solo existen pagos <strong>Mensual</strong> o <strong>Anual</strong> para el servicio de nube (si dejas el anual en 0, se calcula automáticamente como 12 meses). La renta de equipos físicos es siempre mensual.
+              </p>
 
               <div>
                 <label className="block text-xs font-medium uppercase tracking-wider text-slate-300 mb-1">

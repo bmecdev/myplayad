@@ -34,6 +34,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         email: true,
         role: true,
         isActive: true,
+        billingCycle: true,
         planStartsAt: true,
         planEndsAt: true,
         createdAt: true,
@@ -80,6 +81,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       planId,
       screenIds,
       isActive,
+      billingCycle,
       planStartsAt,
       planEndsAt,
     } = body;
@@ -93,6 +95,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (name) updateData.name = String(name).trim();
     if (email !== undefined) updateData.email = email ? String(email).trim() : null;
     if (role) updateData.role = role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'CLIENT';
+    if (billingCycle !== undefined) {
+      updateData.billingCycle = billingCycle === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY';
+    }
     if (planStartsAt !== undefined) {
       updateData.planStartsAt = parseDateParam(planStartsAt, false);
     }
@@ -175,6 +180,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         email: true,
         role: true,
         isActive: true,
+        billingCycle: true,
         planStartsAt: true,
         planEndsAt: true,
         createdAt: true,

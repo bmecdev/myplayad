@@ -26,6 +26,7 @@ model User {
   
   planId        String?
   plan          Plan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  billingCycle  String    @default("MONTHLY") // "MONTHLY" | "ANNUAL" (solo aplica a planes de nube; renta de equipos siempre mensual)
   planStartsAt  DateTime?
   planEndsAt    DateTime?
   
@@ -45,7 +46,8 @@ model Plan {
   name                String
   slug                String   @unique
   description         String?
-  monthlyPrice        Float    @default(0) // Precio mensual por pantalla
+  monthlyPrice        Float    @default(0) // Precio mensual del servicio de nube por Hub
+  annualPrice         Float    @default(0) // Precio anual del servicio de nube por Hub (si es 0, se usa monthlyPrice * 12)
   maxVideosPerScreen  Int      @default(15)
   maxGames            Int?     @default(3) // null = ilimitados (todos los juegos del catálogo)
   allowRewards        Boolean  @default(true)

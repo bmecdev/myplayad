@@ -55,6 +55,7 @@ type UserItem = {
   email?: string | null;
   role: 'SUPER_ADMIN' | 'CLIENT';
   isActive: boolean;
+  billingCycle?: 'MONTHLY' | 'ANNUAL' | string;
   planStartsAt?: string | null;
   planEndsAt?: string | null;
   createdAt: string;
@@ -100,6 +101,7 @@ export default function UsersPage() {
     email: '',
     role: 'CLIENT',
     isActive: true,
+    billingCycle: 'MONTHLY' as 'MONTHLY' | 'ANNUAL',
     planId: '',
     planStartsAt: '',
     planEndsAt: '',
@@ -273,7 +275,19 @@ export default function UsersPage() {
     }
   };
 
+  const computeEndDate = (startStr: string, cycle: 'MONTHLY' | 'ANNUAL') => {
+    const base = startStr ? new Date(`${startStr}T12:00:00Z`) : new Date();
+    if (isNaN(base.getTime())) return '';
+    if (cycle === 'ANNUAL') {
+      base.setUTCFullYear(base.getUTCFullYear() + 1);
+    } else {
+      base.setUTCMonth(base.getUTCMonth() + 1);
+    }
+    return base.toISOString().split('T')[0];
+  };
+
   const openCreateModal = () => {
+    const today = new Date().toISOString().split('T')[0];
     setEditingUser(null);
     setFormData({
       name: '',
@@ -282,9 +296,10 @@ export default function UsersPage() {
       email: '',
       role: 'CLIENT',
       isActive: true,
+      billingCycle: 'MONTHLY',
       planId: plans[0]?.id || '',
-      planStartsAt: new Date().toISOString().split('T')[0],
-      planEndsAt: '',
+      planStartsAt: today,
+      planEndsAt: computeEndDate(today, 'MONTHLY'),
       screenIds: [],
     });
     setError(null);
@@ -304,6 +319,7 @@ export default function UsersPage() {
       email: user.email || '',
       role: user.role,
       isActive: user.isActive !== false,
+      billingCycle: user.billingCycle === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY',
       planId: user.planId || '',
       planStartsAt: formatDateForInput(user.planStartsAt),
       planEndsAt: formatDateForInput(user.planEndsAt),
@@ -1239,11 +1255,53 @@ export default function UsersPage() {
 
                 <div>
                   <label className="block text-xs font-medium uppercase tracking-wider text-slate-300 mb-1">
-                    Planes por Pantalla
+                    Pago Servicio de Nube (Planes)
                   </label>
-                  <div className="px-3 py-2 rounded-xl bg-white/[0.03] border border-white/10 text-[11px] text-slate-400 leading-snug">
-                    Cada pantalla de este cliente tiene su propio plan (se asigna en <strong>Hubs</strong>). Aquí defines la fecha de cobro unificada.
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={formData.role === 'SUPER_ADMIN'}
+                      onClick={() => {
+                        const start = formData.planStartsAt || new Date().toISOString().split('T')[0];
+                        setFormData({
+                          ...formData,
+                          billingCycle: 'MONTHLY',
+                          planStartsAt: start,
+                          planEndsAt: computeEndDate(start, 'MONTHLY'),
+                        });
+                      }}
+                      className={`py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer disabled:opacity-40 ${
+                        formData.billingCycle !== 'ANNUAL'
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                          : 'bg-black/30 border-white/10 text-slate-400 hover:bg-white/5'
+                      }`}
+                    >
+                      Mensual (1 mes)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={formData.role === 'SUPER_ADMIN'}
+                      onClick={() => {
+                        const start = formData.planStartsAt || new Date().toISOString().split('T')[0];
+                        setFormData({
+                          ...formData,
+                          billingCycle: 'ANNUAL',
+                          planStartsAt: start,
+                          planEndsAt: computeEndDate(start, 'ANNUAL'),
+                        });
+                      }}
+                      className={`py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer disabled:opacity-40 ${
+                        formData.billingCycle === 'ANNUAL'
+                          ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                          : 'bg-black/30 border-white/10 text-slate-400 hover:bg-white/5'
+                      }`}
+                    >
+                      Anual (1 año)
+                    </button>
                   </div>
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Los planes se asignan por Hub; la renta de equipos es siempre mensual.
+                  </p>
                 </div>
               </div>
 
