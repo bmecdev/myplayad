@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Monitor, ArrowLeft, Film, Gamepad2, Trash2, Upload, Loader2, CheckCircle2, AlertCircle, Calendar, RefreshCw, Power, RotateCw, Cpu, Copy, Check, Clock, Sun, Moon, Save, Unlink, Smartphone, Tv, Gift, Pencil } from 'lucide-react';
+import { Monitor, ArrowLeft, Film, Gamepad2, Trash2, Upload, Loader2, CheckCircle2, AlertCircle, Calendar, RefreshCw, Power, RotateCw, Cpu, Copy, Check, Clock, Sun, Moon, Save, Unlink, Smartphone, Tv, Gift, Pencil, Award } from 'lucide-react';
 import Link from 'next/link';
 import UpdateModal from '@/components/UpdateModal';
 import WifiKeyCard, { WifiNetworkInfo } from '@/components/WifiKeyCard';
@@ -1211,6 +1211,122 @@ export default function ScreenDetailPage() {
             wifiNetworks={screen.wifiNetworks || []}
             onUpdated={fetchScreenData}
           />
+
+          {/* Tarjeta de Plan y Suscripción de este Hub */}
+          <div className="pt-4 space-y-3">
+            <h2 className="text-xl font-bold flex items-center gap-2 text-emerald-400">
+              <Award className="w-5 h-5" /> Plan de este Hub
+            </h2>
+            <div className="glass-card rounded-2xl p-6 border border-emerald-500/20 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <span className="text-xs uppercase tracking-wider text-slate-400 font-medium">
+                    Plan Actual
+                  </span>
+                  <div className="text-xl font-bold text-white mt-0.5 flex items-center gap-2">
+                    <span>{screen.plan ? screen.plan.name : 'Sin Plan Asignado'}</span>
+                    {screen.plan?.monthlyPrice ? (
+                      <span className="text-sm font-mono font-semibold text-emerald-300">
+                        {formatCurrency(screen.plan.monthlyPrice)}/mes
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (currentUser?.role === 'SUPER_ADMIN') {
+                      setSelectedClientId(screen.userId || 'none');
+                      setSelectedPlanId(screen.planId || 'none');
+                      setSelectedHardwareType(screen.hardwareType || 'OWN');
+                      setSelectedHardwarePrice(screen.hardwareMonthlyPrice || 0);
+                      setIsReassignModalOpen(true);
+                    } else {
+                      setScheduledPlanId(screen.pendingPlanId || screen.planId || '');
+                      setPlanChangeMsg(null);
+                      setIsPlanChangeModalOpen(true);
+                    }
+                  }}
+                  className="bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer inline-flex items-center gap-2"
+                >
+                  <Award className="w-4 h-4" />
+                  {currentUser?.role === 'SUPER_ADMIN' ? 'Editar Plan / Arriendo' : 'Cambiar Plan'}
+                </button>
+              </div>
+
+              {screen.plan && (
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-300 border border-blue-500/20 inline-flex items-center gap-1.5">
+                    <Film className="w-3.5 h-3.5" />
+                    Hasta {screen.plan.maxVideosPerScreen ?? 15} videos
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 inline-flex items-center gap-1.5">
+                    <Gamepad2 className="w-3.5 h-3.5" />
+                    {screen.plan.maxGames === null
+                      ? 'Juegos ilimitados'
+                      : `Hasta ${screen.plan.maxGames ?? 3} juegos`}
+                  </span>
+                  <span
+                    className={`px-2.5 py-1 rounded-lg border inline-flex items-center gap-1.5 ${
+                      screen.plan.allowRewards !== false
+                        ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+                        : 'bg-white/5 text-slate-400 border-white/10'
+                    }`}
+                  >
+                    <Gift className="w-3.5 h-3.5" />
+                    {screen.plan.allowRewards !== false ? 'Premios & Leads incluidos' : 'Sin módulo de premios'}
+                  </span>
+                </div>
+              )}
+
+              {screen.hardwareType && screen.hardwareType !== 'OWN' && (
+                <div className="p-3 rounded-xl bg-violet-500/10 border border-violet-500/25 flex items-center justify-between text-xs">
+                  <span className="text-violet-200 font-medium">
+                    Equipo en arriendo: <strong>{getHardwareLabel(screen.hardwareType)}</strong>
+                  </span>
+                  <span className="font-mono font-semibold text-violet-200">
+                    {screen.hardwareMonthlyPrice ? `${formatCurrency(screen.hardwareMonthlyPrice)}/mes` : 'Incluido'}
+                  </span>
+                </div>
+              )}
+
+              {screen.pendingPlan ? (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="text-amber-200">
+                    <div className="font-bold">Cambio de plan programado</div>
+                    <div className="text-amber-200/80 mt-0.5">
+                      Pasará a <strong>{screen.pendingPlan.name}</strong> ({formatCurrency(screen.pendingPlan.monthlyPrice || 0)}/mes)
+                      {screen.user?.planEndsAt
+                        ? ` el ${new Date(screen.user.planEndsAt).toLocaleDateString('es-CO', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'UTC' })}`
+                        : ' en la próxima fecha de corte'}.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setScheduledPlanId(screen.pendingPlanId || screen.planId || '');
+                      setPlanChangeMsg(null);
+                      setIsPlanChangeModalOpen(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-semibold cursor-pointer"
+                  >
+                    Modificar / Cancelar
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {currentUser?.role === 'SUPER_ADMIN'
+                    ? 'Como Super Admin, los cambios de plan o equipo en arriendo se aplican de inmediato.'
+                    : `Puedes cambiar el plan de este Hub en cualquier momento; el nuevo plan entrará en vigencia en tu próxima fecha de corte${
+                        screen.user?.planEndsAt
+                          ? ` (${new Date(screen.user.planEndsAt).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })})`
+                          : ''
+                      }.`}
+                </p>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Videos Management Section */}
