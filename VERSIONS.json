@@ -2,7 +2,7 @@
   "platform": "1.0.0",
   "updatedAt": "2026-12-12",
   "portal": {
-    "version": "1.0.0",
+    "version": "1.0.1",
     "source": "portal/package.json"
   },
   "hub": {
@@ -10,7 +10,7 @@
     "source": "screen/version.json"
   },
   "server": {
-    "version": "1.0.0",
+    "version": "1.0.1",
     "source": "server/package.json"
   },
   "games": {

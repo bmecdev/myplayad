@@ -10,7 +10,9 @@
 4. Activar `server_tokens off;` en `server/nginx/dev-portal.myplayad.com.conf` y `dev-videos.myplayad.com.conf`.
 5. Provisionar `/opt/myplayad-staging/server/.env` con `SESSION_SECRET` aleatorio (256-bit) y credenciales MQTT listas para 2B.
 
-## Etapa 2B (Tras promover 2A a `main` y confirmar Hubs físicos actualizados)
-1. Aplicar `MQTT_USER`/`MQTT_PASS` en Hubs físicos (`hub-rpi5` y flota) bajo ciclo `disable-readonly` → config → `enable-readonly`.
-2. Activar `allow_anonymous false` + `mosquitto_passwd` + ACL en Mosquitto y restringir `1883` a `127.0.0.1:1883:1883`.
-3. Rotar `POSTGRES_PASSWORD` en `/opt/myplayad/server/.env` y `/opt/myplayad-staging/server/.env` + `ALTER USER postgres`.
+## Etapa 2B (Ejecutada — `fix/infrasec-stage-2b`)
+1. Rotación de `POSTGRES_PASSWORD`, `SESSION_SECRET` y `VIDEO_UPLOAD_SECRET` en `/opt/myplayad/server/.env` (Producción) y `/opt/myplayad-staging/server/.env` (Staging) + `ALTER USER postgres`.
+2. Activación global de `server_tokens off;` en `/etc/nginx/nginx.conf` (oculta versión de Nginx en todos los dominios).
+3. Activación de `allow_anonymous false` + `/srv/mosquitto/passwd` (`chmod 0700`, UID `1883`) + `server/mosquitto/config/acl.conf` con privilegio mínimo (`myplayad_backend`, `myplayad_hub`, `myplayad_viewer`).
+4. Restricción de puertos de Mosquitto a `127.0.0.1:1883:1883` y `127.0.0.1:9001:9001` en `server/docker-compose.yml` (acceso externo únicamente vía `wss://.../mqtt` con TLS + auth).
+5. Endpoint autenticado `GET /api/mqtt/credentials` que entrega credenciales solo-lectura (`myplayad_viewer`) a sesiones válidas en `/screens`.
