@@ -82,6 +82,8 @@ jobs:
             cp /opt/myplayad/portal/scripts/fixtures/sample-spot.mp4 /srv/videos/pool/demo-spot.mp4 2>/dev/null || true
             chmod 666 /srv/videos/pool/demo-spot.mp4 2>/dev/null || true
             cd /opt/myplayad/server
+            chown 1883:1883 /opt/myplayad/server/mosquitto/config/acl.conf 2>/dev/null || true
+            chmod 0700 /opt/myplayad/server/mosquitto/config/acl.conf 2>/dev/null || true
             docker compose up -d postgres mosquitto
             until docker compose exec -T postgres pg_isready -U postgres; do
               echo "Esperando que postgres este listo..."
