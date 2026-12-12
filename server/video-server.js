@@ -125,8 +125,15 @@ const server = http.createServer((req, res) => {
     const url = new URL(req.url, `http://localhost:${PORT}`);
     const parts = url.pathname.split('/').filter(Boolean);
 
-    // POST /api/upload/:screenId  → recibe stream de video directamente
+    // POST /api/upload/:screenId  → recibe stream de video directamente (con límite de tamaño y extensión)
     if (req.method === 'POST' && parts[0] === 'api' && parts[1] === 'upload' && parts[2]) {
+        const expectedSecret = process.env.VIDEO_UPLOAD_SECRET;
+        if (expectedSecret && req.headers['x-upload-token'] !== expectedSecret) {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Token de carga no autorizado' }));
+            return;
+        }
+
         const screenId = parts[2];
         if (screenId !== 'pool' && !GUID_RE.test(screenId)) {
             res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -135,7 +142,21 @@ const server = http.createServer((req, res) => {
         }
 
         const encodedFilename = req.headers['x-file-name'] || 'video.mp4';
-        const safeOriginalName = decodeURIComponent(encodedFilename).replace(/[^a-zA-Z0-9.-]/g, '_');
+        const safeOriginalName = path.basename(decodeURIComponent(encodedFilename)).replace(/[^a-zA-Z0-9.-]/g, '_');
+        if (!isVideoFile(safeOriginalName)) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Formato no permitido. Solo se aceptan videos .mp4, .webm u .ogg.' }));
+            return;
+        }
+
+        const MAX_UPLOAD_BYTES = Number(process.env.MAX_UPLOAD_BYTES) || 250 * 1024 * 1024; // 250 MB
+        const contentLength = Number(req.headers['content-length'] || 0);
+        if (contentLength > MAX_UPLOAD_BYTES) {
+            res.writeHead(413, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'El archivo excede el tamaño máximo permitido (250 MB).' }));
+            return;
+        }
+
         const filename = `${Date.now()}-${safeOriginalName}`;
         
         // TODOS los videos subidos ahora van a la piscina
@@ -147,26 +168,48 @@ const server = http.createServer((req, res) => {
             }
             const targetPath = path.join(targetDir, filename);
             const writeStream = fs.createWriteStream(targetPath);
+            let receivedBytes = 0;
+            let aborted = false;
+
+            req.on('data', (chunk) => {
+                if (aborted) return;
+                receivedBytes += chunk.length;
+                if (receivedBytes > MAX_UPLOAD_BYTES) {
+                    aborted = true;
+                    req.unpipe(writeStream);
+                    writeStream.destroy();
+                    fs.promises.unlink(targetPath).catch(() => {});
+                    if (!res.headersSent) {
+                        res.writeHead(413, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ error: 'El archivo excede el tamaño máximo permitido (250 MB).' }));
+                    }
+                }
+            });
 
             req.pipe(writeStream);
 
             req.on('end', () => {
+                if (aborted || res.headersSent) return;
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ success: true, filename: `${screenId}/${filename}` }));
             });
 
-            req.on('error', (err) => {
+            req.on('error', () => {
+                if (aborted || res.headersSent) return;
+                fs.promises.unlink(targetPath).catch(() => {});
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: 'Error recibiendo archivo' }));
             });
             
-            writeStream.on('error', (err) => {
+            writeStream.on('error', () => {
+                if (aborted || res.headersSent) return;
+                fs.promises.unlink(targetPath).catch(() => {});
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: 'Error guardando archivo' }));
             });
         } catch (err) {
             res.writeHead(500, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: err.message }));
+            res.end(JSON.stringify({ error: 'Error interno al guardar archivo' }));
         }
         return;
     }

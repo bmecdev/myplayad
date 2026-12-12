@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import crypto from 'crypto';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
+
+const CLAIM_MAX_REQUESTS = 20;
+const CLAIM_WINDOW_MS = 60 * 1000; // 1 minuto
 
 // Función para generar un código único fácil de leer para el cliente (ej: "WIN-7492")
 function generateClaimCode(prefix = 'WIN'): string {
@@ -25,6 +29,16 @@ export async function OPTIONS() {
 
 export async function POST(request: Request) {
   try {
+    const clientIp = getClientIp(request);
+    const rateCheck = checkRateLimit(`reward_claim:${clientIp}`, CLAIM_MAX_REQUESTS, CLAIM_WINDOW_MS);
+    if (!rateCheck.allowed) {
+      const res = NextResponse.json(
+        { error: `Demasiadas solicitudes de premio. Intenta en ${rateCheck.retryAfterSeconds}s.` },
+        { status: 429, headers: { 'Retry-After': String(rateCheck.retryAfterSeconds) } }
+      );
+      return setCorsHeaders(res);
+    }
+
     const body = await request.json();
     const { screenId, gameSlug, score, name, email, whatsapp, termsAccepted } = body;
 

@@ -3,24 +3,29 @@ import assert from 'node:assert/strict';
 import {
   hashPassword,
   verifyPassword,
+  needsPasswordRehash,
+  PBKDF2_V2_ITERATIONS,
   createSessionToken,
   verifySessionToken,
 } from '../../src/lib/authCrypto.ts';
 
 describe('HU-01 / SCRUM-2 — Criptografía de Contraseñas y Tokens de Sesión (auth.ts)', () => {
   describe('hashPassword & verifyPassword', () => {
-    it('[Happy Path] genera hash con sal PBKDF2 único y valida la contraseña correcta', () => {
+    it('[Happy Path] genera hash PBKDF2 v2 (210k iter) con sal única y valida la contraseña correcta', () => {
       const h1 = hashPassword('MiClaveSegura2026!');
       const h2 = hashPassword('MiClaveSegura2026!');
-      assert.ok(h1.includes(':'));
+      assert.ok(h1.startsWith(`pbkdf2_v2:${PBKDF2_V2_ITERATIONS}:`));
       assert.notEqual(h1, h2, 'Cada hash debe usar una sal aleatoria distinta');
       assert.equal(verifyPassword('MiClaveSegura2026!', h1), true);
       assert.equal(verifyPassword('MiClaveSegura2026!', h2), true);
+      assert.equal(needsPasswordRehash(h1), false);
     });
 
-    it('[Edge Case] soporta contraseñas legacy en texto plano sin separador ":"', () => {
+    it('[Edge Case] soporta contraseñas legacy en texto plano y marca needsPasswordRehash=true', () => {
       assert.equal(verifyPassword('legacyPass', 'legacyPass'), true);
       assert.equal(verifyPassword('otraPass', 'legacyPass'), false);
+      assert.equal(needsPasswordRehash('legacyPass'), true);
+      assert.equal(needsPasswordRehash('salt:oldhash'), true);
     });
 
     it('[Negative Path] rechaza contraseña incorrecta o hash vacío', () => {
