@@ -347,6 +347,17 @@ Los 5 títulos ideales soportan **1 a 4 jugadores simultáneos** en el mismo QR 
 
 ### 4. Conectividad del Hub (Wi-Fi Cifrado MQTT/USB, Staging, OTA y Modos Centrados)
 - **Wi-Fi Cifrado AES-256-GCM:** escaneo en vivo por MQTT (`WIFI_SCAN`), envío directo por MQTT (`APPLY_WIFI_KEY`), respaldo por llave USB (`myplayad-wifi.key`) y reconexión automática en cada reinicio bajo OverlayFS (`myplayad-wifi-boot.service`).
+- **Autenticación MQTT Obligatoria (Hubs Físicos):** el broker Mosquitto exige credenciales (`allow_anonymous false` + ACL de mínimo privilegio). Para conectar cualquier Hub físico:
+  1. Obtener la contraseña del rol `myplayad_hub` desde el VPS:
+     ```bash
+     grep '^MQTT_HUB_PASS=' /opt/myplayad/server/.env
+     ```
+  2. Agregar al final de `/boot/firmware/config.txt` en la MicroSD del Hub (si usa OverlayFS, ejecutar `disable-readonly` antes y `enable-readonly` después) o definir como variables de entorno:
+     ```ini
+     MQTT_USER=myplayad_hub
+     MQTT_PASS=<valor_de_MQTT_HUB_PASS_en_VPS>
+     ```
+  3. Reiniciar el Hub para que `screen/server.js` se autentique por `wss://videos.myplayad.com/mqtt` (o `wss://dev-videos.myplayad.com/mqtt` en Staging).
 - **Modos Centrados:** si el Hub solo tiene juego o solo tiene videos, el contenido se centra automáticamente a pantalla completa (`.game-only` / `.video-only`).
 - **Rotación en caliente vía `kanshi`**, soporte `MYPLAYAD_ENV=staging` en `/boot/firmware/config.txt` y OTA seguro con fallback tarball HTTPS.
 

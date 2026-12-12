@@ -201,9 +201,23 @@ if (SCREEN_ID) {
             retain: true
         }
     };
-    if (process.env.MQTT_USER) {
-        mqttOpts.username = process.env.MQTT_USER;
-        mqttOpts.password = process.env.MQTT_PASS || '';
+    // Leer MQTT_USER / MQTT_PASS desde env o fallback a /boot/firmware/config.txt (MicroSD)
+    let mqttUser = process.env.MQTT_USER || '';
+    let mqttPass = process.env.MQTT_PASS || '';
+    if (!mqttUser) {
+        try {
+            const bootCfg = fs.readFileSync('/boot/firmware/config.txt', 'utf8');
+            const uMatch = bootCfg.match(/^MQTT_USER=(.+)$/m);
+            const pMatch = bootCfg.match(/^MQTT_PASS=(.+)$/m);
+            if (uMatch) mqttUser = uMatch[1].trim().replace(/^["']|["']$/g, '');
+            if (pMatch) mqttPass = pMatch[1].trim().replace(/^["']|["']$/g, '');
+        } catch (_) {
+            // No es Raspberry Pi o config.txt no accesible
+        }
+    }
+    if (mqttUser) {
+        mqttOpts.username = mqttUser;
+        mqttOpts.password = mqttPass;
     }
     const client = mqtt.connect(mqttUrl, mqttOpts);
 

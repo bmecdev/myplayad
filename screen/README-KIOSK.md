@@ -35,8 +35,12 @@ SCREEN_ROTATE=90
 # SCREEN_RESOLUTION=3840x2160 (4K UHD)
 # SCREEN_RESOLUTION=1280x720  (720p HD)
 SCREEN_RESOLUTION=1920x1080
+
+# Credenciales MQTT obligatorias (tomar MQTT_HUB_PASS de /opt/myplayad/server/.env en el VPS):
+MQTT_USER=myplayad_hub
+MQTT_PASS=<valor_de_MQTT_HUB_PASS_en_VPS>
 ```
-*El script de arranque de Wayland lee este archivo para obtener las variables sin ejecutarlo.*
+*El script de arranque y `screen/server.js` leen estas variables automáticamente desde `/boot/firmware/config.txt` (o desde variables de entorno). Si el Hub tiene OverlayFS activo, ejecuta `disable-readonly` antes de editar y `enable-readonly` al terminar.*
 
 ## 3. Fondo de Pantalla Limpio (Sin Iconos ni Barra de Tareas)
 Para evitar que se vea el escritorio tradicional de Raspberry Pi y reemplazarlo por un fondo negro con un logotipo:
