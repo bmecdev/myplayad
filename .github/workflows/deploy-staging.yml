@@ -102,7 +102,9 @@ jobs:
               echo "Esperando que postgres este listo..."
               sleep 2
             done
-            docker compose exec -T postgres psql -U postgres -c "ALTER USER postgres WITH PASSWORD 'mysecretpassword';" || true
+            if [ -f /opt/myplayad/server/.env ]; then set -a; . /opt/myplayad/server/.env; set +a; fi
+            PG_PASS="${POSTGRES_PASSWORD:-mysecretpassword}"
+            docker compose exec -T postgres psql -U postgres -c "ALTER USER postgres WITH PASSWORD '${PG_PASS}';" || true
             docker compose exec -T postgres psql -U postgres -c "CREATE DATABASE myplayad_staging;" || true
 
             # 5. Desplegar servicios de Staging (Portal y Videos)

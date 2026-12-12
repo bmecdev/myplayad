@@ -26,6 +26,7 @@ services:
       - VIDEOS_DIR=/videos
       - VIDEO_PORT=8090
       - REMOTE_VIDEO_SERVER_URL=https://videos.myplayad.com
+      - VIDEO_UPLOAD_SECRET=${VIDEO_UPLOAD_SECRET:-}
 
   postgres:
     image: postgres:16-alpine
@@ -33,12 +34,12 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: mysecretpassword
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mysecretpassword}
       POSTGRES_DB: myplayad
     volumes:
       - /srv/postgres_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
 
   prisma-db-push:
     build:
@@ -47,7 +48,7 @@ services:
       target: deps
     restart: "no"
     environment:
-      - DATABASE_URL=postgresql://postgres:mysecretpassword@postgres:5432/myplayad?schema=public
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-mysecretpassword}@postgres:5432/myplayad?schema=public
     command: npx prisma db push --accept-data-loss
     depends_on:
       - postgres
@@ -59,10 +60,14 @@ services:
     container_name: portal
     restart: unless-stopped
     environment:
-      - DATABASE_URL=postgresql://postgres:mysecretpassword@postgres:5432/myplayad?schema=public
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-mysecretpassword}@postgres:5432/myplayad?schema=public
       - NODE_ENV=production
       - ADMIN_USER=${ADMIN_USER:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-myplayad123}
+      - SESSION_SECRET=${SESSION_SECRET:-}
+      - MQTT_USER=${MQTT_USER:-}
+      - MQTT_PASS=${MQTT_PASS:-}
+      - VIDEO_UPLOAD_SECRET=${VIDEO_UPLOAD_SECRET:-}
     volumes:
       - /srv/videos:/srv/videos
       - ../games:/srv/games
