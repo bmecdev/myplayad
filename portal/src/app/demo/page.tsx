@@ -575,6 +575,14 @@ export default function VirtualKioskPage() {
   const gameBaseUrl = getGameUrl(selectedGameSlug, screenIdForGame);
   const gameIframeSrc = `${gameBaseUrl}&v=44`;
 
+  if (isInitializing || !isSuperAdmin) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh] text-sm text-muted-foreground">
+        Verificando permisos de Super Administrador...
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 pb-12">
       {/* Encabezado Principal */}

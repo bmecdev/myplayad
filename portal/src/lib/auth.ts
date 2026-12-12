@@ -1,76 +1,24 @@
-import crypto from 'crypto';
 import { cookies } from 'next/headers';
 import prisma from '@/lib/prisma';
+import {
+  hashPassword,
+  verifyPassword,
+  createSessionToken,
+  verifySessionToken,
+  type UserRole,
+  type SessionPayload,
+} from '@/lib/authCrypto';
+
+export {
+  hashPassword,
+  verifyPassword,
+  createSessionToken,
+  verifySessionToken,
+  type UserRole,
+  type SessionPayload,
+};
 
 const SESSION_COOKIE_NAME = 'myplayad_session';
-const SECRET_KEY = process.env.SESSION_SECRET || 'myplayad-session-secret-key-2026';
-
-export type UserRole = 'SUPER_ADMIN' | 'CLIENT';
-
-export interface SessionPayload {
-  userId: string;
-  username: string;
-  name: string;
-  role: UserRole;
-  planId?: string | null;
-  planName?: string | null;
-  exp: number;
-}
-
-// Genera un hash seguro con sal para contraseñas
-export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
-  return `${salt}:${hash}`;
-}
-
-// Verifica si la contraseña coincide con el hash almacenado
-export function verifyPassword(password: string, storedHash: string): boolean {
-  if (!storedHash) return false;
-  
-  // Soporte para contraseñas legacy en texto plano
-  if (!storedHash.includes(':')) {
-    return password === storedHash;
-  }
-  
-  const [salt, originalHash] = storedHash.split(':');
-  const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
-  return hash === originalHash;
-}
-
-// Crea un token de sesión firmado con HMAC-SHA256
-export function createSessionToken(payload: Omit<SessionPayload, 'exp'>, expiresInDays = 7): string {
-  const exp = Date.now() + expiresInDays * 24 * 60 * 60 * 1000;
-  const data: SessionPayload = { ...payload, exp };
-  
-  const payloadBase64 = Buffer.from(JSON.stringify(data)).toString('base64url');
-  const signature = crypto.createHmac('sha256', SECRET_KEY).update(payloadBase64).digest('base64url');
-  
-  return `${payloadBase64}.${signature}`;
-}
-
-// Verifica la firma y la fecha de expiración del token de sesión
-export function verifySessionToken(token: string): SessionPayload | null {
-  if (!token || !token.includes('.')) return null;
-
-  const [payloadBase64, signature] = token.split('.');
-  if (!payloadBase64 || !signature) return null;
-
-  const expectedSignature = crypto.createHmac('sha256', SECRET_KEY).update(payloadBase64).digest('base64url');
-  if (signature !== expectedSignature) {
-    return null;
-  }
-
-  try {
-    const payload: SessionPayload = JSON.parse(Buffer.from(payloadBase64, 'base64url').toString('utf8'));
-    if (payload.exp && Date.now() > payload.exp) {
-      return null; // Expirado
-    }
-    return payload;
-  } catch {
-    return null;
-  }
-}
 
 // Inicializa el Super Admin por defecto y los planes iniciales si aún no existen en la BD
 export async function ensureSuperAdminAndDefaultPlans() {
@@ -226,8 +174,9 @@ export async function getCurrentUser() {
       }
     });
 
-    if (user && user.role === 'CLIENT' && !user.isActive) {
-      return null;
+    if (user && user.role === 'CLIENT') {
+      if (!user.isActive) return null;
+      if (user.planEndsAt && user.planEndsAt < new Date()) return null;
     }
 
     return user;
@@ -265,8 +214,9 @@ export async function getUserFromApiRequest(req: { cookies: Partial<{ [key: stri
       }
     });
 
-    if (user && user.role === 'CLIENT' && !user.isActive) {
-      return null;
+    if (user && user.role === 'CLIENT') {
+      if (!user.isActive) return null;
+      if (user.planEndsAt && user.planEndsAt < new Date()) return null;
     }
 
     return user;
