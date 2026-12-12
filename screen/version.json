@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "commit": "95b754c",
+  "version": "1.0.1",
+  "commit": "9e19b4f",
   "commitDate": "2026-12-12",
-  "branch": "fix/infrasec-stage-2b"
+  "branch": "docs/hub-mqtt-readme"
 }

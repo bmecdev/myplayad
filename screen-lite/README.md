@@ -136,7 +136,13 @@ SCREEN_ROTATE=90               # 90: Vertical | 0: Horizontal | 270: Vertical in
 SCREEN_RESOLUTION=1920x1080    # Resolución nativa de la pantalla
 REMOTE_VIDEO_SERVER_URL=https://videos.myplayad.com
 BROWSER_ENGINE=chromium        # chromium (por defecto) o cog (WPE WebKit)
+
+# Credenciales MQTT obligatorias (obtener MQTT_HUB_PASS de /opt/myplayad/server/.env en el VPS):
+MQTT_USER=myplayad_hub
+MQTT_PASS=<valor_de_MQTT_HUB_PASS_en_VPS>
 ```
+
+> **Nota (OverlayFS):** Si el Hub tiene modo solo-lectura activo, ejecuta `disable-readonly` antes de editar `/boot/firmware/config.txt` y `enable-readonly` al finalizar.
 
 ---
 
