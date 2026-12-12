@@ -35,7 +35,7 @@ services:
       - /srv/videos-staging:/srv/videos
       - /var/www/myplayad-staging/games:/srv/games
     ports:
-      - "3100:3000"
+      - "127.0.0.1:3100:3000"
 
   videos-staging:
     build:
@@ -43,7 +43,7 @@ services:
       dockerfile: Dockerfile.videos
     container_name: videos-staging
     ports:
-      - "8190:8090"
+      - "127.0.0.1:8190:8090"
     volumes:
       - /srv/videos-staging:/videos
     restart: unless-stopped
