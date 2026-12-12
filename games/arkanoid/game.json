@@ -5,5 +5,5 @@
   "genre": "Breakout / Arcade",
   "description": "Clásico rompe-bloques con paleta deflectora, física de rebote balístico y potenciadores.",
   "controls": "Deslizador táctil horizontal / Flechas y teclas A-D",
-  "version": "1.2.0"
+  "version": "1.0.0"
 }

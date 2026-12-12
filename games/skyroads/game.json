@@ -5,5 +5,5 @@
   "genre": "Space Platformer / Racing",
   "description": "Nave espacial recorriendo túneles y plataformas en gravedad cero con saltos y turbo.",
   "controls": "Joystick analógico virtual + Botones Salto, Turbo y Freno / Teclas de flecha + Espacio",
-  "version": "1.1.0"
+  "version": "1.0.0"
 }

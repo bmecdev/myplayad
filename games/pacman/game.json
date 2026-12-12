@@ -6,5 +6,5 @@
   "maxPlayers": 4,
   "description": "Laberinto retro multijugador (1-4 jugadores) donde los Pac-Man compiten por puntos, frutas y fantasmas en simultáneo.",
   "controls": "D-Pad táctil / Teclas de flecha",
-  "version": "2.0.0"
+  "version": "1.0.0"
 }
