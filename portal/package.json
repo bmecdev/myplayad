@@ -7,6 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test:unit": "node --experimental-strip-types --no-warnings --test tests/unit/*.test.ts",
+    "test:functional:api": "node tests/functional/jira-api-functional.mjs",
+    "test:functional:epics23": "node tests/functional/epics-2-3-functional.mjs",
+    "test:functional:audit456": "node tests/functional/epics-4-5-6-audit.mjs",
+    "test:functional:ui": "node tests/functional/jira-ui-functional.mjs",
+    "test:functional": "npm run test:functional:api && npm run test:functional:epics23 && npm run test:functional:ui && npm run test:functional:audit456",
     "test:backend": "bash tests/backend/test-all-backend.sh",
     "test:frontend": "playwright test",
     "test": "npm run test:backend && npm run test:frontend"

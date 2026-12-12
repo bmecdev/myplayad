@@ -7,7 +7,7 @@ services:
       target: deps
     restart: "no"
     environment:
-      - DATABASE_URL=postgresql://postgres:mysecretpassword@postgres:5432/myplayad_staging?schema=public
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-mysecretpassword}@postgres:5432/myplayad_staging?schema=public
     command: npx prisma db push --accept-data-loss
 
   portal-staging:
@@ -17,12 +17,16 @@ services:
     container_name: portal-staging
     restart: unless-stopped
     environment:
-      - DATABASE_URL=postgresql://postgres:mysecretpassword@postgres:5432/myplayad_staging?schema=public
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-mysecretpassword}@postgres:5432/myplayad_staging?schema=public
       - NODE_ENV=production
       - ADMIN_USER=${ADMIN_USER:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-myplayad123}
+      - SESSION_SECRET=${SESSION_SECRET:-}
       - VIDEOS_DIR=/srv/videos
       - MQTT_URL=mqtt://mosquitto:1883
+      - MQTT_USER=${MQTT_USER:-}
+      - MQTT_PASS=${MQTT_PASS:-}
+      - VIDEO_UPLOAD_SECRET=${VIDEO_UPLOAD_SECRET:-}
     volumes:
       - /srv/videos-staging:/srv/videos
       - /var/www/myplayad-staging/games:/srv/games

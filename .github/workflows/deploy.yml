@@ -46,7 +46,7 @@ jobs:
             git config --global user.email "github-actions[bot]@users.noreply.github.com"
             git add README.md
             git commit -m "docs: auto-actualizar catálogo de juegos en README.md [skip ci]"
-            git push origin main
+            git push origin main || echo "⚠️ README.md protegido por branch protection en main; actualízalo en staging antes del PR."
           fi
 
       - name: Copy Frontend (games & screen) via scp
@@ -87,7 +87,9 @@ jobs:
               echo "Esperando que postgres este listo..."
               sleep 2
             done
-            docker compose exec -T postgres psql -U postgres -c "ALTER USER postgres WITH PASSWORD 'mysecretpassword';" || true
+            if [ -f /opt/myplayad/server/.env ]; then set -a; . /opt/myplayad/server/.env; set +a; fi
+            PG_PASS="${POSTGRES_PASSWORD:-mysecretpassword}"
+            docker compose exec -T postgres psql -U postgres -c "ALTER USER postgres WITH PASSWORD '${PG_PASS}';" || true
             docker rm -f prisma-db-push 2>/dev/null || true
             docker compose build prisma-db-push
             docker compose run --rm prisma-db-push npx prisma db push --accept-data-loss

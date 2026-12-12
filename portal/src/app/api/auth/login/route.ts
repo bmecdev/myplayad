@@ -3,17 +3,47 @@ import { cookies } from 'next/headers';
 import prisma from '@/lib/prisma';
 import {
   verifyPassword,
+  needsPasswordRehash,
   createSessionToken,
   ensureSuperAdminAndDefaultPlans,
   hashPassword,
 } from '@/lib/auth';
+import {
+  peekRateLimit,
+  recordRateLimitHit,
+  resetRateLimit,
+  getClientIp,
+} from '@/lib/rateLimit';
+
+const LOGIN_MAX_FAILED_ATTEMPTS = 10;
+const LOGIN_WINDOW_MS = 5 * 60 * 1000; // 5 minutos
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const { username, password } = body;
+    const clientIp = getClientIp(req);
+    const rateKey = `login_fail:${clientIp}`;
+    const rateCheck = peekRateLimit(rateKey, LOGIN_MAX_FAILED_ATTEMPTS, LOGIN_WINDOW_MS);
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        { error: `Demasiados intentos fallidos. Intenta nuevamente en ${rateCheck.retryAfterSeconds} segundos.` },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rateCheck.retryAfterSeconds) },
+        }
+      );
+    }
+    let body: { username?: string; password?: string };
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: 'Solicitud inválida. Verifica el formato JSON.' },
+        { status: 400 }
+      );
+    }
+    const { username, password } = body || {};
 
-    if (!username || !password) {
+    if (typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password) {
       return NextResponse.json(
         { error: 'Usuario y contraseña son requeridos' },
         { status: 400 }
@@ -62,6 +92,7 @@ export async function POST(req: Request) {
     }
 
     if (!user) {
+      recordRateLimitHit(rateKey, LOGIN_WINDOW_MS);
       return NextResponse.json(
         { error: 'Credenciales inválidas. Verifica tu usuario y contraseña.' },
         { status: 401 }
@@ -78,12 +109,22 @@ export async function POST(req: Request) {
           data: { password: hashPassword(expectedAdminPass) },
         });
       } else {
+        recordRateLimitHit(rateKey, LOGIN_WINDOW_MS);
         return NextResponse.json(
           { error: 'Credenciales inválidas. Verifica tu usuario y contraseña.' },
           { status: 401 }
         );
       }
+    } else if (needsPasswordRehash(user.password)) {
+      // Migración transparente a PBKDF2 v2 (210,000 iteraciones OWASP)
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { password: hashPassword(password) },
+      }).catch(() => {});
     }
+
+    // Login con credenciales válidas: limpiar contador de intentos fallidos para esta IP
+    resetRateLimit(rateKey);
 
     // 2.5. Bloquear acceso a clientes deshabilitados o con suscripción vencida
     if (user.role === 'CLIENT') {
@@ -141,9 +182,8 @@ export async function POST(req: Request) {
   } catch (error: any) {
     console.error('Error en /api/auth/login:', error);
     return NextResponse.json(
-      { 
+      {
         error: 'Error procesando la solicitud de inicio de sesión',
-        details: error?.message || String(error)
       },
       { status: 500 }
     );

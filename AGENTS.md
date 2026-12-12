@@ -4,6 +4,33 @@ Este archivo contiene las directrices del proyecto y define los agentes y comand
 
 ---
 
+## 🔒 Regla Obligatoria de Despliegue y Protección de `main`
+
+> [!CAUTION]
+> **PROHIBIDO desplegar, hacer push o mergear a `main` sin autorización explícita del usuario.**
+> 1. Todo cambio debe desarrollarse en una rama (`feat/*`, `fix/*`, `game/*`) y entrar a **`staging`** mediante **Pull Request** con check obligatorio **`QA Unitarias, TypeScript y Auditoría`** (Auto-merge habilitado). Al mergearse en `staging`, `deploy-staging.yml` despliega y corre automáticamente las **Pruebas Funcionales en Staging**.
+> 2. Tanto `staging` como `main` en GitHub están protegidas con **Pull Request obligatorio** y **`enforce_admins: true`**; además `main` exige **`Validar Flujo Staging -> Main`** (solo acepta merges desde `staging`).
+> 3. Nunca crear ni mergear un PR hacia `main` hasta haber probado en vivo sobre Staging y recibir confirmación explícita del usuario.
+
+---
+
+## 📐 Metodología GitHub Spec Kit (`/spec-kit` y `/code-review`)
+
+Este repositorio adopta el estándar **GitHub Spec Kit (Spec-Driven Development)** con la siguiente estructura organizada:
+
+* **Memoria global (`.specify/memory/`):**
+  * [constitution.md](file:///Users/gonza/mycodes/myPlayAd/.specify/memory/constitution.md): Reglas inmutables del proyecto (protección de `main`, negocio, RBAC, QA).
+  * [project-context.md](file:///Users/gonza/mycodes/myPlayAd/.specify/memory/project-context.md): Contexto vivo de producto, arquitectura, stack, entornos y Jira (`SCRUM`).
+* **Plantillas estándar (`.specify/templates/`):** `spec-template.md`, `plan-template.md`, `tasks-template.md`, `test-report-template.md`, `code-review-template.md`.
+* **Especificaciones y Reportes (`specs/`):**
+  * Índice maestro: [specs/README.md](file:///Users/gonza/mycodes/myPlayAd/specs/README.md).
+  * Cada feature vive en `specs/<NNN-slug>/` con `spec.md` (HUs Jira + Test Cases Happy/Edge/Negative), `plan.md`, `tasks.md` y `reports/` (`test-report.md` y `code-review.md`).
+* **Comandos disponibles:**
+  * **`/spec-kit`** ([SKILL.md](file:///Users/gonza/mycodes/myPlayAd/.agents/skills/spec-kit/SKILL.md)): Ejecuta el ciclo completo Contexto → Jira (HUs + TCs) → `spec/plan/tasks` → Código + Unit Tests → Deploy `staging` → Pruebas Funcionales reales → Reportes MD.
+  * **`/code-review`** ([SKILL.md](file:///Users/gonza/mycodes/myPlayAd/.agents/skills/code-review/SKILL.md)): Audita contra la constitución, el spec y Staging, y emite `reports/code-review.md` con **Veredicto Final**.
+
+---
+
 ## 🎮 Agente Creador de Juegos (`/game`)
 
 Cuando el usuario ejecute el comando `/game` o solicite crear un nuevo juego para MyPlayAd:

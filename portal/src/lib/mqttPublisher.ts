@@ -6,9 +6,14 @@ let mqttClient: mqtt.MqttClient | null = null;
 function getClient(): mqtt.MqttClient {
   if (!mqttClient) {
     const mqttUrl = process.env.MQTT_URL || 'wss://videos.myplayad.com/mqtt';
-    mqttClient = mqtt.connect(mqttUrl, {
+    const mqttOpts: mqtt.IClientOptions = {
       reconnectPeriod: 5000,
-    });
+    };
+    if (process.env.MQTT_USER) {
+      mqttOpts.username = process.env.MQTT_USER;
+      mqttOpts.password = process.env.MQTT_PASS || '';
+    }
+    mqttClient = mqtt.connect(mqttUrl, mqttOpts);
 
     mqttClient.on('error', (err) => {
       console.error('[MQTT Publisher] Error:', err);

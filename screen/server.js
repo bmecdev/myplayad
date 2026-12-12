@@ -192,7 +192,7 @@ if (SCREEN_ID) {
     // If REMOTE is https://videos.myplayad.com, MQTT will be wss://videos.myplayad.com/mqtt
     const mqttUrl = REMOTE.replace(/^http/, 'ws') + '/mqtt';
 
-    const client = mqtt.connect(mqttUrl, {
+    const mqttOpts = {
         clientId: `screen_${SCREEN_ID}_${Math.random().toString(16).slice(2, 10)}`,
         will: {
             topic: `screens/${SCREEN_ID}/status`,
@@ -200,7 +200,12 @@ if (SCREEN_ID) {
             qos: 1,
             retain: true
         }
-    });
+    };
+    if (process.env.MQTT_USER) {
+        mqttOpts.username = process.env.MQTT_USER;
+        mqttOpts.password = process.env.MQTT_PASS || '';
+    }
+    const client = mqtt.connect(mqttUrl, mqttOpts);
 
     client.on('connect', () => {
         console.log('[mqtt] Conectado exitosamente al broker MQTT');

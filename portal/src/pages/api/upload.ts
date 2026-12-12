@@ -27,6 +27,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       targetScreen = await prisma.screen.findUnique({
         where: { id: screenId },
         include: {
+          plan: true,
           user: {
             include: { plan: true }
           }
@@ -46,8 +47,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           return res.status(403).json({ error: 'Acceso denegado a este Hub' });
         }
 
-        // Validar límite del plan del cliente
-        const maxVideos = currentUser.plan?.maxVideosPerScreen ?? 15;
+        // Validar límite del plan propio del Hub (fallback al plan legacy del cliente)
+        const effectivePlan = targetScreen.plan || currentUser.plan;
+        const maxVideos = effectivePlan?.maxVideosPerScreen ?? 15;
         const currentVideosCount = await prisma.schedule.count({
           where: {
             screenId: targetScreen.id,
@@ -58,7 +60,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
         if (currentVideosCount >= maxVideos) {
           return res.status(403).json({
-            error: `Has alcanzado el límite de ${maxVideos} videos para este Hub según tu plan (${currentUser.plan?.name || 'Básico'}). Mejora tu plan o desasigna un video previo.`
+            error: `Has alcanzado el límite de ${maxVideos} videos para este Hub según su plan (${effectivePlan?.name || 'Básico'}). Mejora tu plan o desasigna un video previo.`
           });
         }
       }

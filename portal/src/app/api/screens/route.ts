@@ -131,6 +131,14 @@ export async function POST(request: Request) {
       powerOffTime,
     } = body;
 
+    const cleanName = typeof name === 'string' ? name.trim() : '';
+    if (!cleanName) {
+      return NextResponse.json(
+        { error: 'El nombre del Hub es obligatorio.' },
+        { status: 400 }
+      );
+    }
+
     const normalizedOrientation =
       orientation === 'LANDSCAPE' || orientation === 'HORIZONTAL' ? 'LANDSCAPE' : 'PORTRAIT';
 
@@ -147,7 +155,7 @@ export async function POST(request: Request) {
 
     const screen = await prisma.screen.create({
       data: {
-        name,
+        name: cleanName,
         location,
         description,
         consoleId: consoleId && consoleId.trim() ? consoleId.trim() : null,
