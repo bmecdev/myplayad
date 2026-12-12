@@ -43,10 +43,11 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. Obtener el Hub y el cliente dueño (Multi-tenant)
+    // 1. Obtener el Hub, su plan propio y el cliente dueño (Multi-tenant)
     const screen = await prisma.screen.findUnique({
       where: { id: screenId },
       include: {
+        plan: true,
         user: {
           include: {
             plan: true,
@@ -58,16 +59,17 @@ export async function POST(request: Request) {
     if (!screen || !screen.userId) {
       return setCorsHeaders(
         NextResponse.json(
-          { error: 'Pantalla no válida o no tiene cliente asignado' },
+          { error: 'Hub no válido o no tiene cliente asignado' },
           { status: 404 }
         )
       );
     }
 
-    if (screen.user?.plan && !screen.user.plan.allowRewards) {
+    const effectivePlan = screen.plan || screen.user?.plan;
+    if (effectivePlan && !effectivePlan.allowRewards) {
       return setCorsHeaders(
         NextResponse.json(
-          { error: 'Los premios no están habilitados para este establecimiento.' },
+          { error: 'Los premios no están habilitados para el plan de este Hub.' },
           { status: 403 }
         )
       );

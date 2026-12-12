@@ -8,8 +8,8 @@
 - [x] Crear 17 nuevas Historias de Usuario detalladas (`HU-07` .. `HU-23`, `SCRUM-13` .. `SCRUM-29`) con criterios de aceptación y Test Cases (Happy Path, Edge Cases, Negative Path).
 - [x] Consolidar especificación maestra en `specs/002-catalogo-completo-myplayad/spec.md`, `plan.md` y `tasks.md`.
 
-## Fase 2 — Próximos Pasos de Automatización QA (Opcional por Épica)
-- [ ] Ampliar `portal/tests/functional/` con suite automatizada para Épica 2 (`SCRUM-13` .. `SCRUM-17`: Videos, Schedules, Screen Groups, OTA, Users/Plans).
-- [ ] Ampliar `portal/tests/functional/` con suite automatizada para Épica 3 (`SCRUM-18` .. `SCRUM-19`: Rewards Claim, Redeem, Expiración y Doble Canje).
-- [ ] Agregar script de auditoría estática para los 13 minijuegos (`SCRUM-24` .. `SCRUM-27`: `node -c`, `game.json`, `preventZoomAndSelection`, `#ad-video-overlay`).
-- [ ] Ejecutar reportes MD por cada épica en `specs/002-catalogo-completo-myplayad/reports/`.
+## Fase 2 — Automatización QA y Reportes de Toda la Plataforma
+- [x] Suite funcional en Staging para Épica 2 (`SCRUM-13` .. `SCRUM-17`: Schedules, Screen Groups, Power/Identify/OTA, Users/Plans) — `portal/tests/functional/epics-2-3-functional.mjs`.
+- [x] Suite funcional en Staging para Épica 3 (`SCRUM-18` .. `SCRUM-19`: Rewards Claim, Redeem, Aislamiento Multi-tenant y Anti-Doble Canje) + corrección de `screen.plan.allowRewards` en `rewards/claim`.
+- [x] Auditoría estática e integridad de Épicas 4, 5 y 6 (`SCRUM-20` .. `SCRUM-29`: `screen/`, `screen-lite/`, 13 minijuegos, CI/CD, Spec Kit y manuales) — `portal/tests/functional/epics-4-5-6-audit.mjs`.
+- [x] Generar reportes consolidados en [reports/test-report.md](./reports/test-report.md) (`144/144 PASS`) y [reports/code-review.md](./reports/code-review.md) (`✅ APROBADO`).
