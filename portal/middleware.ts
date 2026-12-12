@@ -8,6 +8,7 @@ export function middleware(req: NextRequest) {
   if (
     pathname.startsWith('/api/public') ||
     pathname.startsWith('/api/rewards/claim') ||
+    pathname === '/api/kiosk/mqtt-auth' ||
     pathname.startsWith('/_next') ||
     pathname === '/favicon.ico' ||
     pathname === '/api/auth/login' ||
