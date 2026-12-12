@@ -308,6 +308,22 @@ async function main() {
     r = await c1('POST', '/api/rewards/redeem', { query: claimCode, action: 'REDEEM' });
     record('TC-13.6', 'SCRUM-19', 'Negative Path', 'Intento de doble canje del mismo código rechazado (400)', r.status === 400, `HTTP ${r.status}`, r.ms);
 
+    // --- ZERO-TRUST MQTT AUTH (SCRUM-30 / Hardware Serial Binding) ---
+    r = await pub('POST', '/api/kiosk/mqtt-auth', { screenId: s1Id });
+    record('TC-SEC.5', 'SCRUM-30', 'Negative Path', 'POST /api/kiosk/mqtt-auth sin hardwareSerial retorna 400', r.status === 400, `HTTP ${r.status}`, r.ms);
+
+    const hwSerial1 = `10000000qa${ts.toString(16).slice(-6)}`;
+    r = await pub('POST', '/api/kiosk/mqtt-auth', { screenId: s1Id, hardwareSerial: hwSerial1 });
+    record('TC-SEC.6', 'SCRUM-30', 'Happy Path', 'POST /api/kiosk/mqtt-auth vincula hardwareSerial (TOFU) y entrega credenciales en RAM', r.status === 200 && Boolean(r.data?.username) && r.data?.bound === true, `HTTP ${r.status} / ${r.data?.username}`, r.ms);
+
+    r = await pub('POST', '/api/kiosk/mqtt-auth', { screenId: s1Id, hardwareSerial: '99999999cloned00' });
+    record('TC-SEC.7', 'SCRUM-30', 'Negative Path', 'SD clonada en otra Raspberry Pi (serial distinto) rechazada con 403', r.status === 403, `HTTP ${r.status}`, r.ms);
+
+    r = await admin('PUT', `/api/screens/${s1Id}`, { hardwareSerial: null });
+    const resetOk = r.status === 200;
+    const rRebind = await pub('POST', '/api/kiosk/mqtt-auth', { screenId: s1Id, hardwareSerial: '99999999rebind01' });
+    record('TC-SEC.8', 'SCRUM-30', 'Happy Path', 'Super Admin desvincula hardwareSerial y permite re-vincular nueva RPi', resetOk && rRebind.status === 200, `reset=${r.status}, rebind=${rRebind.status}`, r.ms + rRebind.ms);
+
     // TC-13.9: Código inexistente
     r = await c1('POST', '/api/rewards/redeem', { query: 'WIN-NOEXISTE', action: 'REDEEM' });
     record('TC-13.9', 'SCRUM-19', 'Negative Path', 'Código inexistente retorna 404', r.status === 404, `HTTP ${r.status}`, r.ms);
