@@ -121,17 +121,24 @@ export default function UsersPage() {
 
   const fetchData = async () => {
     try {
-      const [meRes, usersRes, plansRes, screensRes] = await Promise.all([
-        fetch('/api/auth/me'),
+      const meRes = await fetch('/api/auth/me');
+      if (!meRes.ok) {
+        window.location.href = '/login';
+        return;
+      }
+      const meData = await meRes.json();
+      if (meData?.user?.role !== 'SUPER_ADMIN') {
+        window.location.href = '/';
+        return;
+      }
+      setCurrentUser(meData.user);
+
+      const [usersRes, plansRes, screensRes] = await Promise.all([
         fetch('/api/users'),
         fetch('/api/plans'),
         fetch('/api/screens'),
       ]);
 
-      if (meRes.ok) {
-        const meData = await meRes.json();
-        setCurrentUser(meData.user);
-      }
       if (usersRes.ok) {
         const usersData = await usersRes.json();
         setUsers(usersData);
@@ -494,6 +501,14 @@ export default function UsersPage() {
     );
   });
 
+  if (!currentUser || currentUser.role !== 'SUPER_ADMIN') {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh] text-sm text-muted-foreground">
+        Verificando permisos de Super Administrador...
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -721,7 +736,7 @@ export default function UsersPage() {
                                 title="Ver detalles de Hubs asignados"
                               >
                                 <Eye className="w-3.5 h-3.5" />
-                                <span>{screensCount} {screensCount === 1 ? 'Pantalla' : 'Hubs'}</span>
+                                <span>{screensCount} {screensCount === 1 ? 'Hub' : 'Hubs'}</span>
                               </button>
                               <button
                                 onClick={() => openAssignModal(user, 'assign')}
@@ -1109,7 +1124,7 @@ export default function UsersPage() {
                   <span className="text-xs text-slate-300 font-medium">
                     {assigningUser.screens?.length || 0}{' '}
                     {(assigningUser.screens?.length || 0) === 1
-                      ? 'pantalla asignada'
+                      ? 'Hub asignado'
                       : 'Hubs asignados'}
                   </span>
                   <div className="flex gap-2">
@@ -1134,7 +1149,7 @@ export default function UsersPage() {
                   <span className="text-xs text-slate-300 font-medium">
                     {assignScreenIds.length}{' '}
                     {assignScreenIds.length === 1
-                      ? 'pantalla seleccionada'
+                      ? 'Hub seleccionado'
                       : 'Hubs seleccionados'}
                   </span>
                   <div className="flex gap-2">

@@ -143,7 +143,7 @@ jobs:
       - name: Wait for Staging Portal readiness
         run: |
           for i in $(seq 1 20); do
-            code=$(curl -s -o /dev/null -w "%{http_code}" https://dev-portal.myplayad.com/api/plans || true)
+            code=$(curl -s -o /dev/null -w "%{http_code}" https://dev-portal.myplayad.com/login || true)
             echo "Intento $i: HTTP $code"
             if [ "$code" = "200" ]; then
               exit 0
