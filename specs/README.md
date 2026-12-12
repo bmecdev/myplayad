@@ -49,6 +49,7 @@ myPlayAd/
 |---|---|---|---|---|---|---|---|---|
 | `001` | **Portal: Planes por Hub, Facturación y RBAC** | [`SCRUM-1`](https://bmecdev.atlassian.net/browse/SCRUM-1) | [spec.md](./001-portal-planes-hub-facturacion-rbac/spec.md) | [plan.md](./001-portal-planes-hub-facturacion-rbac/plan.md) | [tasks.md](./001-portal-planes-hub-facturacion-rbac/tasks.md) | [test-report.md](./001-portal-planes-hub-facturacion-rbac/reports/test-report.md) (`102/102`) | [code-review.md](./001-portal-planes-hub-facturacion-rbac/reports/code-review.md) (`✅ APROBADO`) | ✅ Verificado en Staging |
 | `002` | **Catálogo Maestro Completo de MyPlayAd (6 Épicas, 23 HUs, 170+ TCs)** | [`SCRUM-1`](https://bmecdev.atlassian.net/browse/SCRUM-1), `SCRUM-8..12` | [spec.md](./002-catalogo-completo-myplayad/spec.md) | [plan.md](./002-catalogo-completo-myplayad/plan.md) | [tasks.md](./002-catalogo-completo-myplayad/tasks.md) | [test-report.md](./002-catalogo-completo-myplayad/reports/test-report.md) (`144/144`) | [code-review.md](./002-catalogo-completo-myplayad/reports/code-review.md) (`✅ APROBADO`) | ✅ Verificado en Staging |
+| `003` | **Hardening InfraSec Zero-Downtime (5432, `.env`, MQTT Auth, Nginx)** | [`SCRUM-30`](https://bmecdev.atlassian.net/browse/SCRUM-30) | [spec.md](./003-infrasec-hardening/spec.md) | *Etapa 2A/2B* | *En ejecución* | *Staging CI* | *En progreso* | 🔄 Etapa 2A en Staging |
 
 ---
 
