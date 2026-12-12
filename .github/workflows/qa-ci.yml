@@ -35,6 +35,10 @@ jobs:
         working-directory: portal
         run: npm ci
 
+      - name: Generate Prisma Client types
+        working-directory: portal
+        run: npx prisma generate
+
       - name: Run Unit Tests (24 casos)
         working-directory: portal
         run: npm run test:unit

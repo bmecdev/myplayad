@@ -51,6 +51,16 @@ async function main() {
     record('TC-02.2', 'SCRUM-3', 'Edge Case', 'Acceso directo CLIENT a /demo?screenId=test redirige a /', !pageC.url().includes('/demo'), `URL final: ${pageC.url()}`, Date.now() - t0);
 
     t0 = Date.now();
+    await pageC.goto(`${BASE}/users`, { waitUntil: 'networkidle' });
+    await pageC.waitForTimeout(1500);
+    record('TC-11.9a', 'SCRUM-17', 'Negative Path', 'Acceso directo CLIENT a /users redirige a / sin exponer panel admin', !pageC.url().includes('/users'), `URL final: ${pageC.url()}`, Date.now() - t0);
+
+    t0 = Date.now();
+    await pageC.goto(`${BASE}/plans`, { waitUntil: 'networkidle' });
+    await pageC.waitForTimeout(1500);
+    record('TC-11.9b', 'SCRUM-17', 'Negative Path', 'Acceso directo CLIENT a /plans redirige a / sin exponer panel admin', !pageC.url().includes('/plans'), `URL final: ${pageC.url()}`, Date.now() - t0);
+
+    t0 = Date.now();
     await pageC.goto(`${BASE}/billing`, { waitUntil: 'networkidle' });
     await pageC.waitForTimeout(800);
     const billingTxt = await pageC.locator('main').innerText();

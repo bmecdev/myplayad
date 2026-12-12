@@ -31,6 +31,7 @@ type PlanItem = {
 export default function PlansPage() {
   const [plans, setPlans] = useState<PlanItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isAuthorized, setIsAuthorized] = useState(false);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -52,6 +53,18 @@ export default function PlansPage() {
 
   const fetchData = async () => {
     try {
+      const meRes = await fetch('/api/auth/me');
+      if (!meRes.ok) {
+        window.location.href = '/login';
+        return;
+      }
+      const meData = await meRes.json();
+      if (meData?.user?.role !== 'SUPER_ADMIN') {
+        window.location.href = '/';
+        return;
+      }
+      setIsAuthorized(true);
+
       const plansRes = await fetch('/api/plans');
 
       if (plansRes.ok) {
@@ -165,6 +178,14 @@ export default function PlansPage() {
       console.error('Error deleting plan:', err);
     }
   };
+
+  if (!isAuthorized) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh] text-sm text-muted-foreground">
+        Verificando permisos de Super Administrador...
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
