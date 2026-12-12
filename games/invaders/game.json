@@ -5,6 +5,6 @@
   "genre": "Fixed Shooter",
   "maxPlayers": 4,
   "description": "Defensa cooperativa de la Tierra para 1-4 jugadores contra oleadas alienígenas descendentes con búnkeres destructibles y podio en vivo.",
-  "controls": "Botones de dirección y disparo láser táctil (1-4 jugadores) / Flechas y Espacio"
+  "controls": "Botones de dirección y disparo láser táctil (1-4 jugadores) / Flechas y Espacio",
+  "version": "1.0.0"
 }
-

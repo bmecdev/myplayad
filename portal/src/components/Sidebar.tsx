@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import pkg from '../../package.json';
 import {
   Monitor,
   Gamepad2,
@@ -188,8 +189,11 @@ export default function Sidebar() {
           <LogOut className="w-4 h-4" />
           <span>Cerrar Sesión</span>
         </button>
-        <div className="text-xs text-center text-muted-foreground">
-          &copy; {new Date().getFullYear()} MyPlayAd
+        <div className="text-xs text-center text-muted-foreground flex items-center justify-center gap-2">
+          <span>&copy; {new Date().getFullYear()} MyPlayAd</span>
+          <span className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 font-mono text-[10px] text-slate-300">
+            v{pkg.version}
+          </span>
         </div>
       </div>
     </aside>

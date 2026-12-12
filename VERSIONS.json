@@ -1,0 +1,31 @@
+{
+  "platform": "1.0.0",
+  "updatedAt": "2026-12-12",
+  "portal": {
+    "version": "1.0.0",
+    "source": "portal/package.json"
+  },
+  "hub": {
+    "version": "1.0.0",
+    "source": "screen/version.json"
+  },
+  "server": {
+    "version": "1.0.0",
+    "source": "server/package.json"
+  },
+  "games": {
+    "arkanoid": "1.0.0",
+    "circus": "1.0.0",
+    "cybercanyon": "1.0.0",
+    "duckhunt": "1.0.0",
+    "galaga": "1.0.0",
+    "invaders": "1.0.0",
+    "megaman": "1.0.0",
+    "outrun": "1.0.0",
+    "pacman": "1.0.0",
+    "pinball": "1.0.0",
+    "skyroads": "1.0.0",
+    "snake": "1.0.0",
+    "starwars": "1.0.0"
+  }
+}
