@@ -10,10 +10,18 @@ import {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const { username, password } = body;
+    let body: { username?: string; password?: string };
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: 'Solicitud inválida. Verifica el formato JSON.' },
+        { status: 400 }
+      );
+    }
+    const { username, password } = body || {};
 
-    if (!username || !password) {
+    if (typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password) {
       return NextResponse.json(
         { error: 'Usuario y contraseña son requeridos' },
         { status: 400 }
@@ -141,9 +149,8 @@ export async function POST(req: Request) {
   } catch (error: any) {
     console.error('Error en /api/auth/login:', error);
     return NextResponse.json(
-      { 
+      {
         error: 'Error procesando la solicitud de inicio de sesión',
-        details: error?.message || String(error)
       },
       { status: 500 }
     );
