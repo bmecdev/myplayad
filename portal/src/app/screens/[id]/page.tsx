@@ -33,6 +33,7 @@ type ScreenDetail = {
   location: string;
   description: string;
   consoleId?: string | null;
+  hardwareSerial?: string | null;
   orientation?: 'PORTRAIT' | 'LANDSCAPE' | string;
   lastSeen?: string;
   userId?: string | null;
@@ -773,6 +774,50 @@ export default function ScreenDetailPage() {
                 <Cpu className="w-3.5 h-3.5 text-purple-400" />
                 <span>Consola: {screen.consoleId || 'Sin vincular'}</span>
                 <span className="text-[10px] bg-purple-500/20 px-1.5 py-0.2 rounded ml-0.5">Editar</span>
+              </button>
+            )}
+
+            {/* Serial Hardware Zero-Trust (Solo visible para Super Admin) */}
+            {currentUser?.role === 'SUPER_ADMIN' && (
+              <button
+                onClick={async () => {
+                  if (!screen.hardwareSerial) return;
+                  if (!confirm(`¿Desvincular el hardware ${screen.hardwareSerial} de este Hub? El próximo equipo con este SCREEN_ID se vinculará automáticamente.`)) return;
+                  try {
+                    const res = await fetch(`/api/screens/${screen.id}`, {
+                      method: 'PUT',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ hardwareSerial: null }),
+                    });
+                    if (res.ok) {
+                      setScreen(prev => (prev ? { ...prev, hardwareSerial: null } : prev));
+                    }
+                  } catch (e) {
+                    console.error('Error desvinculando hardware:', e);
+                  }
+                }}
+                disabled={!screen.hardwareSerial}
+                className={`text-xs px-2.5 py-0.5 rounded-full border font-medium flex items-center gap-1.5 transition-colors ${
+                  screen.hardwareSerial
+                    ? 'bg-emerald-500/10 hover:bg-red-500/15 text-emerald-400 hover:text-red-300 border-emerald-500/20 hover:border-red-500/30 cursor-pointer'
+                    : 'bg-zinc-800/60 text-zinc-400 border-zinc-700/50 cursor-default'
+                }`}
+                title={
+                  screen.hardwareSerial
+                    ? `Hardware vinculado (${screen.hardwareSerial}). Haz clic para desvincular o reemplazar la Raspberry Pi.`
+                    : 'Zero-Trust TOFU: se vinculará automáticamente al serial de CPU en el primer arranque del Hub.'
+                }
+              >
+                <span>
+                  {screen.hardwareSerial
+                    ? `HW: ${screen.hardwareSerial.slice(0, 4)}…${screen.hardwareSerial.slice(-4)}`
+                    : 'HW: Sin vincular'}
+                </span>
+                {screen.hardwareSerial && (
+                  <span className="text-[10px] bg-red-500/20 text-red-300 px-1.5 py-0.2 rounded ml-0.5">
+                    Desvincular
+                  </span>
+                )}
               </button>
             )}
 

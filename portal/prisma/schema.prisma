@@ -67,8 +67,9 @@ model Screen {
   name        String
   location    String?
   description String?
-  consoleId   String?     // Identificador de la consola física (ej: "consola1", "rpi5-01")
-  orientation String      @default("PORTRAIT") // "PORTRAIT" (Vertical 9:16) | "LANDSCAPE" (Horizontal 16:9)
+  consoleId      String?     // Identificador de la consola física (ej: "consola1", "rpi5-01")
+  hardwareSerial String?     // Serial único de CPU de la Raspberry Pi (Zero-Trust MQTT binding)
+  orientation    String      @default("PORTRAIT") // "PORTRAIT" (Vertical 9:16) | "LANDSCAPE" (Horizontal 16:9)
   lastSeen    DateTime?
   
   userId      String?

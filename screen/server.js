@@ -185,41 +185,70 @@ async function syncScreen(screenId) {
 
 const mqtt = require('mqtt');
 
-if (SCREEN_ID) {
-    console.log('[mqtt] Conectando a MQTT...');
-
-    // MQTT connection over WebSockets
-    // If REMOTE is https://videos.myplayad.com, MQTT will be wss://videos.myplayad.com/mqtt
-    const mqttUrl = REMOTE.replace(/^http/, 'ws') + '/mqtt';
-
-    const mqttOpts = {
-        clientId: `screen_${SCREEN_ID}_${Math.random().toString(16).slice(2, 10)}`,
-        will: {
-            topic: `screens/${SCREEN_ID}/status`,
-            payload: 'offline',
-            qos: 1,
-            retain: true
-        }
-    };
-    // Leer MQTT_USER / MQTT_PASS desde env o fallback a /boot/firmware/config.txt (MicroSD)
-    let mqttUser = process.env.MQTT_USER || '';
-    let mqttPass = process.env.MQTT_PASS || '';
-    if (!mqttUser) {
+/**
+ * Obtiene el serial único de hardware de la Raspberry Pi (CPU / Device Tree).
+ * Nunca se guarda ninguna contraseña MQTT en la MicroSD.
+ */
+function getHardwareSerial() {
+    const candidates = [
+        () => fs.readFileSync('/sys/firmware/devicetree/base/serial-number', 'utf8').replace(/\0/g, '').trim(),
+        () => {
+            const cpu = fs.readFileSync('/proc/cpuinfo', 'utf8');
+            const m = cpu.match(/^Serial\s*:\s*([0-9a-fA-F]+)/m);
+            return m ? m[1].trim() : '';
+        },
+        () => fs.readFileSync('/etc/machine-id', 'utf8').trim().slice(0, 32),
+    ];
+    for (const readFn of candidates) {
         try {
-            const bootCfg = fs.readFileSync('/boot/firmware/config.txt', 'utf8');
-            const uMatch = bootCfg.match(/^MQTT_USER=(.+)$/m);
-            const pMatch = bootCfg.match(/^MQTT_PASS=(.+)$/m);
-            if (uMatch) mqttUser = uMatch[1].trim().replace(/^["']|["']$/g, '');
-            if (pMatch) mqttPass = pMatch[1].trim().replace(/^["']|["']$/g, '');
-        } catch (_) {
-            // No es Raspberry Pi o config.txt no accesible
+            const val = readFn();
+            if (val && val.length >= 6) return val;
+        } catch (_) {}
+    }
+    return `dev-${os.hostname().replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 32) || 'unknown'}`;
+}
+
+/**
+ * Solicita credenciales MQTT efímeras en RAM al Portal (Zero-Trust).
+ * Nunca se escriben en disco ni en /boot/firmware/config.txt.
+ */
+async function fetchZeroTrustMqttCreds(screenId, hardwareSerial) {
+    const endpoint = `${PORTAL_BASE}/api/kiosk/mqtt-auth`;
+    const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ screenId, hardwareSerial }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        throw new Error(`HTTP ${res.status}: ${data.error || 'Error de autenticación MQTT'}`);
+    }
+    return {
+        url: data.url || (REMOTE.replace(/^http/, 'ws') + '/mqtt'),
+        username: data.username || '',
+        password: data.password || '',
+    };
+}
+
+if (SCREEN_ID) {
+    const hardwareSerial = getHardwareSerial();
+    console.log(`[mqtt] Iniciando conexión Zero-Trust (HW: ${hardwareSerial.slice(0, 4)}***${hardwareSerial.slice(-4)})...`);
+
+    const connectMqttClient = (mqttUrl, mqttUser, mqttPass) => {
+        const mqttOpts = {
+            clientId: `screen_${SCREEN_ID}_${Math.random().toString(16).slice(2, 10)}`,
+            will: {
+                topic: `screens/${SCREEN_ID}/status`,
+                payload: 'offline',
+                qos: 1,
+                retain: true
+            }
+        };
+        if (mqttUser) {
+            mqttOpts.username = mqttUser;
+            mqttOpts.password = mqttPass || '';
         }
-    }
-    if (mqttUser) {
-        mqttOpts.username = mqttUser;
-        mqttOpts.password = mqttPass;
-    }
-    const client = mqtt.connect(mqttUrl, mqttOpts);
+        const client = mqtt.connect(mqttUrl, mqttOpts);
 
     client.on('connect', () => {
         console.log('[mqtt] Conectado exitosamente al broker MQTT');
@@ -415,9 +444,29 @@ if (SCREEN_ID) {
         }
     });
 
-    client.on('error', (err) => {
-        console.error('[mqtt] Error de conexión:', err.message);
-    });
+        client.on('error', (err) => {
+            console.error('[mqtt] Error de conexión:', err.message);
+        });
+    };
+
+    const bootstrapZeroTrustMqtt = async (attempt = 1) => {
+        // Si se inyectaron por env (pruebas locales), usarlas directamente
+        if (process.env.MQTT_USER && process.env.MQTT_PASS) {
+            connectMqttClient(REMOTE.replace(/^http/, 'ws') + '/mqtt', process.env.MQTT_USER, process.env.MQTT_PASS);
+            return;
+        }
+        try {
+            const creds = await fetchZeroTrustMqttCreds(SCREEN_ID, hardwareSerial);
+            console.log('[mqtt] Credenciales Zero-Trust recibidas en RAM correctamente');
+            connectMqttClient(creds.url, creds.username, creds.password);
+        } catch (err) {
+            const delayMs = Math.min(30000, 5000 * attempt);
+            console.error(`[mqtt] Error Zero-Trust (intento ${attempt}): ${err.message}. Reintentando en ${delayMs / 1000}s...`);
+            setTimeout(() => bootstrapZeroTrustMqtt(attempt + 1), delayMs);
+        }
+    };
+
+    bootstrapZeroTrustMqtt();
 
     // Sincronizar automáticamente cada 5 minutos
     const SYNC_INTERVAL = 5 * 60 * 1000;

@@ -26,6 +26,8 @@ services:
       - MQTT_URL=mqtt://mosquitto:1883
       - MQTT_USER=${MQTT_USER:-}
       - MQTT_PASS=${MQTT_PASS:-}
+      - MQTT_HUB_USER=${MQTT_HUB_USER:-myplayad_hub}
+      - MQTT_HUB_PASS=${MQTT_HUB_PASS:-}
       - MQTT_VIEWER_USER=${MQTT_VIEWER_USER:-}
       - MQTT_VIEWER_PASS=${MQTT_VIEWER_PASS:-}
       - VIDEO_UPLOAD_SECRET=${VIDEO_UPLOAD_SECRET:-}
