@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import {
   hashPassword,
   verifyPassword,
+  needsPasswordRehash,
   createSessionToken,
   verifySessionToken,
   type UserRole,
@@ -12,6 +13,7 @@ import {
 export {
   hashPassword,
   verifyPassword,
+  needsPasswordRehash,
   createSessionToken,
   verifySessionToken,
   type UserRole,
