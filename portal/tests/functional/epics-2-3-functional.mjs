@@ -214,6 +214,19 @@ async function main() {
     r = await c1('POST', `/api/screens/${s1Id}/identify`, {});
     record('TC-10.2', 'SCRUM-16', 'Happy Path', 'Comando /identify en Hub propio retorna 200', r.status === 200, `HTTP ${r.status}`, r.ms);
 
+    const anonSec = createClient();
+    r = await anonSec('POST', `/api/screens/${s1Id}/identify`, {});
+    record('TC-SEC.1', 'SCRUM-16', 'Negative Path', 'IDOR: /identify sin sesión retorna 401', r.status === 401, `HTTP ${r.status}`, r.ms);
+
+    r = await c2('POST', `/api/screens/${s1Id}/identify`, {});
+    record('TC-SEC.2', 'SCRUM-16', 'Negative Path', 'IDOR: CLIENT 2 bloqueado en /identify de Hub de CLIENT 1 (403)', r.status === 403, `HTTP ${r.status}`, r.ms);
+
+    r = await anonSec('DELETE', `/api/schedules/${schId}`);
+    record('TC-SEC.3', 'SCRUM-14', 'Negative Path', 'IDOR: DELETE /api/schedules/[id] sin sesión retorna 401', r.status === 401, `HTTP ${r.status}`, r.ms);
+
+    r = await c2('DELETE', `/api/schedules/${schId}`);
+    record('TC-SEC.4', 'SCRUM-14', 'Negative Path', 'IDOR: CLIENT 2 bloqueado en DELETE /api/schedules/[id] de CLIENT 1 (403)', r.status === 403, `HTTP ${r.status}`, r.ms);
+
     r = await c1('POST', '/api/screens/update-schedules', { targetType: 'SYSTEM_ALL', scheduledAt: futureIso });
     record('TC-10.9', 'SCRUM-16', 'Negative Path', 'CLIENT no puede programar OTA SYSTEM_ALL (403)', r.status === 403, `HTTP ${r.status}`, r.ms);
 
