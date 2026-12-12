@@ -5,8 +5,6 @@ on:
     branches:
       - 'staging'
       - 'game/**'
-      - 'feat/**'
-      - 'fix/**'
     paths-ignore:
       - 'screen-lite/**'
       - 'referencia/**'
@@ -118,6 +116,63 @@ jobs:
             docker compose exec -T postgres pg_dump -U postgres -d myplayad -t '"Video"' --data-only --inserts --on-conflict-do-nothing -f /tmp/videos_prod.sql || true
             docker compose exec -T postgres psql -U postgres -d myplayad_staging -f /tmp/videos_prod.sql || true
             docker compose exec -T postgres rm -f /tmp/videos_prod.sql 2>/dev/null || true
+
+  qa-staging:
+    name: Pruebas Funcionales en Staging
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: portal/package-lock.json
+
+      - name: Install Portal dependencies
+        working-directory: portal
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        working-directory: portal
+        run: npx playwright install chromium --with-deps
+
+      - name: Wait for Staging Portal readiness
+        run: |
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" https://dev-portal.myplayad.com/api/plans || true)
+            echo "Intento $i: HTTP $code"
+            if [ "$code" = "200" ]; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "❌ Staging no respondió HTTP 200 a tiempo"
+          exit 1
+
+      - name: Run Functional API Suite — Épica 1 (22 casos)
+        working-directory: portal
+        env:
+          BASE_URL: https://dev-portal.myplayad.com
+        run: npm run test:functional:api
+
+      - name: Run Functional API Suite — Épicas 2 & 3 (29 casos)
+        working-directory: portal
+        env:
+          BASE_URL: https://dev-portal.myplayad.com
+        run: npm run test:functional:epics23
+
+      - name: Run Functional UI Suite — Playwright (7 casos)
+        working-directory: portal
+        env:
+          BASE_URL: https://dev-portal.myplayad.com
+        run: npm run test:functional:ui
+
+      - name: Run Official Backend cURL Suite (49 aserciones)
+        run: bash .agents/skills/test-portal/scripts/run-portal-tests.sh --backend --target https://dev-portal.myplayad.com
 
             sleep 5
             docker compose -p myplayad-staging -f /opt/myplayad-staging/server/docker-compose.staging.yml ps

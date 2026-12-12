@@ -1,0 +1,48 @@
+name: QA CI (Unitarias, TypeScript y Auditoría)
+
+on:
+  pull_request:
+    branches:
+      - staging
+      - main
+  push:
+    branches:
+      - staging
+      - 'feat/**'
+      - 'fix/**'
+      - 'game/**'
+
+concurrency:
+  group: qa-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qa-ci:
+    name: QA Unitarias, TypeScript y Auditoría
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: portal/package-lock.json
+
+      - name: Install Portal dependencies
+        working-directory: portal
+        run: npm ci
+
+      - name: Run Unit Tests (24 casos)
+        working-directory: portal
+        run: npm run test:unit
+
+      - name: TypeScript Typecheck (tsc --noEmit)
+        working-directory: portal
+        run: npx tsc --noEmit
+
+      - name: Static & Games Integrity Audit (Épicas 4, 5 y 6)
+        working-directory: portal
+        run: npm run test:functional:audit456

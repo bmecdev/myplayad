@@ -8,8 +8,8 @@ Este archivo contiene las directrices del proyecto y define los agentes y comand
 
 > [!CAUTION]
 > **PROHIBIDO desplegar, hacer push o mergear a `main` sin autorización explícita del usuario.**
-> 1. Todo cambio (portal, servidor, screen, juegos, docs) debe desarrollarse, probarse y subirse **primero a la rama `staging`** (`https://dev-portal.myplayad.com` / `https://dev.myplayad.com`).
-> 2. La rama `main` en GitHub está protegida con **Pull Request obligatorio**, **`enforce_admins: true`** y el status check **`Validar Flujo Staging -> Main`**, por lo que **solo acepta merges provenientes de `staging`**.
+> 1. Todo cambio debe desarrollarse en una rama (`feat/*`, `fix/*`, `game/*`) y entrar a **`staging`** mediante **Pull Request** con check obligatorio **`QA Unitarias, TypeScript y Auditoría`** (Auto-merge habilitado). Al mergearse en `staging`, `deploy-staging.yml` despliega y corre automáticamente las **Pruebas Funcionales en Staging**.
+> 2. Tanto `staging` como `main` en GitHub están protegidas con **Pull Request obligatorio** y **`enforce_admins: true`**; además `main` exige **`Validar Flujo Staging -> Main`** (solo acepta merges desde `staging`).
 > 3. Nunca crear ni mergear un PR hacia `main` hasta haber probado en vivo sobre Staging y recibir confirmación explícita del usuario.
 
 ---

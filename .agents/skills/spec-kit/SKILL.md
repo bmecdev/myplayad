@@ -29,17 +29,15 @@ Usa este skill siempre que el usuario ejecute `/spec-kit` o solicite diseñar, e
 2. Crear `specs/<NNN-slug>/tasks.md` (`.specify/templates/tasks-template.md`) con el checklist ordenado.
 
 ### Fase 4 — Implementación y Pruebas Unitarias
-1. Verificar rama activa: `git branch --show-current` debe ser `staging` (o una rama `feat/<slug>` que luego se integre a `staging`).
+1. Crear una rama de trabajo desde `staging`: `git checkout -b feat/<slug>` (o `fix/<slug>` / `game/<slug>`).
 2. Implementar los cambios cumpliendo `.specify/memory/constitution.md`.
 3. Agregar o ampliar pruebas unitarias en `portal/tests/unit/*.test.ts` cubriendo Happy Path, Edge Cases y Negative Path.
-4. Ejecutar `cd portal && npm run test:unit && npx tsc --noEmit` hasta obtener **0 errores**.
+4. Ejecutar `cd portal && npm run test:unit && npx tsc --noEmit && npm run test:functional:audit456` hasta obtener **0 errores**.
 
-### Fase 5 — Push a Staging y Pruebas Funcionales Reales
-1. Commitear y hacer `git push origin staging`.
-2. Esperar a que `deploy-staging.yml` finalice en verde (`gh run watch`).
-3. Ejecutar pruebas funcionales reales contra **`https://dev-portal.myplayad.com`**:
-   - `cd portal && BASE_URL=https://dev-portal.myplayad.com npm run test:functional`
-   - `./.agents/skills/test-portal/scripts/run-portal-tests.sh --backend --target https://dev-portal.myplayad.com`
+### Fase 5 — PR a `staging` (Auto-merge) y Pruebas Funcionales Reales
+1. Hacer `git push origin feat/<slug>`, abrir PR hacia `staging` (`gh pr create --base staging`) y habilitar auto-merge (`gh pr merge --auto --merge`).
+2. Esperar a que `QA Unitarias, TypeScript y Auditoría` pase en verde, se haga el merge a `staging` y `deploy-staging.yml` (incluyendo el job `Pruebas Funcionales en Staging`) termine en verde (`gh run watch`).
+3. Verificar los resultados contra **`https://dev-portal.myplayad.com`** (API + Épicas 2&3 + Playwright UI + cURL backend).
 4. Limpiar siempre datos temporales de prueba en `finally`.
 
 ### Fase 6 — Reporte de Pruebas y Code Review

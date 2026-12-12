@@ -4,14 +4,17 @@
 
 ---
 
-## Artículo I — Política de Ramas y Protección de Producción (`main`)
+## Artículo I — Política de Ramas y Protección de `staging` y `main`
 1. **Prohibido desplegar, hacer push o mergear a `main` sin autorización explícita del usuario.**
-2. Todo desarrollo se realiza, commitea y prueba primero en **`staging`** (`https://dev-portal.myplayad.com`, `https://dev.myplayad.com`, `https://dev-videos.myplayad.com`).
+2. **Flujo obligatorio de ramas (`feat/*` / `fix/*` / `game/*` → PR con Auto-merge → `staging` → PR autorizado → `main`):**
+   - Todo cambio se desarrolla en una rama de trabajo (`feat/<slug>`, `fix/<slug>` o `game/<slug>`) y entra a **`staging`** mediante **Pull Request** con el check obligatorio **`QA Unitarias, TypeScript y Auditoría`** (unitarias + `tsc --noEmit` + auditoría de juegos/`screen/`). Al pasar en verde, el PR puede auto-mergearse en `staging`.
+   - Al mergearse en `staging`, `deploy-staging.yml` despliega automáticamente a `https://dev-portal.myplayad.com` y ejecuta el job **`Pruebas Funcionales en Staging`** (API + Épicas 2&3 + Playwright UI + Backend cURL).
 3. `main` está protegida en GitHub con:
    - Pull Request obligatorio (`required_pull_request_reviews`).
-   - Status check obligatorio **`Validar Flujo Staging -> Main`** (solo permite PR cuyo origen sea `staging`).
+   - Status checks obligatorios **`Validar Flujo Staging -> Main`** y **`QA Unitarias, TypeScript y Auditoría`**.
    - `enforce_admins: true`, `allow_force_pushes: false`, `allow_deletions: false`.
-4. Ningún cambio pasa a `main` sin haber corrido pruebas unitarias y pruebas funcionales reales contra Staging y haber recibido visto bueno expreso del usuario.
+4. `staging` está protegida en GitHub con Pull Request obligatorio, check **`QA Unitarias, TypeScript y Auditoría`**, `enforce_admins: true` y **Auto-merge** habilitado en el repositorio.
+5. Ningún cambio pasa a `main` sin haber pasado las pruebas funcionales reales en Staging y recibir visto bueno expreso del usuario.
 
 ---
 
