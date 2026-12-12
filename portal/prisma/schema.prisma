@@ -74,11 +74,13 @@ model Screen {
   userId      String?
   user        User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  planId               String?
-  plan                 Plan?       @relation("ScreenActivePlan", fields: [planId], references: [id], onDelete: SetNull)
-  pendingPlanId        String?
-  pendingPlan          Plan?       @relation("ScreenPendingPlan", fields: [pendingPlanId], references: [id], onDelete: SetNull)
-  selectedGames        Game[]
+  planId                  String?
+  plan                    Plan?       @relation("ScreenActivePlan", fields: [planId], references: [id], onDelete: SetNull)
+  planBillingCycle        String      @default("MONTHLY") // "MONTHLY" | "ANNUAL" (modalidad del plan de nube de este Hub)
+  pendingPlanId           String?
+  pendingPlan             Plan?       @relation("ScreenPendingPlan", fields: [pendingPlanId], references: [id], onDelete: SetNull)
+  pendingPlanBillingCycle String?     // "MONTHLY" | "ANNUAL" para el cambio programado al próximo corte
+  selectedGames           Game[]
 
   // Equipo en arriendo (solo gestionable por Super Admin; el cliente solo visualiza)
   hardwareType         String      @default("OWN") // "OWN" | "HUB" | "KIOSK_MEDIUM"

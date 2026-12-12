@@ -7,7 +7,7 @@ import Link from 'next/link';
 import UpdateModal from '@/components/UpdateModal';
 import WifiKeyCard, { WifiNetworkInfo } from '@/components/WifiKeyCard';
 import { getSuggestedScoresForSlug } from '@/lib/gamesCatalog';
-import { formatCurrency, getHardwareLabel, getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
+import { formatCurrency, getEffectiveAnnualPrice, getHardwareLabel, getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
 
 type Video = {
   id: string;
@@ -54,21 +54,27 @@ type ScreenDetail = {
     planEndsAt?: string | null;
   } | null;
   planId?: string | null;
+  planBillingCycle?: 'MONTHLY' | 'ANNUAL' | string;
   plan?: {
     id: string;
     name: string;
     slug?: string;
     monthlyPrice?: number;
+    annualPrice?: number;
+    annualDiscountPercent?: number;
     maxVideosPerScreen?: number;
     maxGames?: number | null;
     allowRewards?: boolean;
   } | null;
   pendingPlanId?: string | null;
+  pendingPlanBillingCycle?: 'MONTHLY' | 'ANNUAL' | string | null;
   pendingPlan?: {
     id: string;
     name: string;
     slug?: string;
     monthlyPrice?: number;
+    annualPrice?: number;
+    annualDiscountPercent?: number;
     maxVideosPerScreen?: number;
     maxGames?: number | null;
     allowRewards?: boolean;
@@ -194,6 +200,7 @@ export default function ScreenDetailPage() {
   const [copiedId, setCopiedId] = useState(false);
   const [availablePlans, setAvailablePlans] = useState<any[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('none');
+  const [selectedPlanCycle, setSelectedPlanCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY');
   const [selectedHardwareType, setSelectedHardwareType] = useState<string>('OWN');
   const [selectedHardwarePrice, setSelectedHardwarePrice] = useState<number>(0);
 
@@ -206,6 +213,7 @@ export default function ScreenDetailPage() {
   // Modal Cambio Programado de Plan (Cliente -> próxima fecha de corte)
   const [isPlanChangeModalOpen, setIsPlanChangeModalOpen] = useState(false);
   const [scheduledPlanId, setScheduledPlanId] = useState<string>('');
+  const [scheduledPlanCycle, setScheduledPlanCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY');
   const [savingPlanChange, setSavingPlanChange] = useState(false);
   const [planChangeMsg, setPlanChangeMsg] = useState<string | null>(null);
 
@@ -1223,13 +1231,25 @@ export default function ScreenDetailPage() {
                   <span className="text-xs uppercase tracking-wider text-slate-400 font-medium">
                     Plan Actual
                   </span>
-                  <div className="text-xl font-bold text-white mt-0.5 flex items-center gap-2">
+                  <div className="text-xl font-bold text-white mt-0.5 flex flex-wrap items-center gap-2">
                     <span>{screen.plan ? screen.plan.name : 'Sin Plan Asignado'}</span>
-                    {screen.plan?.monthlyPrice ? (
-                      <span className="text-sm font-mono font-semibold text-emerald-300">
-                        {formatCurrency(screen.plan.monthlyPrice)}/mes
-                      </span>
-                    ) : null}
+                    {screen.plan && (
+                      screen.planBillingCycle === 'ANNUAL' ? (
+                        <span className="text-sm font-mono font-semibold text-cyan-300 inline-flex items-center gap-1.5">
+                          <span>{formatCurrency(getEffectiveAnnualPrice(screen.plan).finalAnnual)}/año</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 uppercase">
+                            Anual
+                          </span>
+                        </span>
+                      ) : screen.plan.monthlyPrice ? (
+                        <span className="text-sm font-mono font-semibold text-emerald-300 inline-flex items-center gap-1.5">
+                          <span>{formatCurrency(screen.plan.monthlyPrice)}/mes</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 uppercase">
+                            Mensual
+                          </span>
+                        </span>
+                      ) : null
+                    )}
                   </div>
                 </div>
 
@@ -1239,11 +1259,17 @@ export default function ScreenDetailPage() {
                     if (currentUser?.role === 'SUPER_ADMIN') {
                       setSelectedClientId(screen.userId || 'none');
                       setSelectedPlanId(screen.planId || 'none');
+                      setSelectedPlanCycle(screen.planBillingCycle === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY');
                       setSelectedHardwareType(screen.hardwareType || 'OWN');
                       setSelectedHardwarePrice(screen.hardwareMonthlyPrice || 0);
                       setIsReassignModalOpen(true);
                     } else {
                       setScheduledPlanId(screen.pendingPlanId || screen.planId || '');
+                      setScheduledPlanCycle(
+                        (screen.pendingPlanBillingCycle || screen.planBillingCycle) === 'ANNUAL'
+                          ? 'ANNUAL'
+                          : 'MONTHLY'
+                      );
                       setPlanChangeMsg(null);
                       setIsPlanChangeModalOpen(true);
                     }
@@ -1905,10 +1931,38 @@ export default function ScreenDetailPage() {
               Hasta entonces seguirás usando <strong>{screen.plan?.name || 'tu plan actual'}</strong>.
             </p>
 
-            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 gap-2 mb-3">
+              <button
+                type="button"
+                onClick={() => setScheduledPlanCycle('MONTHLY')}
+                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                  scheduledPlanCycle !== 'ANNUAL'
+                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                    : 'bg-black/30 border-white/10 text-slate-400 hover:bg-white/5'
+                }`}
+              >
+                Pago Mensual
+              </button>
+              <button
+                type="button"
+                onClick={() => setScheduledPlanCycle('ANNUAL')}
+                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                  scheduledPlanCycle === 'ANNUAL'
+                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                    : 'bg-black/30 border-white/10 text-slate-400 hover:bg-white/5'
+                }`}
+              >
+                Pago Anual (con descuento)
+              </button>
+            </div>
+
+            <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
               {availablePlans.map((p) => {
-                const isCurrent = p.id === screen.planId;
+                const isCurrent =
+                  p.id === screen.planId &&
+                  scheduledPlanCycle === (screen.planBillingCycle === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY');
                 const isSelected = p.id === scheduledPlanId;
+                const annual = getEffectiveAnnualPrice(p);
                 return (
                   <button
                     key={p.id}
@@ -1925,12 +1979,23 @@ export default function ScreenDetailPage() {
                         {p.name}
                         {isCurrent && (
                           <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-300">
-                            Plan actual
+                            Actual
                           </span>
                         )}
                       </span>
-                      <span className="font-mono text-sm font-bold text-emerald-300">
-                        {formatCurrency(p.monthlyPrice || 0)}/mes
+                      <span className="font-mono text-sm font-bold text-emerald-300 flex items-center gap-1.5">
+                        {scheduledPlanCycle === 'ANNUAL' ? (
+                          <>
+                            {annual.discountPercent > 0 && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                                -{annual.discountPercent}%
+                              </span>
+                            )}
+                            <span className="text-cyan-300">{formatCurrency(annual.finalAnnual)}/año</span>
+                          </>
+                        ) : (
+                          <span>{formatCurrency(p.monthlyPrice || 0)}/mes</span>
+                        )}
                       </span>
                     </div>
                     <div className="text-xs text-slate-400 mt-1">
@@ -1993,7 +2058,10 @@ export default function ScreenDetailPage() {
                       const res = await fetch(`/api/screens/${screen.id}/plan-change`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ pendingPlanId: scheduledPlanId }),
+                        body: JSON.stringify({
+                          pendingPlanId: scheduledPlanId,
+                          pendingPlanBillingCycle: scheduledPlanCycle,
+                        }),
                       });
                       const data = await res.json();
                       if (!res.ok) {
@@ -2040,6 +2108,7 @@ export default function ScreenDetailPage() {
                     body: JSON.stringify({
                       userId: selectedClientId === 'none' ? null : selectedClientId,
                       planId: selectedPlanId === 'none' ? null : selectedPlanId,
+                      planBillingCycle: selectedPlanCycle,
                       hardwareType: selectedHardwareType,
                       hardwareMonthlyPrice: selectedHardwareType === 'OWN' ? 0 : selectedHardwarePrice,
                     }),
@@ -2090,6 +2159,50 @@ export default function ScreenDetailPage() {
                     </option>
                   ))}
                 </select>
+                {selectedPlanId && selectedPlanId !== 'none' && (() => {
+                  const selPlan = availablePlans.find((p) => p.id === selectedPlanId);
+                  if (!selPlan) return null;
+                  const annual = getEffectiveAnnualPrice(selPlan);
+                  return (
+                    <div className="mt-2.5 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlanCycle('MONTHLY')}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          selectedPlanCycle !== 'ANNUAL'
+                            ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                            : 'bg-black/30 border-white/10 text-slate-400 hover:bg-white/5'
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold uppercase">Mensual</div>
+                        <div className="text-xs font-mono text-emerald-300 mt-0.5">
+                          {formatCurrency(selPlan.monthlyPrice || 0)}/mes
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlanCycle('ANNUAL')}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          selectedPlanCycle === 'ANNUAL'
+                            ? 'bg-cyan-500/20 border-cyan-400 text-white'
+                            : 'bg-black/30 border-white/10 text-slate-400 hover:bg-white/5'
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold uppercase flex items-center gap-1.5">
+                          <span>Anual</span>
+                          {annual.discountPercent > 0 && (
+                            <span className="px-1.5 py-0.2 rounded bg-emerald-500/25 text-emerald-300 text-[9px]">
+                              -{annual.discountPercent}%
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-mono text-cyan-300 mt-0.5">
+                          {formatCurrency(annual.finalAnnual)}/año
+                        </div>
+                      </button>
+                    </div>
+                  );
+                })()}
                 <p className="text-xs text-muted-foreground mt-1">
                   Define el cupo de videos, juegos y permisos de premios exclusivos para este Hub.
                 </p>

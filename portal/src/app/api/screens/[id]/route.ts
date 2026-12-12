@@ -138,8 +138,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         user: screen.user,
         planId: screen.planId,
         plan: screen.plan,
+        planBillingCycle: screen.planBillingCycle || 'MONTHLY',
         pendingPlanId: screen.pendingPlanId,
         pendingPlan: screen.pendingPlan,
+        pendingPlanBillingCycle: screen.pendingPlanBillingCycle || null,
         selectedGames: screen.selectedGames || [],
         hardwareType: screen.hardwareType || 'OWN',
         hardwareMonthlyPrice: screen.hardwareMonthlyPrice || 0,
@@ -186,6 +188,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       description,
       userId,
       planId,
+      planBillingCycle,
       hardwareType,
       hardwareMonthlyPrice,
       consoleId,
@@ -219,6 +222,11 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         ? (planId === 'none' || !planId ? null : planId)
         : existingScreen.planId;
 
+    const updatedPlanBillingCycle =
+      currentUser.role === 'SUPER_ADMIN' && planBillingCycle !== undefined
+        ? (planBillingCycle === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY')
+        : existingScreen.planBillingCycle;
+
     // Solo el Super Admin puede gestionar el equipo en arriendo (Hub / Kiosco Mediano); el cliente solo visualiza
     const updatedHardwareType =
       currentUser.role === 'SUPER_ADMIN' && hardwareType !== undefined
@@ -250,7 +258,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
             : existingScreen.consoleId,
         userId: updatedUserId,
         planId: updatedPlanId,
-        ...(planChanged ? { pendingPlanId: null } : {}),
+        planBillingCycle: updatedPlanBillingCycle,
+        ...(planChanged || planBillingCycle !== undefined
+          ? { pendingPlanId: null, pendingPlanBillingCycle: null }
+          : {}),
         hardwareType: updatedHardwareType,
         hardwareMonthlyPrice: updatedHardwarePrice,
         orientation:

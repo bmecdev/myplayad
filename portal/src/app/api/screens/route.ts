@@ -121,6 +121,7 @@ export async function POST(request: Request) {
       description,
       userId,
       planId,
+      planBillingCycle,
       hardwareType,
       hardwareMonthlyPrice,
       consoleId,
@@ -135,6 +136,7 @@ export async function POST(request: Request) {
 
     const cleanUserId = userId && userId !== 'none' ? userId : null;
     const cleanPlanId = planId && planId !== 'none' ? planId : null;
+    const cleanPlanCycle = planBillingCycle === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY';
     const cleanHardwareType = normalizeHardwareType(hardwareType);
     const parsedHwPrice =
       cleanHardwareType === 'OWN'
@@ -151,6 +153,7 @@ export async function POST(request: Request) {
         consoleId: consoleId && consoleId.trim() ? consoleId.trim() : null,
         userId: cleanUserId,
         planId: cleanPlanId,
+        planBillingCycle: cleanPlanCycle,
         hardwareType: cleanHardwareType,
         hardwareMonthlyPrice: parsedHwPrice,
         orientation: normalizedOrientation,

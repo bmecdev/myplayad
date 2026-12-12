@@ -220,7 +220,13 @@ export default function VirtualKioskPage() {
       fetch('/api/auth/me').then((res) => (res.ok ? res.json() : null)).catch(() => null),
       fetch('/api/screens').then((res) => (res.ok ? res.json() : [])).catch(() => []),
     ]).then(([authData, screensData]: [any, ScreenOption[]]) => {
-      if (authData?.user) setCurrentUser(authData.user);
+      if (authData?.user) {
+        if (authData.user.role !== 'SUPER_ADMIN') {
+          window.location.href = '/';
+          return;
+        }
+        setCurrentUser(authData.user);
+      }
 
       if (Array.isArray(screensData)) {
         setScreens(screensData);

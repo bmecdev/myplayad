@@ -86,6 +86,7 @@ export async function GET() {
             lastSeen: true,
             displayState: true,
             planId: true,
+            planBillingCycle: true,
             hardwareType: true,
             hardwareMonthlyPrice: true,
             plan: {
@@ -209,6 +210,7 @@ export async function POST(request: Request) {
             lastSeen: true,
             displayState: true,
             planId: true,
+            planBillingCycle: true,
             hardwareType: true,
             hardwareMonthlyPrice: true,
             plan: {

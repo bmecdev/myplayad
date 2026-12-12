@@ -91,7 +91,7 @@ export default function Sidebar() {
     ...(canUseRewards ? [{ name: 'Premios & Leads', href: '/rewards', icon: Gift }] : []),
     { name: 'Videos', href: '/videos', icon: Film },
     ...(!isSuperAdmin ? [{ name: 'Mi Facturación', href: '/billing', icon: Receipt }] : []),
-    { name: 'Kiosco Virtual', href: '/demo', icon: Tv },
+    ...(isSuperAdmin ? [{ name: 'Kiosco Virtual', href: '/demo', icon: Tv }] : []),
   ];
 
   return (

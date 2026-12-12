@@ -46,7 +46,9 @@ export async function GET() {
           location: s.location,
           createdAt: s.createdAt,
           planId: s.planId,
+          planBillingCycle: s.planBillingCycle || 'MONTHLY',
           pendingPlanId: s.pendingPlanId,
+          pendingPlanBillingCycle: s.pendingPlanBillingCycle || null,
           hardwareType: s.hardwareType,
           hardwareMonthlyPrice: s.hardwareMonthlyPrice,
           plan: s.plan

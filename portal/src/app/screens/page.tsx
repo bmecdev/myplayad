@@ -6,13 +6,15 @@ import { Monitor, Plus, Trash2, Settings, Lightbulb, UserCheck, UserX, Edit3, Re
 import mqtt from 'mqtt';
 import UpdateModal from '@/components/UpdateModal';
 import ScreenGroupsSection from '@/components/ScreenGroupsSection';
-import { calculateProratedPrice, formatCurrency, getHardwareLabel, getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
+import { calculateProratedPrice, getEffectiveAnnualPrice, formatCurrency, getHardwareLabel, getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
 
 type PlanSummary = {
   id: string;
   name: string;
   slug?: string;
   monthlyPrice?: number;
+  annualPrice?: number;
+  annualDiscountPercent?: number;
   maxVideosPerScreen?: number;
   maxGames?: number | null;
   allowRewards?: boolean;
@@ -43,6 +45,7 @@ type Screen = {
   user?: UserSummary | null;
   planId?: string | null;
   plan?: PlanSummary | null;
+  planBillingCycle?: 'MONTHLY' | 'ANNUAL' | string;
   pendingPlanId?: string | null;
   pendingPlan?: PlanSummary | null;
   hardwareType?: 'OWN' | 'HUB' | 'KIOSK_MEDIUM' | 'KIOSK_LARGE' | string;
@@ -82,6 +85,7 @@ export default function ScreensPage() {
     description: '',
     userId: '',
     planId: '',
+    planBillingCycle: 'MONTHLY' as 'MONTHLY' | 'ANNUAL',
     hardwareType: 'OWN',
     hardwareMonthlyPrice: 0,
     consoleId: '',
@@ -203,6 +207,7 @@ export default function ScreensPage() {
       description: '',
       userId: '',
       planId: '',
+      planBillingCycle: 'MONTHLY',
       hardwareType: 'OWN',
       hardwareMonthlyPrice: 0,
       consoleId: '',
@@ -694,7 +699,13 @@ export default function ScreensPage() {
                     {screen.plan ? (
                       <span className="font-semibold text-emerald-300">
                         {screen.plan.name}
-                        {screen.plan.monthlyPrice ? ` · ${formatCurrency(screen.plan.monthlyPrice)}/mes` : ''}
+                        {screen.planBillingCycle === 'ANNUAL' ? (
+                          <span className="text-cyan-300">
+                            {' '}· Anual ({formatCurrency(getEffectiveAnnualPrice(screen.plan).finalAnnual)}/año)
+                          </span>
+                        ) : screen.plan.monthlyPrice ? (
+                          ` · ${formatCurrency(screen.plan.monthlyPrice)}/mes`
+                        ) : ''}
                       </span>
                     ) : (
                       <span className="text-amber-400/80 font-medium">Sin plan</span>
@@ -868,6 +879,52 @@ export default function ScreensPage() {
                     </option>
                   ))}
                 </select>
+
+                {/* Modalidad del Plan de Nube: Mensual vs Anual */}
+                {formData.planId && (() => {
+                  const selPlan = plans.find(p => p.id === formData.planId);
+                  if (!selPlan) return null;
+                  const annual = getEffectiveAnnualPrice(selPlan);
+                  return (
+                    <div className="mt-2.5 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, planBillingCycle: 'MONTHLY' })}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          formData.planBillingCycle !== 'ANNUAL'
+                            ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                            : 'bg-black/30 border-white/10 text-slate-400 hover:bg-white/5'
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold uppercase">Mensual</div>
+                        <div className="text-xs font-mono text-emerald-300 mt-0.5">
+                          {formatCurrency(selPlan.monthlyPrice || 0)}/mes
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, planBillingCycle: 'ANNUAL' })}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          formData.planBillingCycle === 'ANNUAL'
+                            ? 'bg-cyan-500/20 border-cyan-400 text-white'
+                            : 'bg-black/30 border-white/10 text-slate-400 hover:bg-white/5'
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold uppercase flex items-center gap-1.5">
+                          <span>Anual</span>
+                          {annual.discountPercent > 0 && (
+                            <span className="px-1.5 py-0.2 rounded bg-emerald-500/25 text-emerald-300 text-[9px]">
+                              -{annual.discountPercent}%
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-mono text-cyan-300 mt-0.5">
+                          {formatCurrency(annual.finalAnnual)}/año
+                        </div>
+                      </button>
+                    </div>
+                  );
+                })()}
 
               {/* Equipo en Arriendo (Solo Super Admin) */}
               <div className="p-3.5 rounded-xl bg-violet-500/[0.06] border border-violet-500/20 space-y-3">

@@ -26,7 +26,9 @@ type ScreenBillingItem = {
   location?: string | null;
   createdAt?: string;
   planId?: string | null;
+  planBillingCycle?: 'MONTHLY' | 'ANNUAL' | string;
   pendingPlanId?: string | null;
+  pendingPlanBillingCycle?: 'MONTHLY' | 'ANNUAL' | string | null;
   hardwareType?: 'OWN' | 'HUB' | 'KIOSK_MEDIUM' | 'KIOSK_LARGE' | string;
   hardwareMonthlyPrice?: number;
   plan?: {
@@ -152,16 +154,17 @@ export default function BillingPage() {
     );
 
     return targetScreens.map((screen) => {
+      const hubIsAnnual = (screen.planBillingCycle || targetClient?.billingCycle) === 'ANNUAL';
       const planMonthlyPrice = screen.plan?.monthlyPrice ?? 0;
       const annualCalc = getEffectiveAnnualPrice(screen.plan);
       const planAnnualPrice = annualCalc.finalAnnual;
-      const planPrice = isAnnualCloud ? planAnnualPrice : planMonthlyPrice;
+      const planPrice = hubIsAnnual ? planAnnualPrice : planMonthlyPrice;
 
       const hardwarePrice =
         screen.hardwareType && screen.hardwareType !== 'OWN'
           ? screen.hardwareMonthlyPrice ?? 0
           : 0;
-      const monthlyPrice = (isAnnualCloud ? 0 : planMonthlyPrice) + hardwarePrice;
+      const monthlyPrice = (hubIsAnnual ? 0 : planMonthlyPrice) + hardwarePrice;
       const createdMs = screen.createdAt ? new Date(screen.createdAt).getTime() : null;
 
       // Un Hub se prorratea solo si fue agregado en medio del mes vigente (ventana de ~30 días)
@@ -181,6 +184,7 @@ export default function BillingPage() {
 
       return {
         screen,
+        hubIsAnnual,
         planPrice,
         planMonthlyPrice,
         planAnnualPrice,
@@ -193,8 +197,13 @@ export default function BillingPage() {
     });
   }, [targetScreens, targetClient, isAnnualCloud]);
 
+  const totalAnnualPlans = useMemo(
+    () => billingRows.reduce((sum, r) => sum + (r.hubIsAnnual ? r.planAnnualPrice : 0), 0),
+    [billingRows]
+  );
+
   const totalPlansMonthly = useMemo(
-    () => billingRows.reduce((sum, r) => sum + r.planPrice, 0),
+    () => billingRows.reduce((sum, r) => sum + (r.hubIsAnnual ? 0 : r.planMonthlyPrice), 0),
     [billingRows]
   );
 
@@ -300,19 +309,19 @@ export default function BillingPage() {
             </span>
             <Receipt className="w-4 h-4" />
           </div>
-          {isAnnualCloud ? (
+          {totalAnnualPlans > 0 ? (
             <div className="space-y-1.5">
               <div className="flex items-baseline justify-between">
                 <span className="text-xs text-cyan-300">Planes Nube (Anual):</span>
                 <span className="text-2xl font-extrabold text-white font-mono">
-                  {formatCurrency(totalPlansMonthly)}
+                  {formatCurrency(totalAnnualPlans)}
                   <span className="text-xs font-normal text-slate-400"> /año</span>
                 </span>
               </div>
               <div className="flex items-baseline justify-between pt-1.5 border-t border-white/10">
-                <span className="text-xs text-violet-300">Arriendo Equipos (Mensual):</span>
+                <span className="text-xs text-violet-300">Cobro Mensual (Planes + Arriendo):</span>
                 <span className="text-xl font-extrabold text-violet-200 font-mono">
-                  {formatCurrency(hasAnyProrated ? totalCurrentCycle : totalHardwareMonthly)}
+                  {formatCurrency(hasAnyProrated ? totalCurrentCycle : totalMonthly)}
                   <span className="text-xs font-normal text-slate-400"> /mes</span>
                 </span>
               </div>
@@ -441,7 +450,7 @@ export default function BillingPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5 text-sm">
-                {billingRows.map(({ screen, planPrice, hardwarePrice, monthlyPrice, addedMidCycle, proration, currentCycleCharge }) => (
+                {billingRows.map(({ screen, hubIsAnnual, planPrice, hardwarePrice, monthlyPrice, addedMidCycle, proration, currentCycleCharge }) => (
                   <tr key={screen.id} className="hover:bg-white/[0.02] transition-colors">
                     <td className="py-4 px-6">
                       <Link
@@ -472,9 +481,9 @@ export default function BillingPage() {
                           </span>
                           <div className="text-[11px] text-slate-400 font-mono mt-1 flex items-center gap-1.5">
                             <span>
-                              {formatCurrency(planPrice)}/{isAnnualCloud ? 'año' : 'mes'}
+                              {formatCurrency(planPrice)}/{hubIsAnnual ? 'año' : 'mes'}
                             </span>
-                            {isAnnualCloud && (screen.plan.annualDiscountPercent || 0) > 0 && (
+                            {hubIsAnnual && (screen.plan.annualDiscountPercent || 0) > 0 && (
                               <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 text-[10px] font-bold">
                                 -{screen.plan.annualDiscountPercent}%
                               </span>

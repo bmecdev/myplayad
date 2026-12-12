@@ -226,6 +226,10 @@ export async function getCurrentUser() {
       }
     });
 
+    if (user && user.role === 'CLIENT' && !user.isActive) {
+      return null;
+    }
+
     return user;
   } catch {
     return null;
@@ -260,6 +264,10 @@ export async function getUserFromApiRequest(req: { cookies: Partial<{ [key: stri
         },
       }
     });
+
+    if (user && user.role === 'CLIENT' && !user.isActive) {
+      return null;
+    }
 
     return user;
   } catch {

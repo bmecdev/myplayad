@@ -33,19 +33,31 @@ export async function POST(
     }
 
     const body = await request.json();
-    const { pendingPlanId } = body as { pendingPlanId?: string | null };
+    const { pendingPlanId, pendingPlanBillingCycle } = body as {
+      pendingPlanId?: string | null;
+      pendingPlanBillingCycle?: 'MONTHLY' | 'ANNUAL' | string | null;
+    };
 
-    // Cancelar cambio programado si viene vacío o coincide con el plan actual
-    if (!pendingPlanId || pendingPlanId === 'none' || pendingPlanId === screen.planId) {
+    const normalizedCycle =
+      pendingPlanBillingCycle === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY';
+    const currentCycle = screen.planBillingCycle === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY';
+
+    // Cancelar cambio programado si viene vacío o coincide exactamente con el plan + modalidad actual
+    if (
+      !pendingPlanId ||
+      pendingPlanId === 'none' ||
+      (pendingPlanId === screen.planId && normalizedCycle === currentCycle)
+    ) {
       const updated = await prisma.screen.update({
         where: { id: screenId },
-        data: { pendingPlanId: null },
+        data: { pendingPlanId: null, pendingPlanBillingCycle: null },
         include: { pendingPlan: true },
       });
       return NextResponse.json({
         success: true,
         pendingPlanId: null,
         pendingPlan: null,
+        pendingPlanBillingCycle: null,
         effectiveDate: screen.user?.planEndsAt || null,
         screen: updated,
       });
@@ -61,7 +73,10 @@ export async function POST(
 
     const updated = await prisma.screen.update({
       where: { id: screenId },
-      data: { pendingPlanId: targetPlan.id },
+      data: {
+        pendingPlanId: targetPlan.id,
+        pendingPlanBillingCycle: normalizedCycle,
+      },
       include: {
         plan: true,
         pendingPlan: true,
@@ -72,8 +87,9 @@ export async function POST(
       success: true,
       pendingPlanId: updated.pendingPlanId,
       pendingPlan: updated.pendingPlan,
+      pendingPlanBillingCycle: updated.pendingPlanBillingCycle,
       effectiveDate: screen.user?.planEndsAt || null,
-      message: `Cambio a "${targetPlan.name}" programado para la próxima fecha de corte.`,
+      message: `Cambio a "${targetPlan.name}" (${normalizedCycle === 'ANNUAL' ? 'Anual' : 'Mensual'}) programado para la próxima fecha de corte.`,
     });
   } catch (error) {
     console.error('Error scheduling plan change:', error);

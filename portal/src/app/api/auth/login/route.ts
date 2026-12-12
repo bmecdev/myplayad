@@ -85,6 +85,29 @@ export async function POST(req: Request) {
       }
     }
 
+    // 2.5. Bloquear acceso a clientes deshabilitados o con suscripción vencida
+    if (user.role === 'CLIENT') {
+      const now = new Date();
+      if (user.planEndsAt && user.planEndsAt < now) {
+        if (user.isActive) {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: { isActive: false },
+          });
+        }
+        return NextResponse.json(
+          { error: 'Tu suscripción ha vencido y tu cuenta fue suspendida. Contacta al administrador.' },
+          { status: 403 }
+        );
+      }
+      if (!user.isActive) {
+        return NextResponse.json(
+          { error: 'Tu cuenta se encuentra deshabilitada. Contacta al administrador.' },
+          { status: 403 }
+        );
+      }
+    }
+
     // 3. Crear token de sesión
     const token = createSessionToken({
       userId: user.id,

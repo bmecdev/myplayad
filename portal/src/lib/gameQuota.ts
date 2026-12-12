@@ -120,7 +120,7 @@ export async function applyDuePendingPlansForUser(userId: string, forceApply = f
       planEndsAt: true,
       screens: {
         where: { pendingPlanId: { not: null } },
-        select: { id: true, pendingPlanId: true },
+        select: { id: true, pendingPlanId: true, pendingPlanBillingCycle: true },
       },
     },
   });
@@ -137,7 +137,9 @@ export async function applyDuePendingPlansForUser(userId: string, forceApply = f
       where: { id: s.id },
       data: {
         planId: s.pendingPlanId,
+        ...(s.pendingPlanBillingCycle ? { planBillingCycle: s.pendingPlanBillingCycle } : {}),
         pendingPlanId: null,
+        pendingPlanBillingCycle: null,
       },
     });
     await syncScreenGames(s.id);
