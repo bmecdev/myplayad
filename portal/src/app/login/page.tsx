@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import pkg from '../../../package.json';
 import { useRouter } from 'next/navigation';
 import {
   Lock,
@@ -217,8 +218,11 @@ export default function LoginPage() {
             </form>
 
             {/* Footer de la tarjeta */}
-            <div className="mt-6 pt-5 border-t border-white/5 text-center text-[11px] text-muted-foreground">
-              &copy; {new Date().getFullYear()} MyPlayAd Systems • Todos los derechos reservados
+            <div className="mt-6 pt-5 border-t border-white/5 text-center text-[11px] text-muted-foreground flex flex-col items-center gap-1.5">
+              <span>&copy; {new Date().getFullYear()} MyPlayAd Systems • Todos los derechos reservados</span>
+              <span className="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 font-mono text-[10px] text-slate-400">
+                Portal v{pkg.version}
+              </span>
             </div>
           </div>
         </div>

@@ -336,7 +336,7 @@ function updateVersionBadge(version, orientation) {
     const badge = document.getElementById('version-text');
     if (badge) {
         const orientStr = (orientation || activeOrientation) === 'LANDSCAPE' ? 'H' : 'V';
-        badge.textContent = `${currentVersionStr} [${orientStr}]`;
+        badge.textContent = `HUB ${currentVersionStr} [${orientStr}]`;
     }
 }
 
