@@ -36,7 +36,7 @@ SCREEN_ROTATE=90
 # SCREEN_RESOLUTION=1280x720  (720p HD)
 SCREEN_RESOLUTION=1920x1080
 ```
-*El script de arranque de Wayland lee este archivo para obtener las variables sin ejecutarlo.*
+* **Autenticación MQTT Zero-Trust:** NO se guarda ninguna contraseña MQTT en la MicroSD. Al iniciar, `screen/server.js` envía `{ screenId, hardwareSerial }` (serial físico de CPU de la Raspberry Pi) a `POST /api/kiosk/mqtt-auth` y mantiene las credenciales exclusivamente en memoria RAM. Si reemplazas la Raspberry Pi por otra, desvincula el hardware anterior desde el detalle del Hub en el Portal (Super Admin).*
 
 ## 3. Fondo de Pantalla Limpio (Sin Iconos ni Barra de Tareas)
 Para evitar que se vea el escritorio tradicional de Raspberry Pi y reemplazarlo por un fondo negro con un logotipo:

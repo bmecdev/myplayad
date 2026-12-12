@@ -138,6 +138,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         description: screen.description,
         consoleId: screen.consoleId,
         lastSeen: screen.lastSeen,
+        hardwareSerial: screen.hardwareSerial || null,
         userId: screen.userId,
         user: screen.user,
         planId: screen.planId,
@@ -196,6 +197,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       hardwareType,
       hardwareMonthlyPrice,
       consoleId,
+      hardwareSerial,
       orientation,
       autoPowerEnabled,
       powerOnTime,
@@ -260,6 +262,12 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
               ? consoleId.trim()
               : null
             : existingScreen.consoleId,
+        hardwareSerial:
+          currentUser.role === 'SUPER_ADMIN' && hardwareSerial !== undefined
+            ? hardwareSerial && typeof hardwareSerial === 'string' && hardwareSerial.trim()
+              ? hardwareSerial.trim()
+              : null
+            : existingScreen.hardwareSerial,
         userId: updatedUserId,
         planId: updatedPlanId,
         planBillingCycle: updatedPlanBillingCycle,

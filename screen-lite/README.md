@@ -138,6 +138,8 @@ REMOTE_VIDEO_SERVER_URL=https://videos.myplayad.com
 BROWSER_ENGINE=chromium        # chromium (por defecto) o cog (WPE WebKit)
 ```
 
+> **Seguridad Zero-Trust MQTT:** No se guarda ninguna contraseña MQTT en la MicroSD. El Hub se autentica automáticamente en memoria RAM contra `POST /api/kiosk/mqtt-auth` usando el serial físico de CPU de la Raspberry Pi (TOFU). Para cambiar de Raspberry Pi con la misma SD, pulsa **Desvincular** en el detalle del Hub en el Portal (Super Admin).
+
 ---
 
 ## 📊 Estructura de la Carpeta `screen-lite/`
