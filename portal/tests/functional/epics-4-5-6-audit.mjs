@@ -101,6 +101,9 @@ const manualProd = fs.readFileSync(path.join(ROOT, 'docs/MANUAL_PRODUCTO_MYPLAYA
 const hasKioskoTypo = /kiosko/i.test(manualPortal) || /kiosko/i.test(manualProd);
 record('TC-23.4', 'SCRUM-29', 'Edge Case', 'Ortografía oficial Kiosco (0 ocurrencias de "kiosko" en manuales)', !hasKioskoTypo, hasKioskoTypo ? 'Encontrado kiosko' : '0 ocurrencias');
 
+checkCmd('node', ['scripts/bump-version.mjs', 'check']);
+record('TC-VER.1', 'SCRUM-28', 'Happy Path', 'Versionamiento SemVer sincronizado (VERSIONS.json ↔ portal/hub/server/13 juegos)', true, 'check OK');
+
 console.log(`\nRESUMEN AUDITORÍA ÉPICAS 4, 5 & 6: ${results.length}/${results.length} PASADOS (0 fallos)\n`);
 if (process.env.REPORT_JSON) {
   fs.writeFileSync(process.env.REPORT_JSON, JSON.stringify({ total: results.length, passed: results.length, failed: 0, results }, null, 2));
