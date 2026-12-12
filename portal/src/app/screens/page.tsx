@@ -162,35 +162,58 @@ export default function ScreensPage() {
     fetchSessionAndData();
     const interval = setInterval(fetchScreens, 15000);
 
-    const client = mqtt.connect('wss://videos.myplayad.com/mqtt');
-    client.on('connect', () => {
-      client.subscribe('screens/+/status');
-      client.subscribe('screens/+/info');
-    });
+    let client: ReturnType<typeof mqtt.connect> | null = null;
+    let cancelled = false;
 
-    client.on('message', (topic, message) => {
-      const parts = topic.split('/');
-      if (parts.length === 3 && parts[0] === 'screens' && parts[2] === 'status') {
-        const screenId = parts[1];
-        const status = message.toString();
-        setMqttStatuses(prev => ({ ...prev, [screenId]: status === 'online' }));
-      } else if (parts.length === 3 && parts[0] === 'screens' && parts[2] === 'info') {
-        try {
-          const info = JSON.parse(message.toString());
-          if (info.consoleId) {
-            setScreens(prev =>
-              prev.map(s => (s.id === parts[1] && !s.consoleId ? { ...s, consoleId: info.consoleId } : s))
-            );
+    (async () => {
+      let mqttUrl = 'wss://videos.myplayad.com/mqtt';
+      const mqttOpts: Record<string, unknown> = {};
+      try {
+        const res = await fetch('/api/mqtt/credentials');
+        if (res.ok) {
+          const creds = await res.json();
+          if (creds.url) mqttUrl = creds.url;
+          if (creds.username) {
+            mqttOpts.username = creds.username;
+            mqttOpts.password = creds.password || '';
           }
-        } catch (e) {
-          // payload no json
         }
+      } catch {
+        // fallback silencioso si falla la consulta de credenciales
       }
-    });
+      if (cancelled) return;
+
+      client = mqtt.connect(mqttUrl, mqttOpts);
+      client.on('connect', () => {
+        client?.subscribe('screens/+/status');
+        client?.subscribe('screens/+/info');
+      });
+
+      client.on('message', (topic, message) => {
+        const parts = topic.split('/');
+        if (parts.length === 3 && parts[0] === 'screens' && parts[2] === 'status') {
+          const screenId = parts[1];
+          const status = message.toString();
+          setMqttStatuses(prev => ({ ...prev, [screenId]: status === 'online' }));
+        } else if (parts.length === 3 && parts[0] === 'screens' && parts[2] === 'info') {
+          try {
+            const info = JSON.parse(message.toString());
+            if (info.consoleId) {
+              setScreens(prev =>
+                prev.map(s => (s.id === parts[1] && !s.consoleId ? { ...s, consoleId: info.consoleId } : s))
+              );
+            }
+          } catch {
+            // payload no json
+          }
+        }
+      });
+    })();
 
     return () => {
+      cancelled = true;
       clearInterval(interval);
-      client.end();
+      client?.end();
     };
   }, []);
 

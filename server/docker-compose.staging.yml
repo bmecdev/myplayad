@@ -26,6 +26,8 @@ services:
       - MQTT_URL=mqtt://mosquitto:1883
       - MQTT_USER=${MQTT_USER:-}
       - MQTT_PASS=${MQTT_PASS:-}
+      - MQTT_VIEWER_USER=${MQTT_VIEWER_USER:-}
+      - MQTT_VIEWER_PASS=${MQTT_VIEWER_PASS:-}
       - VIDEO_UPLOAD_SECRET=${VIDEO_UPLOAD_SECRET:-}
     volumes:
       - /srv/videos-staging:/srv/videos
@@ -48,6 +50,7 @@ services:
       - VIDEOS_DIR=/videos
       - VIDEO_PORT=8090
       - REMOTE_VIDEO_SERVER_URL=https://dev-videos.myplayad.com
+      - VIDEO_UPLOAD_SECRET=${VIDEO_UPLOAD_SECRET:-}
 
 networks:
   default:
