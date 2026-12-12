@@ -4,6 +4,16 @@ Este archivo contiene las directrices del proyecto y define los agentes y comand
 
 ---
 
+## 🔒 Regla Obligatoria de Despliegue y Protección de `main`
+
+> [!CAUTION]
+> **PROHIBIDO desplegar, hacer push o mergear a `main` sin autorización explícita del usuario.**
+> 1. Todo cambio (portal, servidor, screen, juegos, docs) debe desarrollarse, probarse y subirse **primero a la rama `staging`** (`https://dev-portal.myplayad.com` / `https://dev.myplayad.com`).
+> 2. La rama `main` en GitHub está protegida con **Pull Request obligatorio**, **`enforce_admins: true`** y el status check **`Validar Flujo Staging -> Main`**, por lo que **solo acepta merges provenientes de `staging`**.
+> 3. Nunca crear ni mergear un PR hacia `main` hasta haber probado en vivo sobre Staging y recibir confirmación explícita del usuario.
+
+---
+
 ## 🎮 Agente Creador de Juegos (`/game`)
 
 Cuando el usuario ejecute el comando `/game` o solicite crear un nuevo juego para MyPlayAd:
