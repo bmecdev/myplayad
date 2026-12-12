@@ -67,6 +67,8 @@ services:
       - SESSION_SECRET=${SESSION_SECRET:-}
       - MQTT_USER=${MQTT_USER:-}
       - MQTT_PASS=${MQTT_PASS:-}
+      - MQTT_VIEWER_USER=${MQTT_VIEWER_USER:-}
+      - MQTT_VIEWER_PASS=${MQTT_VIEWER_PASS:-}
       - VIDEO_UPLOAD_SECRET=${VIDEO_UPLOAD_SECRET:-}
     volumes:
       - /srv/videos:/srv/videos
@@ -81,8 +83,9 @@ services:
     image: eclipse-mosquitto:2
     container_name: mosquitto
     ports:
-      - "1883:1883"
-      - "9001:9001"
+      - "127.0.0.1:1883:1883"
+      - "127.0.0.1:9001:9001"
     volumes:
       - ./mosquitto/config:/mosquitto/config
+      - /srv/mosquitto/passwd:/mosquitto/passwd:ro
     restart: unless-stopped
