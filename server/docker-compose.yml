@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "58080:58080"
+      - "127.0.0.1:58080:58080"
     restart: unless-stopped
     environment:
       - NODE_ENV=production
@@ -14,7 +14,7 @@ services:
       context: .
       dockerfile: Dockerfile.videos
     ports:
-      - "8090:8090"
+      - "127.0.0.1:8090:8090"
     volumes:
       # Volumen persistente: los videos viven en el HOST en /srv/videos
       # Estructura: /srv/videos/{screenId-guid}/*.mp4
@@ -76,7 +76,7 @@ services:
       - /srv/videos:/srv/videos
       - ../games:/srv/games
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       postgres:
         condition: service_started
