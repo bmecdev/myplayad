@@ -233,9 +233,10 @@ if [ -f "$CONFIG_FILE" ]; then
 # MyPlayAd Config (RPi $RPI_GEN Kiosk)
 # ==========================================
 SCREEN_ID=bc502bba-859c-461c-a795-f6e4bf2d4931
+# Descomentar solo para pruebas en Staging (omitir para Producción):
+# MYPLAYAD_ENV=staging
 SCREEN_ROTATE=90
 SCREEN_RESOLUTION=1920x1080
-REMOTE_VIDEO_SERVER_URL=https://videos.myplayad.com
 BROWSER_ENGINE=chromium
 
 # HDMI-CEC TV Auto Power On
