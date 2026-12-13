@@ -19,6 +19,7 @@ import {
   Gift,
   Tv,
   Receipt,
+  QrCode,
 } from 'lucide-react';
 import { useSidebar } from '@/components/LayoutShell';
 
@@ -86,6 +87,7 @@ export default function Sidebar() {
       ? [
           { name: 'Clientes', href: '/users', icon: Users },
           { name: 'Planes', href: '/plans', icon: Award },
+          { name: 'Etiquetas QR', href: '/serials', icon: QrCode },
         ]
       : []),
     { name: isSuperAdmin ? 'Juegos' : 'Juegos por Hub', href: '/games', icon: Gamepad2 },
