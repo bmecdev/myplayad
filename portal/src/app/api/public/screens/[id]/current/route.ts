@@ -23,6 +23,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const screen = await prisma.screen.findUnique({
       where: { id: screenId },
       include: {
+        plan: {
+          select: {
+            maxGames: true,
+            allowRewards: true,
+          },
+        },
+        selectedGames: {
+          select: {
+            id: true,
+          },
+        },
         user: {
           select: {
             id: true,
@@ -109,13 +120,19 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       );
     }
 
-    // First try to find an active GAME schedule (validando que el cliente tenga ese juego habilitado)
+    // Resolver el plan efectivo del Hub (Plan por Hub con fallback al plan legacy del cliente)
+    const effectivePlan = screen?.plan || screen?.user?.plan || null;
+
+    // First try to find an active GAME schedule (validando que el Hub tenga ese juego habilitado por su plan)
     let allowedGameIdsForScreen: string[] | null = null; // null = todos permitidos
     if (screen?.user && screen.user.role === 'CLIENT') {
-      if (!screen.user.plan) {
+      if (!effectivePlan) {
         allowedGameIdsForScreen = [];
-      } else if (screen.user.plan.maxGames !== null) {
-        allowedGameIdsForScreen = (screen.user.selectedGames || []).map((g) => g.id);
+      } else if (effectivePlan.maxGames !== null) {
+        const hubGames = screen.selectedGames || [];
+        const userGames = screen.user.selectedGames || [];
+        const effectiveGames = hubGames.length > 0 ? hubGames : userGames;
+        allowedGameIdsForScreen = effectiveGames.map((g) => g.id);
       }
     }
 
@@ -239,7 +256,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         const gamesBase = isDevEnv ? 'https://dev.myplayad.com' : 'https://games.myplayad.com';
         responseData.type = 'game';
         responseData.url = `${gamesBase}/${currentSchedule.game.slug}/?screenId=${screenId}&v=44`;
-        const planAllowsRewards = screen?.user?.plan ? screen.user.plan.allowRewards : true;
+        const planAllowsRewards = effectivePlan ? effectivePlan.allowRewards : true;
         if (planAllowsRewards && currentSchedule.rewardEnabled && currentSchedule.rewardTitle) {
           responseData.reward = {
             enabled: true,
@@ -257,7 +274,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return setCorsHeaders(NextResponse.json(responseData));
   } catch (error) {
     console.error('Error fetching current screen schedule:', error);
-    const details = error instanceof Error ? error.message : String(error);
-    return setCorsHeaders(NextResponse.json({ error: 'Internal Server Error', details }, { status: 500 }));
+    return setCorsHeaders(NextResponse.json({ error: 'Internal Server Error' }, { status: 500 }));
   }
 }
