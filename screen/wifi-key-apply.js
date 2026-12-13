@@ -122,8 +122,15 @@ function persistKeyToBoot(rawContent) {
 function applyNetworkManagerWifi(ssid, password) {
   log(`Configurando conexión Wi-Fi en NetworkManager para SSID="${ssid}"...`);
 
-  // Asegurar que la radio Wi-Fi esté encendida (especialmente si venía por Ethernet o tras boot)
+  // Asegurar que la radio Wi-Fi esté desbloqueada (rfkill + regdom) y encendida
   try {
+    try { execFileSync('rfkill', ['unblock', 'wifi'], { stdio: 'ignore', timeout: 3000 }); } catch (_) {}
+    try {
+      const country = execFileSync('raspi-config', ['nonint', 'get_wifi_country'], { encoding: 'utf8', timeout: 3000 }).trim();
+      if (!country) {
+        execFileSync('raspi-config', ['nonint', 'do_wifi_country', 'CO'], { stdio: 'ignore', timeout: 4000 });
+      }
+    } catch (_) {}
     execFileSync('nmcli', ['radio', 'wifi', 'on'], { stdio: 'ignore', timeout: 5000 });
     // Esperar a que wlan0 deje de estar "unavailable" (hasta 8 segundos)
     for (let i = 0; i < 8; i++) {

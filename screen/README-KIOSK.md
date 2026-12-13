@@ -24,6 +24,11 @@ Se añade al final:
 # MyPlayAd Config
 SCREEN_ID=bc502bba-859c-461c-a795-f6e4bf2d4931
 
+# Entorno del Hub (opcional):
+# Omitir (o usar MYPLAYAD_ENV=production) para Producción.
+# Usar MYPLAYAD_ENV=staging para apuntar a Staging (dev-portal / dev-videos / rama staging).
+# MYPLAYAD_ENV=staging
+
 # Orientación de la Pantalla:
 # SCREEN_ROTATE=90   (Vertical estándar)
 # SCREEN_ROTATE=270  (Vertical invertido)

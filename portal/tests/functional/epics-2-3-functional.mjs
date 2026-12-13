@@ -324,6 +324,16 @@ async function main() {
     const rRebind = await pub('POST', '/api/kiosk/mqtt-auth', { screenId: s1Id, hardwareSerial: '99999999rebind01' });
     record('TC-SEC.8', 'SCRUM-30', 'Happy Path', 'Super Admin desvincula hardwareSerial y permite re-vincular nueva RPi', resetOk && rRebind.status === 200, `reset=${r.status}, rebind=${rRebind.status}`, r.ms + rRebind.ms);
 
+    // --- ETIQUETAS QR & LOOKUP DE SERIALES (SUPER_ADMIN) ---
+    r = await pub('GET', `/api/serials/lookup?hw=99999999rebind01`);
+    record('TC-QR.1', 'SCRUM-30', 'Negative Path', 'GET /api/serials/lookup sin sesión retorna 401', r.status === 401, `HTTP ${r.status}`, r.ms);
+
+    r = await c1('GET', `/api/serials/lookup?hw=99999999rebind01`);
+    record('TC-QR.2', 'SCRUM-30', 'Negative Path', 'CLIENT no puede acceder a GET /api/serials/lookup (403)', r.status === 403, `HTTP ${r.status}`, r.ms);
+
+    r = await admin('GET', `/api/serials/lookup?hw=99999999rebind01&id=${s1Id}`);
+    record('TC-QR.3', 'SCRUM-30', 'Happy Path', 'SUPER_ADMIN escanea QR (hw+id) y obtiene cliente asignado y estado ACTIVE', r.status === 200 && r.data?.matchedBy === 'hardwareSerial' && r.data?.accountStatus === 'ACTIVE' && r.data?.screen?.id === s1Id, `HTTP ${r.status} / ${r.data?.matchedBy} / ${r.data?.accountStatus}`, r.ms);
+
     // TC-13.9: Código inexistente
     r = await c1('POST', '/api/rewards/redeem', { query: 'WIN-NOEXISTE', action: 'REDEEM' });
     record('TC-13.9', 'SCRUM-19', 'Negative Path', 'Código inexistente retorna 404', r.status === 404, `HTTP ${r.status}`, r.ms);

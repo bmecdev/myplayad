@@ -232,10 +232,12 @@ if [ -f "$CONFIG_FILE" ]; then
 # ==========================================
 # MyPlayAd Config (RPi $RPI_GEN Kiosk)
 # ==========================================
-SCREEN_ID=bc502bba-859c-461c-a795-f6e4bf2d4931
+# Pegar aquí el UUID del Hub creado en el Portal:
+SCREEN_ID=
+# Descomentar solo para pruebas en Staging (omitir para Producción):
+# MYPLAYAD_ENV=staging
 SCREEN_ROTATE=90
 SCREEN_RESOLUTION=1920x1080
-REMOTE_VIDEO_SERVER_URL=https://videos.myplayad.com
 BROWSER_ENGINE=chromium
 
 # HDMI-CEC TV Auto Power On
@@ -269,6 +271,20 @@ if [ -f "$CMDLINE_FILE" ]; then
         sed -i 's/$/ video=HDMI-A-1:1920x1080@60,rotate=90/' "$CMDLINE_FILE"
     fi
     echo "✓ Archivo $CMDLINE_FILE optimizado."
+fi
+
+# 7B. Asegurar Wi-Fi desbloqueado (rfkill + país regulatorio CO por defecto)
+if command -v rfkill >/dev/null 2>&1; then
+    rfkill unblock wifi >/dev/null 2>&1 || true
+fi
+if command -v raspi-config >/dev/null 2>&1; then
+    CURRENT_COUNTRY=$(raspi-config nonint get_wifi_country 2>/dev/null || true)
+    if [ -z "$CURRENT_COUNTRY" ]; then
+        raspi-config nonint do_wifi_country CO >/dev/null 2>&1 || true
+    fi
+fi
+if command -v nmcli >/dev/null 2>&1; then
+    nmcli radio wifi on >/dev/null 2>&1 || true
 fi
 
 # 8. Instalar y habilitar servicios systemd

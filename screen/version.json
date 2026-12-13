@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
-  "commit": "97a0eb0",
+  "version": "1.1.3",
+  "commit": "b87bf25",
   "commitDate": "2026-12-13",
-  "branch": "fix/kiosk-current-plan-per-hub"
+  "branch": "fix/hub-wifi-rfkill-and-setsid"
 }

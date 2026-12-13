@@ -132,9 +132,9 @@ Puedes configurar pantallas en masa simplemente editando el archivo `/boot/firmw
 # MyPlayAd Config (MyPlayAd Hub - 1GB+ RAM)
 # ==========================================
 SCREEN_ID=tu-uuid-de-pantalla
+# MYPLAYAD_ENV=staging           # Descomentar para apuntar a Staging (omitir para Producción)
 SCREEN_ROTATE=90               # 90: Vertical | 0: Horizontal | 270: Vertical invertido
 SCREEN_RESOLUTION=1920x1080    # Resolución nativa de la pantalla
-REMOTE_VIDEO_SERVER_URL=https://videos.myplayad.com
 BROWSER_ENGINE=chromium        # chromium (por defecto) o cog (WPE WebKit)
 ```
 

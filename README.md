@@ -353,12 +353,23 @@ Los 5 títulos ideales soportan **1 a 4 jugadores simultáneos** en el mismo QR 
   3. **Hardware Binding (TOFU):** el primer arranque vincula el `SCREEN_ID` a ese serial de CPU en PostgreSQL. Si alguien clona la SD en otra Raspberry Pi o intenta leerla en un PC, el Portal rechaza el acceso (`HTTP 403`).
   4. **Reemplazo / Revocación:** si se cambia la Raspberry Pi o se revoca un equipo, el Super Admin puede pulsar **Desvincular** en el detalle del Hub en el Portal (o deshabilitar el cliente).
 - **Modos Centrados:** si el Hub solo tiene juego o solo tiene videos, el contenido se centra automáticamente a pantalla completa (`.game-only` / `.video-only`).
-- **Rotación en caliente vía `kanshi`**, soporte `MYPLAYAD_ENV=staging` en `/boot/firmware/config.txt` y OTA seguro con fallback tarball HTTPS.
+- **Configuración del Hub en Producción vs Staging (`/boot/firmware/config.txt`):**
+  Para apuntar un Hub físico al entorno de **Staging** (`dev-portal.myplayad.com`, `dev-videos.myplayad.com`, `dev.myplayad.com` y actualizaciones OTA desde rama `staging`), agrega `MYPLAYAD_ENV=staging` al final de `/boot/firmware/config.txt` en la MicroSD:
+  ```ini
+  # MyPlayAd Config
+  SCREEN_ID=<uuid-del-hub-en-el-portal>
+  MYPLAYAD_ENV=staging       # Opcional: omitir (o usar production) para Producción
+  SCREEN_ROTATE=0            # 0: Horizontal | 90: Vertical | 270: Vertical invertido
+  SCREEN_RESOLUTION=1920x1080
+  ```
+  *(Nota: No pongas `REMOTE_VIDEO_SERVER_URL` ni `MQTT_PASS` en `config.txt`; el Hub resuelve automáticamente las URLs según `MYPLAYAD_ENV` y obtiene sus credenciales MQTT por Zero-Trust en RAM).*
+- **Rotación en caliente vía `kanshi`** y OTA seguro con fallback tarball HTTPS.
 
 ---
 
 ## 📚 Documentación y Subproyectos
 - **Portal Web:** [portal/README.md](file:///Users/gonza/mycodes/myPlayAd/portal/README.md)
+- **Instalación de Hub Físico (Paso a Paso desde SD + USB):** [docs/INSTALACION_HUB_FISICO.md](file:///Users/gonza/mycodes/myPlayAd/docs/INSTALACION_HUB_FISICO.md)
 - **Hub / Kiosco (RPi 5):** [screen/README-KIOSK.md](file:///Users/gonza/mycodes/myPlayAd/screen/README-KIOSK.md)
 - **Hub Lite (RPi 4/5 1GB+):** [screen-lite/README.md](file:///Users/gonza/mycodes/myPlayAd/screen-lite/README.md)
 - **Servidores (Signaling, MQTT, TURN, Docker):** [server/README.md](file:///Users/gonza/mycodes/myPlayAd/server/README.md) y [server/turn/README.md](file:///Users/gonza/mycodes/myPlayAd/server/turn/README.md)

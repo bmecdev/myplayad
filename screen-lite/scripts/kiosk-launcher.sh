@@ -43,13 +43,13 @@ if [ -f "$CONFIG_FILE" ]; then
 fi
 
 # Valores por defecto según entorno (production | staging)
-export SCREEN_ID="${SCREEN_ID:-516af71a-fa58-468f-af77-dade4d2a940f}"
+export SCREEN_ID="${SCREEN_ID:-}"
 export SCREEN_ROTATE="${SCREEN_ROTATE:-0}"
 export SCREEN_RESOLUTION="${SCREEN_RESOLUTION:-1280x720}"
 export MYPLAYAD_ENV="${MYPLAYAD_ENV:-production}"
 
 if [ "$MYPLAYAD_ENV" = "staging" ] || [ "$MYPLAYAD_ENV" = "dev" ]; then
-    export REMOTE_VIDEO_SERVER_URL="${REMOTE_VIDEO_SERVER_URL:-https://videos.myplayad.com}"
+    export REMOTE_VIDEO_SERVER_URL="${REMOTE_VIDEO_SERVER_URL:-https://dev-videos.myplayad.com}"
     export PORTAL_URL="${PORTAL_URL:-https://dev-portal.myplayad.com}"
 else
     export REMOTE_VIDEO_SERVER_URL="${REMOTE_VIDEO_SERVER_URL:-https://videos.myplayad.com}"
@@ -69,7 +69,7 @@ fi
 
 # 3. Comprobar e iniciar el servidor Node.js local si no está corriendo
 if ! pgrep -f "node.*server.js" >/dev/null 2>&1; then
-    (cd "$SCREEN_DIR" && nohup node server.js >/tmp/screen-server.log 2>&1 &)
+    (cd "$SCREEN_DIR" && setsid node server.js </dev/null >/tmp/screen-server.log 2>&1 &)
 fi
 
 # Esperar a que el servidor responda
