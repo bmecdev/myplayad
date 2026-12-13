@@ -69,7 +69,7 @@ fi
 
 # 3. Comprobar e iniciar el servidor Node.js local si no está corriendo
 if ! pgrep -f "node.*server.js" >/dev/null 2>&1; then
-    (cd "$SCREEN_DIR" && nohup node server.js >/tmp/screen-server.log 2>&1 &)
+    (cd "$SCREEN_DIR" && setsid node server.js </dev/null >/tmp/screen-server.log 2>&1 &)
 fi
 
 # Esperar a que el servidor responda
