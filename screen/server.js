@@ -626,27 +626,32 @@ const server = http.createServer((req, res) => {
                 if (match) currentRotate = match[1];
             } catch (_) {}
         }
-        const { orientation: currentOrientation } = normalizeOrientationValue(currentRotate);
+        const { orientation: currentOrientation, rotVal: currentRotVal } = normalizeOrientationValue(currentRotate);
+        const currentRotNum = parseInt(currentRotVal, 10) || 0;
 
         getSystemVersionInfo().then(versionInfo => {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({
-                screenId: SCREEN_ID || null,
-                orientation: currentOrientation,
-                rotation: isLandscape ? 0 : 90,
-                version: versionInfo.version || 'v1.1',
-                commit: versionInfo.commit,
-                commitDate: versionInfo.commitDate,
-                branch: versionInfo.branch
-            }));
+            if (!res.headersSent) {
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({
+                    screenId: SCREEN_ID || null,
+                    orientation: currentOrientation,
+                    rotation: currentRotNum,
+                    version: versionInfo.version || 'v1.1',
+                    commit: versionInfo.commit,
+                    commitDate: versionInfo.commitDate,
+                    branch: versionInfo.branch
+                }));
+            }
         }).catch(() => {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({
-                screenId: SCREEN_ID || null,
-                orientation: currentOrientation,
-                rotation: isLandscape ? 0 : 90,
-                version: 'v1.1'
-            }));
+            if (!res.headersSent) {
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({
+                    screenId: SCREEN_ID || null,
+                    orientation: currentOrientation,
+                    rotation: currentRotNum,
+                    version: 'v1.1'
+                }));
+            }
         });
         return;
     }
