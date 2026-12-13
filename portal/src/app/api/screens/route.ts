@@ -72,6 +72,7 @@ export async function GET(request: Request) {
             id: true,
             name: true,
             username: true,
+            isActive: true,
             planStartsAt: true,
             planEndsAt: true,
             plan: {
@@ -177,6 +178,7 @@ export async function POST(request: Request) {
             id: true,
             name: true,
             username: true,
+            isActive: true,
             planStartsAt: true,
             planEndsAt: true,
           },
