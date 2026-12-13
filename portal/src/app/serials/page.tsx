@@ -417,7 +417,7 @@ function SerialsPageInner() {
             Etiquetas QR y Seriales de Hardware
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Escanea la etiqueta de un Hub/Kiosco con la cámara del celular para verificar cliente y estado, o imprime etiquetas QR con Serial de CPU + ID.
+            Escanea la etiqueta de un Hub/Kiosco con la cámara del celular para verificar cliente y estado, o imprime etiquetas QR con Serial + ID.
           </p>
         </div>
 
@@ -451,7 +451,7 @@ function SerialsPageInner() {
                 type="text"
                 value={manualQuery}
                 onChange={(e) => setManualQuery(e.target.value)}
-                placeholder="Buscar por Serial CPU (ej. 6f0863f6fabdda79), UUID de Hub o URL QR..."
+                placeholder="Buscar por Serial (ej. 6f0863f6fabdda79), UUID de Hub o URL QR..."
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-background/60 border border-border/60 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
             </div>
@@ -511,7 +511,7 @@ function SerialsPageInner() {
                     {formatHubDisplayName(lookupResult.screen.name, lookupResult.screen.hardwareType)}
                   </h2>
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-muted-foreground">
-                    Match por {lookupResult.matchedBy === 'hardwareSerial' ? 'Serial CPU' : lookupResult.matchedBy === 'screenId' ? 'ID de Hub' : 'Consola'}
+                    Match por {lookupResult.matchedBy === 'hardwareSerial' ? 'Serial' : lookupResult.matchedBy === 'screenId' ? 'ID de Hub' : 'Consola'}
                   </span>
                 </div>
                 {lookupResult.screen.location && (
@@ -553,7 +553,7 @@ function SerialsPageInner() {
 
               <div className="p-3 rounded-xl bg-white/5 border border-border/40">
                 <div className="text-[11px] uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                  <Cpu className="w-3.5 h-3.5" /> Serial CPU (Hardware)
+                  <Cpu className="w-3.5 h-3.5" /> Serial
                 </div>
                 <div className="font-mono font-semibold mt-1 text-emerald-300">
                   {lookupResult.screen.hardwareSerial || 'Pendiente 1er arranque'}
@@ -609,7 +609,7 @@ function SerialsPageInner() {
               onChange={(e) => setOnlyBound(e.target.checked)}
               className="rounded border-border"
             />
-            Solo con Serial CPU vinculado
+            Solo con Serial vinculado
           </label>
           <button
             type="button"
@@ -721,7 +721,7 @@ function SerialsPageInner() {
                   </div>
                   <div className="text-xs font-bold leading-tight truncate">{s.name}</div>
                   <div className="pt-1 border-t border-zinc-200">
-                    <div className="text-[9px] uppercase text-zinc-500 font-semibold">Serial CPU</div>
+                    <div className="text-[9px] uppercase text-zinc-500 font-semibold">Serial</div>
                     <div className="font-mono text-xs font-bold truncate">
                       {s.hardwareSerial || 'SIN VINCULAR'}
                     </div>
@@ -783,7 +783,7 @@ function SerialsPageInner() {
                     {getHardwareShortPrefix(s.hardwareType).toUpperCase()}
                   </div>
                   <div style={{ fontSize: isSmallThermal ? '6pt' : '7pt', marginTop: '1.5mm' }}>
-                    <strong>CPU:</strong> {s.hardwareSerial || 'PENDIENTE'}
+                    <strong>S/N:</strong> {s.hardwareSerial || 'PENDIENTE'}
                   </div>
                   <div style={{ fontSize: isSmallThermal ? '5.5pt' : '6.5pt', marginTop: '0.8mm', wordBreak: 'break-all' }}>
                     <strong>ID:</strong> {s.id.slice(0, 13)}
