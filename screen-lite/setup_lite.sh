@@ -273,6 +273,20 @@ if [ -f "$CMDLINE_FILE" ]; then
     echo "✓ Archivo $CMDLINE_FILE optimizado."
 fi
 
+# 7B. Asegurar Wi-Fi desbloqueado (rfkill + país regulatorio CO por defecto)
+if command -v rfkill >/dev/null 2>&1; then
+    rfkill unblock wifi >/dev/null 2>&1 || true
+fi
+if command -v raspi-config >/dev/null 2>&1; then
+    CURRENT_COUNTRY=$(raspi-config nonint get_wifi_country 2>/dev/null || true)
+    if [ -z "$CURRENT_COUNTRY" ]; then
+        raspi-config nonint do_wifi_country CO >/dev/null 2>&1 || true
+    fi
+fi
+if command -v nmcli >/dev/null 2>&1; then
+    nmcli radio wifi on >/dev/null 2>&1 || true
+fi
+
 # 8. Instalar y habilitar servicios systemd
 echo ""
 echo "[8/8] Instalando servicios de arranque automático (systemd)..."
