@@ -228,8 +228,8 @@ export default function ScreenDetailPage() {
   const [savingPowerSchedule, setSavingPowerSchedule] = useState(false);
   const [powerScheduleSuccess, setPowerScheduleSuccess] = useState(false);
 
-  // Screen Orientation State (Orientación del Hub)
-  const [orientation, setOrientation] = useState<'PORTRAIT' | 'LANDSCAPE'>('PORTRAIT');
+  // Screen Orientation State (Orientación del Hub: 0 / 90 / 180 / 270)
+  const [orientation, setOrientation] = useState<'PORTRAIT' | 'PORTRAIT_INVERTED' | 'LANDSCAPE' | 'LANDSCAPE_INVERTED'>('PORTRAIT');
   const [savingOrientation, setSavingOrientation] = useState(false);
   const [orientationSuccess, setOrientationSuccess] = useState(false);
 
@@ -275,7 +275,12 @@ export default function ScreenDetailPage() {
         setAutoPowerEnabled(data.screen.autoPowerEnabled ?? true);
         setPowerOnTime(data.screen.powerOnTime || '08:00');
         setPowerOffTime(data.screen.powerOffTime || '22:00');
-        setOrientation(data.screen.orientation === 'LANDSCAPE' ? 'LANDSCAPE' : 'PORTRAIT');
+        const rawOrient = String(data.screen.orientation || 'PORTRAIT').toUpperCase();
+        if (rawOrient === 'LANDSCAPE' || rawOrient === 'LANDSCAPE_INVERTED' || rawOrient === 'PORTRAIT_INVERTED') {
+          setOrientation(rawOrient);
+        } else {
+          setOrientation('PORTRAIT');
+        }
       }
 
       const gamesRes = await fetch(`/api/games?screenId=${screenId}`);
@@ -318,7 +323,9 @@ export default function ScreenDetailPage() {
     }
   };
 
-  const handleSaveOrientation = async (newOrientation: 'PORTRAIT' | 'LANDSCAPE') => {
+  const handleSaveOrientation = async (
+    newOrientation: 'PORTRAIT' | 'PORTRAIT_INVERTED' | 'LANDSCAPE' | 'LANDSCAPE_INVERTED'
+  ) => {
     setSavingOrientation(true);
     setOrientationSuccess(false);
     try {
@@ -1153,7 +1160,7 @@ export default function ScreenDetailPage() {
                 </div>
                 <span
                   className={`text-xs px-3 py-1 rounded-full font-semibold shrink-0 flex items-center gap-1.5 ${
-                    orientation === 'LANDSCAPE'
+                    orientation === 'LANDSCAPE' || orientation === 'LANDSCAPE_INVERTED'
                       ? 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/30'
                       : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
                   }`}
@@ -1161,42 +1168,52 @@ export default function ScreenDetailPage() {
                   {orientation === 'LANDSCAPE' ? (
                     <>
                       <Tv className="w-3.5 h-3.5" />
-                      <span>Horizontal 16:9</span>
+                      <span>Horizontal (0°)</span>
+                    </>
+                  ) : orientation === 'LANDSCAPE_INVERTED' ? (
+                    <>
+                      <Tv className="w-3.5 h-3.5 rotate-180" />
+                      <span>Horizontal Inv. (180°)</span>
+                    </>
+                  ) : orientation === 'PORTRAIT_INVERTED' ? (
+                    <>
+                      <Smartphone className="w-3.5 h-3.5 rotate-180" />
+                      <span>Vertical Inv. (270°)</span>
                     </>
                   ) : (
                     <>
                       <Smartphone className="w-3.5 h-3.5" />
-                      <span>Vertical 9:16</span>
+                      <span>Vertical (90°)</span>
                     </>
                   )}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Opción Vertical */}
+                {/* 1. Vertical (90°) */}
                 <button
                   type="button"
                   onClick={() => handleSaveOrientation('PORTRAIT')}
                   disabled={savingOrientation}
                   className={`p-4 rounded-xl border text-left transition-all cursor-pointer relative ${
-                    orientation !== 'LANDSCAPE'
+                    orientation === 'PORTRAIT'
                       ? 'bg-emerald-500/15 border-emerald-500/60 shadow-lg shadow-emerald-500/10'
-                      : 'bg-black/30 border-white/10 hover:bg-white/5 opacity-70'
+                      : 'bg-black/30 border-white/10 hover:bg-white/5 opacity-75'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 mb-2">
+                  <div className="flex items-center gap-2.5 mb-1.5">
                     <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400">
                       <Smartphone className="w-5 h-5" />
                     </div>
                     <div>
-                      <p className="font-bold text-sm text-slate-100">Vertical (9:16)</p>
-                      <p className="text-[11px] text-emerald-400 font-medium">Tótem / Kiosco (90°)</p>
+                      <p className="font-bold text-sm text-slate-100">Vertical (90°)</p>
+                      <p className="text-[11px] text-emerald-400 font-medium">Tótem / Kiosco estándar</p>
                     </div>
                   </div>
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    El juego arcade se ubica en la mitad superior y el video publicitario en la mitad inferior.
+                    Rotación 90°. Juego arriba y video abajo.
                   </p>
-                  {orientation !== 'LANDSCAPE' && (
+                  {orientation === 'PORTRAIT' && (
                     <span className="absolute top-3 right-3 flex h-2.5 w-2.5">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                       <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
@@ -1204,7 +1221,38 @@ export default function ScreenDetailPage() {
                   )}
                 </button>
 
-                {/* Opción Horizontal */}
+                {/* 2. Vertical Invertido (270°) */}
+                <button
+                  type="button"
+                  onClick={() => handleSaveOrientation('PORTRAIT_INVERTED')}
+                  disabled={savingOrientation}
+                  className={`p-4 rounded-xl border text-left transition-all cursor-pointer relative ${
+                    orientation === 'PORTRAIT_INVERTED'
+                      ? 'bg-emerald-500/15 border-emerald-500/60 shadow-lg shadow-emerald-500/10'
+                      : 'bg-black/30 border-white/10 hover:bg-white/5 opacity-75'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 mb-1.5">
+                    <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400">
+                      <Smartphone className="w-5 h-5 rotate-180" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-sm text-slate-100">Vertical Invertido (270°)</p>
+                      <p className="text-[11px] text-emerald-400 font-medium">Tótem / TV girada al otro lado</p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Rotación 270°. Vertical en sentido contrario.
+                  </p>
+                  {orientation === 'PORTRAIT_INVERTED' && (
+                    <span className="absolute top-3 right-3 flex h-2.5 w-2.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                    </span>
+                  )}
+                </button>
+
+                {/* 3. Horizontal (0°) */}
                 <button
                   type="button"
                   onClick={() => handleSaveOrientation('LANDSCAPE')}
@@ -1212,22 +1260,53 @@ export default function ScreenDetailPage() {
                   className={`p-4 rounded-xl border text-left transition-all cursor-pointer relative ${
                     orientation === 'LANDSCAPE'
                       ? 'bg-cyan-500/15 border-cyan-500/60 shadow-lg shadow-cyan-500/10'
-                      : 'bg-black/30 border-white/10 hover:bg-white/5 opacity-70'
+                      : 'bg-black/30 border-white/10 hover:bg-white/5 opacity-75'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 mb-2">
+                  <div className="flex items-center gap-2.5 mb-1.5">
                     <div className="p-2 rounded-lg bg-cyan-500/20 text-cyan-400">
                       <Tv className="w-5 h-5" />
                     </div>
                     <div>
-                      <p className="font-bold text-sm text-slate-100">Horizontal (16:9)</p>
-                      <p className="text-[11px] text-cyan-400 font-medium">TV / Monitor (0° Normal)</p>
+                      <p className="font-bold text-sm text-slate-100">Horizontal (0°)</p>
+                      <p className="text-[11px] text-cyan-400 font-medium">TV / Monitor normal</p>
                     </div>
                   </div>
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    El juego arcade se ubica a la izquierda y el video a la derecha en formato dual simétrico.
+                    Sin rotación (0°). Juego a la izquierda y video a la derecha.
                   </p>
                   {orientation === 'LANDSCAPE' && (
+                    <span className="absolute top-3 right-3 flex h-2.5 w-2.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-500"></span>
+                    </span>
+                  )}
+                </button>
+
+                {/* 4. Horizontal Invertido (180°) */}
+                <button
+                  type="button"
+                  onClick={() => handleSaveOrientation('LANDSCAPE_INVERTED')}
+                  disabled={savingOrientation}
+                  className={`p-4 rounded-xl border text-left transition-all cursor-pointer relative ${
+                    orientation === 'LANDSCAPE_INVERTED'
+                      ? 'bg-cyan-500/15 border-cyan-500/60 shadow-lg shadow-cyan-500/10'
+                      : 'bg-black/30 border-white/10 hover:bg-white/5 opacity-75'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 mb-1.5">
+                    <div className="p-2 rounded-lg bg-cyan-500/20 text-cyan-400">
+                      <Tv className="w-5 h-5 rotate-180" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-sm text-slate-100">Horizontal Invertido (180°)</p>
+                      <p className="text-[11px] text-cyan-400 font-medium">TV montada de cabeza</p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Rotación 180°. Horizontal invertido para soportes de techo.
+                  </p>
+                  {orientation === 'LANDSCAPE_INVERTED' && (
                     <span className="absolute top-3 right-3 flex h-2.5 w-2.5">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
                       <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-500"></span>

@@ -12,13 +12,13 @@ case "$TARGET" in
         ROT_CONFIG="0"
         KERNEL_ROT="0"
         ;;
-    270|inverted|INVERTED)
+    270|inverted|INVERTED|PORTRAIT_INVERTED|portrait_inverted|VERTICAL_INVERTED|vertical_inverted)
         ROT_NAME="PORTRAIT_INVERTED"
         WLR_TRANSFORM="270"
         ROT_CONFIG="270"
         KERNEL_ROT="270"
         ;;
-    180)
+    180|LANDSCAPE_INVERTED|landscape_inverted|HORIZONTAL_INVERTED|horizontal_inverted)
         ROT_NAME="LANDSCAPE_INVERTED"
         WLR_TRANSFORM="180"
         ROT_CONFIG="180"
@@ -212,4 +212,15 @@ if [ -f "$BOOT_CFG" ]; then
 fi
 
 echo "[ROTATE] ✅ Rotación a $ROT_NAME completada con éxito."
+
+# 6. En screen-lite (Cage) no existe wlr-randr en caliente: si el kernel arrancó con otro rotate=,
+#    reiniciar automáticamente en 2 segundos para aplicar la rotación DRM/GPU de inmediato.
+CURRENT_KERNEL_ROT=$(grep -oP 'rotate=\K[0-9]+' /proc/cmdline 2>/dev/null || echo "")
+if [ "$ROTATED_ANY" = "false" ] && { pgrep -x cage >/dev/null 2>&1 || [ -n "$CURRENT_KERNEL_ROT" ]; }; then
+    if [ "$CURRENT_KERNEL_ROT" != "$KERNEL_ROT" ]; then
+        echo "[ROTATE] Compositor Cage / DRM detectado (kernel=$CURRENT_KERNEL_ROT -> destino=$KERNEL_ROT). Reiniciando Hub en 2s para aplicar rotación física..."
+        (sleep 2 && (sudo reboot || reboot)) </dev/null >/dev/null 2>&1 &
+    fi
+fi
+
 exit 0

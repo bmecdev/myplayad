@@ -484,17 +484,25 @@ if (SCREEN_ID) {
 // ─── SSE (Server-Sent Events) para el Frontend ───────────────────────────────
 const sseClients = new Set();
 
+function normalizeOrientationValue(targetOrientation) {
+    const val = String(targetOrientation || '').trim().toUpperCase();
+    if (val === 'LANDSCAPE' || val === 'HORIZONTAL' || val === '0' || val === 'NORMAL') {
+        return { orientation: 'LANDSCAPE', rotVal: '0' };
+    }
+    if (val === 'LANDSCAPE_INVERTED' || val === 'HORIZONTAL_INVERTED' || val === '180') {
+        return { orientation: 'LANDSCAPE_INVERTED', rotVal: '180' };
+    }
+    if (val === 'PORTRAIT_INVERTED' || val === 'VERTICAL_INVERTED' || val === '270' || val === 'INVERTED') {
+        return { orientation: 'PORTRAIT_INVERTED', rotVal: '270' };
+    }
+    return { orientation: 'PORTRAIT', rotVal: '90' };
+}
+
 /**
  * Aplica rotación de pantalla en caliente y persiste en config.txt y cmdline.txt
  */
 async function applyRotation(targetOrientation) {
-    const isLandscape =
-        targetOrientation === 'LANDSCAPE' ||
-        targetOrientation === 'HORIZONTAL' ||
-        targetOrientation === '0' ||
-        targetOrientation === 'normal';
-    const normOrientation = isLandscape ? 'LANDSCAPE' : 'PORTRAIT';
-    const rotVal = isLandscape ? '0' : '90';
+    const { orientation: normOrientation, rotVal } = normalizeOrientationValue(targetOrientation);
 
     const rotateScriptPath = path.join(__dirname, 'rotate.sh');
     const pyScriptPath = path.join(__dirname, 'set_rotation.py');
@@ -618,8 +626,7 @@ const server = http.createServer((req, res) => {
                 if (match) currentRotate = match[1];
             } catch (_) {}
         }
-        const isLandscape = currentRotate === '0' || currentRotate.toLowerCase() === 'landscape';
-        const currentOrientation = isLandscape ? 'LANDSCAPE' : 'PORTRAIT';
+        const { orientation: currentOrientation } = normalizeOrientationValue(currentRotate);
 
         getSystemVersionInfo().then(versionInfo => {
             res.writeHead(200, { 'Content-Type': 'application/json' });

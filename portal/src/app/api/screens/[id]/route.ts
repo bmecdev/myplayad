@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
-import { publishOrientationCommand } from '@/lib/mqttPublisher';
+import { publishOrientationCommand, normalizeOrientation } from '@/lib/mqttPublisher';
 import { syncScreenGames } from '@/lib/gameQuota';
 import { normalizeHardwareType } from '@/lib/billing';
 
@@ -278,9 +278,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         hardwareMonthlyPrice: updatedHardwarePrice,
         orientation:
           orientation !== undefined
-            ? orientation === 'LANDSCAPE' || orientation === 'HORIZONTAL'
-              ? 'LANDSCAPE'
-              : 'PORTRAIT'
+            ? normalizeOrientation(orientation).orientation
             : existingScreen.orientation,
         autoPowerEnabled:
           autoPowerEnabled !== undefined ? Boolean(autoPowerEnabled) : existingScreen.autoPowerEnabled,

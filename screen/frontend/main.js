@@ -335,7 +335,11 @@ function updateVersionBadge(version, orientation) {
     }
     const badge = document.getElementById('version-text');
     if (badge) {
-        const orientStr = (orientation || activeOrientation) === 'LANDSCAPE' ? 'H' : 'V';
+        const cur = orientation || activeOrientation;
+        const orientStr =
+            cur === 'LANDSCAPE' ? 'H' :
+            cur === 'LANDSCAPE_INVERTED' ? 'H-180' :
+            cur === 'PORTRAIT_INVERTED' ? 'V-270' : 'V';
         badge.textContent = `HUB ${currentVersionStr} [${orientStr}]`;
     }
 }
@@ -490,7 +494,13 @@ async function checkSchedule() {
 
         // Sincronizar orientación con el Portal si cambia o si hay discrepancia física
         if (data.orientation) {
-            const portalOrientation = data.orientation === 'LANDSCAPE' ? 'LANDSCAPE' : 'PORTRAIT';
+            const rawOrient = String(data.orientation).toUpperCase();
+            const portalOrientation =
+                rawOrient === 'LANDSCAPE' ||
+                rawOrient === 'LANDSCAPE_INVERTED' ||
+                rawOrient === 'PORTRAIT_INVERTED'
+                    ? rawOrient
+                    : 'PORTRAIT';
             if (activeOrientation !== portalOrientation) {
                 console.log(`[orientacion] Discrepancia detectada: local=${activeOrientation}, portal=${portalOrientation}. Aplicando rotación en RPi...`);
                 activeOrientation = portalOrientation;
