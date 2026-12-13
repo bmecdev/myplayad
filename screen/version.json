@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
-  "commit": "44ba2c2",
+  "version": "1.2.1",
+  "commit": "a423501",
   "commitDate": "2026-12-13",
-  "branch": "feat/4-way-orientation-and-cage-rotate"
+  "branch": "fix/server-rotation-crash-and-sudoers"
 }

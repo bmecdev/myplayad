@@ -292,6 +292,17 @@ echo ""
 echo "[8/8] Instalando servicios de arranque automático (systemd)..."
 chmod +x "$SCRIPT_DIR/scripts/"*.sh
 
+# Permitir sudo sin contraseña al usuario del Hub para rotación (cmdline.txt/config.txt), Wi-Fi, OTA y reinicio
+if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
+    SUDOERS_FILE="/etc/sudoers.d/myplayad-hub"
+    echo "$TARGET_USER ALL=(ALL) NOPASSWD: ALL" > "$SUDOERS_FILE"
+    chmod 440 "$SUDOERS_FILE"
+    if command -v visudo >/dev/null 2>&1; then
+        visudo -cf "$SUDOERS_FILE" >/dev/null 2>&1 || rm -f "$SUDOERS_FILE"
+    fi
+    echo "✓ Permisos sudoers NOPASSWD configurados para $TARGET_USER."
+fi
+
 # Servicio HDMI-CEC inmediato
 cp "$SCRIPT_DIR/systemd/myplayad-cec-boot.service" /etc/systemd/system/
 systemctl daemon-reload
