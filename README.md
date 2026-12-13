@@ -369,6 +369,7 @@ Los 5 títulos ideales soportan **1 a 4 jugadores simultáneos** en el mismo QR 
 
 ## 📚 Documentación y Subproyectos
 - **Portal Web:** [portal/README.md](file:///Users/gonza/mycodes/myPlayAd/portal/README.md)
+- **Instalación de Hub Físico (Paso a Paso desde SD + USB):** [docs/INSTALACION_HUB_FISICO.md](file:///Users/gonza/mycodes/myPlayAd/docs/INSTALACION_HUB_FISICO.md)
 - **Hub / Kiosco (RPi 5):** [screen/README-KIOSK.md](file:///Users/gonza/mycodes/myPlayAd/screen/README-KIOSK.md)
 - **Hub Lite (RPi 4/5 1GB+):** [screen-lite/README.md](file:///Users/gonza/mycodes/myPlayAd/screen-lite/README.md)
 - **Servidores (Signaling, MQTT, TURN, Docker):** [server/README.md](file:///Users/gonza/mycodes/myPlayAd/server/README.md) y [server/turn/README.md](file:///Users/gonza/mycodes/myPlayAd/server/turn/README.md)
