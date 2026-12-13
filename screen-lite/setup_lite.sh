@@ -292,15 +292,18 @@ echo ""
 echo "[8/8] Instalando servicios de arranque automático (systemd)..."
 chmod +x "$SCRIPT_DIR/scripts/"*.sh
 
-# Permitir sudo sin contraseña al usuario del Hub para rotación (cmdline.txt/config.txt), Wi-Fi, OTA y reinicio
+# Permitir sudo sin contraseña (mínimo privilegio) SOLO para comandos operativos del Hub
 if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
     SUDOERS_FILE="/etc/sudoers.d/myplayad-hub"
-    echo "$TARGET_USER ALL=(ALL) NOPASSWD: ALL" > "$SUDOERS_FILE"
+    cat > "$SUDOERS_FILE" <<SUDOEOF
+# MyPlayAd Hub — Mínimo privilegio (rotación, energía, Wi-Fi y reinicio)
+$TARGET_USER ALL=(root) NOPASSWD: /usr/bin/python3 $TARGET_HOME/screen/set_rotation.py *, /usr/bin/bash $TARGET_HOME/screen/rotate.sh *, /usr/bin/bash $TARGET_HOME/screen/power.sh *, /usr/bin/node $TARGET_HOME/screen/wifi-key-apply.js *, /usr/sbin/reboot, /usr/sbin/poweroff, /usr/bin/nmcli *, /usr/sbin/rfkill *
+SUDOEOF
     chmod 440 "$SUDOERS_FILE"
     if command -v visudo >/dev/null 2>&1; then
         visudo -cf "$SUDOERS_FILE" >/dev/null 2>&1 || rm -f "$SUDOERS_FILE"
     fi
-    echo "✓ Permisos sudoers NOPASSWD configurados para $TARGET_USER."
+    echo "✓ Permisos sudoers de mínimo privilegio configurados para $TARGET_USER."
 fi
 
 # Servicio HDMI-CEC inmediato
