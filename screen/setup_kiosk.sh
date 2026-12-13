@@ -221,7 +221,7 @@ if [ -f "$CONFIG_FILE" ]; then
 fi
 
 # Variables por defecto por si el archivo config.txt no tiene los valores
-export SCREEN_ID="${SCREEN_ID:-bc502bba-859c-461c-a795-f6e4bf2d4931}"
+export SCREEN_ID="${SCREEN_ID:-}"
 export SCREEN_RESOLUTION="${SCREEN_RESOLUTION:-1920x1080}"
 export SCREEN_ROTATE="${SCREEN_ROTATE:-90}"
 export MYPLAYAD_ENV="${MYPLAYAD_ENV:-production}"
