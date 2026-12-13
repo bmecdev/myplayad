@@ -11,9 +11,9 @@ def update_rotation(target_value, custom_config=None):
     val = str(target_value).strip().lower()
     if val in ['0', 'landscape', 'horizontal', 'normal']:
         rot = '0'
-    elif val in ['270', 'inverted']:
+    elif val in ['270', 'inverted', 'portrait_inverted', 'vertical_inverted']:
         rot = '270'
-    elif val in ['180']:
+    elif val in ['180', 'landscape_inverted', 'horizontal_inverted']:
         rot = '180'
     else:
         rot = '90'
@@ -102,12 +102,22 @@ def update_rotation(target_value, custom_config=None):
             with open(cmdline_file, 'r', encoding='utf-8', errors='ignore') as f:
                 cmd_content = f.read().strip()
 
+            target_res = '1920x1080'
+            if target_file and os.path.exists(target_file):
+                try:
+                    with open(target_file, 'r', encoding='utf-8', errors='ignore') as cf:
+                        m_res = re.search(r'^[ \t]*SCREEN_RESOLUTION[ \t]*=[ \t]*["\']?([0-9]+x[0-9]+)["\']?', cf.read(), re.MULTILINE)
+                        if m_res:
+                            target_res = m_res.group(1)
+                except Exception:
+                    pass
+
             if 'video=HDMI-A-1' in cmd_content:
-                new_cmd = re.sub(r'video=HDMI-A-1:[^ ]*', f'video=HDMI-A-1:1280x720@60,rotate={rot}', cmd_content)
+                new_cmd = re.sub(r'video=HDMI-A-1:[^ ]*', f'video=HDMI-A-1:{target_res}@60,rotate={rot}', cmd_content)
             elif 'rotate=' in cmd_content:
                 new_cmd = re.sub(r'rotate=\d+', f'rotate={rot}', cmd_content)
             else:
-                new_cmd = f"{cmd_content} video=HDMI-A-1:1280x720@60,rotate={rot}"
+                new_cmd = f"{cmd_content} video=HDMI-A-1:{target_res}@60,rotate={rot}"
 
             with open(cmdline_file, 'w', encoding='utf-8') as f:
                 f.write(new_cmd + '\n')
