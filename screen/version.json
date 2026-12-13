@@ -1,6 +1,6 @@
 {
   "version": "1.1.0",
-  "commit": "68cf839",
+  "commit": "ca079fb",
   "commitDate": "2026-12-13",
-  "branch": "feat/admin-serials-qr"
+  "branch": "fix/serial-label-copy"
 }
