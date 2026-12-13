@@ -1,6 +1,6 @@
 {
-  "version": "1.1.1",
-  "commit": "da4a649",
+  "version": "1.1.2",
+  "commit": "0cd4152",
   "commitDate": "2026-12-13",
-  "branch": "fix/hub-config-remove-video-url"
+  "branch": "fix/hub-empty-screen-id"
 }

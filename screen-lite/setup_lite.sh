@@ -232,7 +232,8 @@ if [ -f "$CONFIG_FILE" ]; then
 # ==========================================
 # MyPlayAd Config (RPi $RPI_GEN Kiosk)
 # ==========================================
-SCREEN_ID=bc502bba-859c-461c-a795-f6e4bf2d4931
+# Pegar aquí el UUID del Hub creado en el Portal:
+SCREEN_ID=
 # Descomentar solo para pruebas en Staging (omitir para Producción):
 # MYPLAYAD_ENV=staging
 SCREEN_ROTATE=90
