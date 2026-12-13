@@ -214,13 +214,25 @@ if [ -f "$CONFIG_FILE" ]; then
     if [ ! -z "$PARSED_ROT" ]; then
         export SCREEN_ROTATE="$PARSED_ROT"
     fi
+    PARSED_ENV=$(grep -oP '^MYPLAYAD_ENV=\K.*' "$CONFIG_FILE" 2>/dev/null | tr -d '"' | tr -d "'" | tr '[:upper:]' '[:lower:]' || true)
+    if [ ! -z "$PARSED_ENV" ]; then
+        export MYPLAYAD_ENV="$PARSED_ENV"
+    fi
 fi
 
 # Variables por defecto por si el archivo config.txt no tiene los valores
 export SCREEN_ID="${SCREEN_ID:-bc502bba-859c-461c-a795-f6e4bf2d4931}"
 export SCREEN_RESOLUTION="${SCREEN_RESOLUTION:-1920x1080}"
 export SCREEN_ROTATE="${SCREEN_ROTATE:-90}"
-export REMOTE_VIDEO_SERVER_URL="https://videos.myplayad.com"
+export MYPLAYAD_ENV="${MYPLAYAD_ENV:-production}"
+
+if [ "$MYPLAYAD_ENV" = "staging" ] || [ "$MYPLAYAD_ENV" = "dev" ]; then
+    export REMOTE_VIDEO_SERVER_URL="https://dev-videos.myplayad.com"
+    export PORTAL_URL="https://dev-portal.myplayad.com"
+else
+    export REMOTE_VIDEO_SERVER_URL="https://videos.myplayad.com"
+    export PORTAL_URL="https://portal.myplayad.com"
+fi
 
 # Normalizar rotación para Wayland (wlr-randr y kanshi requieren 'normal' para 0 grados)
 case "$SCREEN_ROTATE" in

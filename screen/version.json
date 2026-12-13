@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
-  "commit": "ca079fb",
+  "version": "1.1.1",
+  "commit": "da4a649",
   "commitDate": "2026-12-13",
-  "branch": "fix/serial-label-copy"
+  "branch": "fix/hub-config-remove-video-url"
 }
