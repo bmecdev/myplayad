@@ -27,19 +27,25 @@ body, html {
     user-select: none;
 }
 
-/* Rotación instantánea en navegador (0° / 90° / 180° / 270°) sin reiniciar el Hub */
-body.rot-deg-0 {
+/* Rotación instantánea en navegador (0° / 90° / 180° / 270°) aplicada sobre #screen-layout */
+#screen-layout.rot-deg-0 {
+    position: fixed;
+    top: 0;
+    left: 0;
     width: 100vw;
     height: 100vh;
     transform: none;
 }
-body.rot-deg-180 {
+#screen-layout.rot-deg-180 {
+    position: fixed;
+    top: 0;
+    left: 0;
     width: 100vw;
     height: 100vh;
     transform: rotate(180deg);
     transform-origin: center center;
 }
-body.rot-deg-90 {
+#screen-layout.rot-deg-90 {
     position: fixed;
     top: 50%;
     left: 50%;
@@ -48,7 +54,7 @@ body.rot-deg-90 {
     transform: translate(-50%, -50%) rotate(90deg);
     transform-origin: center center;
 }
-body.rot-deg-270 {
+#screen-layout.rot-deg-270 {
     position: fixed;
     top: 50%;
     left: 50%;
@@ -56,11 +62,6 @@ body.rot-deg-270 {
     height: 100vw;
     transform: translate(-50%, -50%) rotate(270deg);
     transform-origin: center center;
-}
-body.rot-deg-90 .screen-layout,
-body.rot-deg-270 .screen-layout {
-    width: 100%;
-    height: 100%;
 }
 
 /* Layout explícito controlado por la orientación del Portal (prioridad sobre @media) */

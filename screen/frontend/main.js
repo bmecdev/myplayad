@@ -355,11 +355,10 @@ function applyBrowserOrientation(targetOrientation) {
     const targetDeg = orientationToDeg(norm);
     const deltaDeg = ((targetDeg - baseDeg) % 360 + 360) % 360;
 
-    document.body.classList.remove('rot-deg-0', 'rot-deg-90', 'rot-deg-180', 'rot-deg-270');
-    document.body.classList.add(`rot-deg-${deltaDeg}`);
-
     const layoutEl = document.getElementById('screen-layout');
     if (layoutEl) {
+        layoutEl.classList.remove('rot-deg-0', 'rot-deg-90', 'rot-deg-180', 'rot-deg-270');
+        layoutEl.classList.add(`rot-deg-${deltaDeg}`);
         const isLandscapeTarget = norm === 'LANDSCAPE' || norm === 'LANDSCAPE_INVERTED';
         layoutEl.classList.toggle('layout-landscape', isLandscapeTarget);
         layoutEl.classList.toggle('layout-portrait', !isLandscapeTarget);
