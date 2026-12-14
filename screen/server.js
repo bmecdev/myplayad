@@ -398,15 +398,14 @@ if (SCREEN_ID) {
                 }
             } else if (payload.action === 'SET_ORIENTATION' || payload.action === 'ROTATE') {
                 const targetOrientation = payload.orientation || (payload.rotation === 0 ? 'LANDSCAPE' : 'PORTRAIT');
-                console.log(`[mqtt] [ROTATE] Comando de orientación recibido: ${targetOrientation} (${topic})`);
+                const { orientation: normOrient } = normalizeOrientationValue(targetOrientation);
+                console.log(`[mqtt] [ROTATE] Comando de orientación instantánea recibido: ${normOrient} (${topic})`);
 
-                try {
-                    const result = await applyRotation(targetOrientation);
-                    console.log(`[mqtt] [ROTATE] Rotación completada exitosamente:\n${result.output}`);
-                    client.publish(`screens/${SCREEN_ID}/orientation_status`, result.orientation, { qos: 1, retain: true });
-                } catch (err) {
-                    console.error('[mqtt] [ROTATE] Error aplicando rotación:', err.message);
+                // 1. Girar INMEDIATAMENTE en el navegador vía SSE (<100ms, sin reiniciar ni depender de sudo)
+                for (const res of sseClients) {
+                    try { res.write(`data: orientation:${normOrient}\n\n`); } catch (_) {}
                 }
+                client.publish(`screens/${SCREEN_ID}/orientation_status`, normOrient, { qos: 1, retain: true });
             } else if (payload.action === 'WIFI_SCAN') {
                 console.log(`[mqtt] [WIFI] Solicitud de escaneo Wi-Fi recibida (${topic})`);
                 scanAndReportWifi({ rescan: true, mqttClient: client })
@@ -629,6 +628,14 @@ const server = http.createServer((req, res) => {
         const { orientation: currentOrientation, rotVal: currentRotVal } = normalizeOrientationValue(currentRotate);
         const currentRotNum = parseInt(currentRotVal, 10) || 0;
 
+        // Leer rotación física actual del kernel (/proc/cmdline) para que el navegador calcule el ángulo relativo exacto
+        let kernelRotation = null;
+        try {
+            const procCmd = fs.readFileSync('/proc/cmdline', 'utf8');
+            const mRot = procCmd.match(/rotate=(\d+)/);
+            if (mRot) kernelRotation = parseInt(mRot[1], 10);
+        } catch (_) {}
+
         getSystemVersionInfo().then(versionInfo => {
             if (!res.headersSent) {
                 res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -636,6 +643,7 @@ const server = http.createServer((req, res) => {
                     screenId: SCREEN_ID || null,
                     orientation: currentOrientation,
                     rotation: currentRotNum,
+                    kernelRotation,
                     version: versionInfo.version || 'v1.1',
                     commit: versionInfo.commit,
                     commitDate: versionInfo.commitDate,
@@ -649,6 +657,7 @@ const server = http.createServer((req, res) => {
                     screenId: SCREEN_ID || null,
                     orientation: currentOrientation,
                     rotation: currentRotNum,
+                    kernelRotation,
                     version: 'v1.1'
                 }));
             }
