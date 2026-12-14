@@ -350,10 +350,8 @@ function applyBrowserOrientation(targetOrientation) {
             : 'PORTRAIT';
     activeOrientation = norm;
 
-    const baseDeg =
-        typeof baseKernelRotation === 'number' && !Number.isNaN(baseKernelRotation)
-            ? baseKernelRotation
-            : (window.innerHeight > window.innerWidth ? 90 : 0);
+    // Usar el viewport real de Chromium (labwc ignora rotate= de /proc/cmdline)
+    const baseDeg = window.innerHeight > window.innerWidth ? 90 : 0;
     const targetDeg = orientationToDeg(norm);
     const deltaDeg = ((targetDeg - baseDeg) % 360 + 360) % 360;
 
@@ -423,12 +421,9 @@ async function initialize() {
         if (config.screenId && !screenId) {
             screenId = config.screenId;
         }
-        if (typeof config.kernelRotation === 'number') {
-            baseKernelRotation = config.kernelRotation;
-        }
         if (config.orientation) {
             applyBrowserOrientation(config.orientation);
-            console.log(`[config] Orientación inicial local: ${activeOrientation} (kernel=${baseKernelRotation})`);
+            console.log(`[config] Orientación inicial local: ${activeOrientation}`);
         }
         if (config.version || config.commit) {
             updateVersionBadge(config.version || config.commit, activeOrientation);
