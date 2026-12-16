@@ -65,23 +65,24 @@ function requestRankingFromGame() {
     }
 }
 
-// Escalar el contenedor del bisel del video simétricamente con el juego
+// Escalar el contenedor del bisel del video simétricamente con el juego sin recortar bordes
 function autoScaleVideo() {
     const section = document.querySelector('.video-section');
     const container = document.querySelector('.video-container');
     if (!section || !container) return;
 
-    const naturalW = 480;
-    const naturalH = 470;
+    // Medir dimensiones reales sin transformar del bisel (incluye cabecera, pantalla y footer)
+    const naturalW = container.offsetWidth || 480;
+    const naturalH = container.offsetHeight || 525;
 
     const availableW = section.clientWidth || section.offsetWidth;
     const availableH = section.clientHeight || section.offsetHeight;
     if (!availableW || !availableH) return;
 
-    const padding = 16;
+    const padding = 24;
     const scaleX = (availableW - padding) / naturalW;
     const scaleY = (availableH - padding) / naturalH;
-    const scale = Math.max(0.1, Math.min(scaleX, scaleY));
+    const scale = Math.max(0.1, Math.min(scaleX, scaleY) * 0.96);
 
     container.style.transform = `scale(${scale})`;
 

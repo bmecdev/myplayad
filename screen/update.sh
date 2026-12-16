@@ -33,8 +33,16 @@ echo "=========================================="
 echo "[UPDATER] $(date '+%Y-%m-%d %H:%M:%S') - Verificando actualizaciones (entorno: $MYPLAYAD_ENV | rama: $TARGET_BRANCH)..."
 echo "=========================================="
 
-# 1. Comprobar salida a internet (timeout rápido de 4s)
-if ! curl -s --max-time 4 https://github.com > /dev/null 2>&1; then
+# 1. Comprobar salida a internet (hasta 3 intentos de 8s para tolerar DNS lento)
+GITHUB_OK=false
+for _attempt in 1 2 3; do
+    if curl -s --max-time 8 https://github.com > /dev/null 2>&1; then
+        GITHUB_OK=true
+        break
+    fi
+    sleep 2
+done
+if [ "$GITHUB_OK" != "true" ]; then
     echo "[UPDATER] [OFFLINE] Sin conexión a internet o GitHub no responde. Continuando con software local..."
     exit 0
 fi

@@ -65,31 +65,38 @@ body, html {
 }
 
 /* Layout explícito controlado por la orientación del Portal (prioridad sobre @media) */
+/* Usa flex: 1 1 0% + min-width/height: 0 para no desbordar con gap, y padding 2.5vmin como safe-area ante overscan HDMI */
 .screen-layout.layout-landscape {
     flex-direction: row !important;
     align-items: center;
     justify-content: center;
-    padding: 10px;
-    gap: 12px;
+    padding: 2.5vmin;
+    gap: 1.5vmin;
+    box-sizing: border-box;
 }
 .screen-layout.layout-landscape .game-section,
 .screen-layout.layout-landscape .video-section {
-    flex: 1 1 50%;
-    width: 50% !important;
+    flex: 1 1 0% !important;
+    width: auto !important;
+    min-width: 0;
+    min-height: 0;
     height: 100% !important;
 }
 .screen-layout.layout-portrait {
     flex-direction: column !important;
     align-items: center;
     justify-content: center;
-    padding: 10px;
-    gap: 12px;
+    padding: 2.5vmin;
+    gap: 1.5vmin;
+    box-sizing: border-box;
 }
 .screen-layout.layout-portrait .game-section,
 .screen-layout.layout-portrait .video-section {
-    flex: 1 1 50%;
+    flex: 1 1 0% !important;
     width: 100% !important;
-    height: 50% !important;
+    height: auto !important;
+    min-width: 0;
+    min-height: 0;
 }
 
 /* Pantalla de Standby / Carga */
