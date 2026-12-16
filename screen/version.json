@@ -1,6 +1,6 @@
 {
-  "version": "1.3.2",
-  "commit": "a5df9cf",
-  "commitDate": "2026-12-14",
-  "branch": "fix/screen-layout-css-rotation"
+  "version": "1.4.0",
+  "commit": "40ce65b",
+  "commitDate": "2026-12-16",
+  "branch": "feat/auto-persistent-ota-overlayfs"
 }

@@ -1,12 +1,12 @@
 {
   "platform": "1.0.0",
-  "updatedAt": "2026-12-14",
+  "updatedAt": "2026-12-16",
   "portal": {
     "version": "1.3.0",
     "source": "portal/package.json"
   },
   "hub": {
-    "version": "1.3.2",
+    "version": "1.4.0",
     "source": "screen/version.json"
   },
   "server": {
