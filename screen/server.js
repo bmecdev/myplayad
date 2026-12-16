@@ -212,12 +212,24 @@ function getHardwareSerial() {
  * Solicita credenciales MQTT efímeras en RAM al Portal (Zero-Trust).
  * Nunca se escriben en disco ni en /boot/firmware/config.txt.
  */
+function getLocalHubVersion() {
+    try {
+        const vPath = path.join(__dirname, 'version.json');
+        if (fs.existsSync(vPath)) {
+            const parsed = JSON.parse(fs.readFileSync(vPath, 'utf8'));
+            if (parsed && parsed.version) return String(parsed.version).replace(/^v/i, '');
+        }
+    } catch (_) {}
+    return null;
+}
+
 async function fetchZeroTrustMqttCreds(screenId, hardwareSerial) {
     const endpoint = `${PORTAL_BASE}/api/kiosk/mqtt-auth`;
+    const hubVersion = getLocalHubVersion();
     const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ screenId, hardwareSerial }),
+        body: JSON.stringify({ screenId, hardwareSerial, hubVersion }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -262,7 +274,8 @@ if (SCREEN_ID) {
                 consoleId: consoleUser,
                 hostname: os.hostname(),
                 arch: os.arch(),
-                uptime: os.uptime()
+                uptime: os.uptime(),
+                hubVersion: getLocalHubVersion()
             }), { qos: 1, retain: true });
         } catch (e) {
             console.warn('[mqtt] No se pudo enviar info de consola:', e.message);

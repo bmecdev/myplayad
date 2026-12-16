@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
-  "commit": "40ce65b",
+  "version": "1.4.1",
+  "commit": "283581c",
   "commitDate": "2026-12-16",
-  "branch": "feat/auto-persistent-ota-overlayfs"
+  "branch": "feat/hub-version-in-portal"
 }

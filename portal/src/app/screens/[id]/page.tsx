@@ -34,6 +34,7 @@ type ScreenDetail = {
   description: string;
   consoleId?: string | null;
   hardwareSerial?: string | null;
+  hubVersion?: string | null;
   orientation?: 'PORTRAIT' | 'LANDSCAPE' | string;
   lastSeen?: string;
   userId?: string | null;
@@ -767,6 +768,16 @@ export default function ScreenDetailPage() {
                 {screen.hardwareMonthlyPrice ? ` · ${formatCurrency(screen.hardwareMonthlyPrice)}/mes` : ''}
               </span>
             ) : null}
+
+            {/* Versión instalada en el Hub */}
+            {screen.hubVersion && (
+              <span
+                className="text-xs px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-300 border border-sky-500/25 font-mono font-semibold flex items-center gap-1"
+                title={`Versión instalada en este Hub: v${screen.hubVersion}`}
+              >
+                Hub v{screen.hubVersion}
+              </span>
+            )}
 
             {/* Consola Hardware (Solo visible para Super Admin) */}
             {currentUser?.role === 'SUPER_ADMIN' && (
