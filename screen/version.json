@@ -1,6 +1,6 @@
 {
-  "version": "1.4.2",
-  "commit": "6dee98e",
+  "version": "1.4.3",
+  "commit": "5fc34a9",
   "commitDate": "2026-12-16",
-  "branch": "fix/ota-connectivity-retry"
+  "branch": "fix/hub-preserve-video-cache-on-glitch"
 }

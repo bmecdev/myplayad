@@ -92,13 +92,12 @@ async function syncScreen(screenId) {
     }
 
     const promise = (async () => {
-        // 1. Obtener lista remota desde el Portal del entorno activo (Staging o Producción)
-        let listRes = await fetch(`${PORTAL_BASE}/api/public/screens/${screenId}/videos`).catch(() => null);
-        if (!listRes || !listRes.ok) {
-            listRes = await fetch(`${REMOTE}/api/videos/${screenId}`);
-        }
+        // 1. Obtener lista remota desde el Portal del entorno activo (Staging o Producción).
+        // El Portal es la única fuente de verdad (incluye videos compartidos/pool).
+        // Si falla la red/DNS hacia el Portal, abortar sync sin tocar el caché local.
+        const listRes = await fetch(`${PORTAL_BASE}/api/public/screens/${screenId}/videos`);
         if (!listRes.ok) {
-            throw new Error(`El servidor remoto respondió ${listRes.status} al listar videos`);
+            throw new Error(`El Portal respondió ${listRes.status} al listar videos`);
         }
         const listData = await listRes.json();
         const remoteVideos = (listData.videos || []).filter(isVideo).sort();
@@ -121,19 +120,24 @@ async function syncScreen(screenId) {
             } catch (_) { }
 
             console.log(`[sync][${screenId}] descargando: ${safe}`);
-            const primaryUrl = filename.startsWith('pool/')
-                ? `${REMOTE}/videos/pool/${encodeURIComponent(safe)}`
-                : `${REMOTE}/videos/${screenId}/${encodeURIComponent(safe)}`;
-            const fallbackUrl = filename.startsWith('pool/')
-                ? `${REMOTE}/videos/${screenId}/${encodeURIComponent(safe)}`
-                : `${REMOTE}/videos/pool/${encodeURIComponent(safe)}`;
-
-            let fileRes = await fetch(primaryUrl).catch(() => null);
-            if (!fileRes || !fileRes.ok || !fileRes.body) {
-                fileRes = await fetch(fallbackUrl).catch(() => null);
+            const candidateUrls = [];
+            if (filename.includes('/')) {
+                const encodedRel = filename.split('/').map(encodeURIComponent).join('/');
+                candidateUrls.push(`${REMOTE}/videos/${encodedRel}`);
             }
-            if (!fileRes || !fileRes.ok || !fileRes.body) {
-                console.warn(`[sync][${screenId}] no se pudo descargar ${safe} (${fileRes ? fileRes.status : 'network'})`);
+            candidateUrls.push(`${REMOTE}/videos/${screenId}/${encodeURIComponent(safe)}`);
+            candidateUrls.push(`${REMOTE}/videos/pool/${encodeURIComponent(safe)}`);
+
+            let fileRes = null;
+            for (const url of candidateUrls) {
+                const attempt = await fetch(url).catch(() => null);
+                if (attempt && attempt.ok && attempt.body) {
+                    fileRes = attempt;
+                    break;
+                }
+            }
+            if (!fileRes) {
+                console.warn(`[sync][${screenId}] no se pudo descargar ${safe} (red/404)`);
                 continue;
             }
             await pipeline(Readable.fromWeb(fileRes.body), fs.createWriteStream(tmp));
