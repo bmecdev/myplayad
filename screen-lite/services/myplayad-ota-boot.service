@@ -1,0 +1,15 @@
+[Unit]
+Description=MyPlayAd Hub — Persistent OTA Boot Runner (OverlayFS Safe)
+After=network-online.target
+Wants=network-online.target
+Before=myplayad-kiosk.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/bin/myplayad-ota-boot-runner.sh
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target
