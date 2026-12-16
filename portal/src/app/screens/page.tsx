@@ -40,6 +40,7 @@ type Screen = {
   location: string;
   description: string;
   consoleId?: string | null;
+  hubVersion?: string | null;
   orientation?: 'PORTRAIT' | 'LANDSCAPE' | string;
   userId?: string | null;
   user?: UserSummary | null;
@@ -198,9 +199,16 @@ export default function ScreensPage() {
         } else if (parts.length === 3 && parts[0] === 'screens' && parts[2] === 'info') {
           try {
             const info = JSON.parse(message.toString());
-            if (info.consoleId) {
+            if (info.consoleId || info.hubVersion) {
               setScreens(prev =>
-                prev.map(s => (s.id === parts[1] && !s.consoleId ? { ...s, consoleId: info.consoleId } : s))
+                prev.map(s => {
+                  if (s.id !== parts[1]) return s;
+                  return {
+                    ...s,
+                    consoleId: !s.consoleId && info.consoleId ? info.consoleId : s.consoleId,
+                    hubVersion: info.hubVersion ? String(info.hubVersion).replace(/^v/i, '') : s.hubVersion,
+                  };
+                })
               );
             }
           } catch {
@@ -550,6 +558,14 @@ export default function ScreensPage() {
                         <h3 className="text-xl font-bold">
                           {screen.name}
                         </h3>
+                        {screen.hubVersion && (
+                          <span
+                            className="text-[10px] font-mono bg-sky-500/10 text-sky-300 border border-sky-500/25 px-1.5 py-0.5 rounded font-semibold"
+                            title={`Versión instalada en el Hub: v${screen.hubVersion}`}
+                          >
+                            v{screen.hubVersion}
+                          </span>
+                        )}
                         {screen.displayState === 'OFF' ? (
                           <span className="text-[10px] bg-amber-500/15 text-amber-400 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
                             En Reposo

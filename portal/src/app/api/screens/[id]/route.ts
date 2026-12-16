@@ -139,6 +139,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         consoleId: screen.consoleId,
         lastSeen: screen.lastSeen,
         hardwareSerial: screen.hardwareSerial || null,
+        hubVersion: screen.hubVersion || null,
         userId: screen.userId,
         user: screen.user,
         planId: screen.planId,
