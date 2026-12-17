@@ -3,6 +3,12 @@
 Todas las versiones de **Portal**, **Hubs (`screen/` & `screen-lite/`)**, **Server** y **Minijuegos (`games/`)** siguen **Semantic Versioning (`MAJOR.MINOR.PATCH`)** y se sincronizan desde [VERSIONS.json](./VERSIONS.json) usando `node scripts/bump-version.mjs`.
 
 ---
+## [SERVER 1.0.2] — 2026-12-17
+- Actualización de versión.
+
+## [PORTAL 1.5.4] — 2026-12-17
+- Actualización de versión.
+
 ## [HUB 1.4.11] — 2026-12-17
 - Actualización de versión.
 
