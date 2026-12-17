@@ -1,6 +1,6 @@
 {
-  "version": "1.4.3",
-  "commit": "5fc34a9",
-  "commitDate": "2026-12-16",
-  "branch": "fix/hub-preserve-video-cache-on-glitch"
+  "version": "1.4.4",
+  "commit": "ded2b9f",
+  "commitDate": "2026-12-17",
+  "branch": "fix/hub-version-badge-rotation"
 }
