@@ -163,6 +163,7 @@ send_cec_switch_pulse() {
 if [ "$ACTION" = "off" ] || [ "$ACTION" = "standby" ] || [ "$ACTION" = "POWER_OFF" ]; then
     echo "[POWER] Apagando pantalla / TV..."
     cancel_pending_wake
+    rm -f /tmp/myplayad-power-on.ts 2>/dev/null || true
 
     # 1. Comando HDMI-CEC: poner televisor en Standby
     if command -v cec-ctl >/dev/null 2>&1; then
@@ -200,7 +201,31 @@ if [ "$ACTION" = "off" ] || [ "$ACTION" = "standby" ] || [ "$ACTION" = "POWER_OF
 elif [ "$ACTION" = "on" ] || [ "$ACTION" = "wake" ] || [ "$ACTION" = "POWER_ON" ]; then
     echo "[POWER] Encendiendo pantalla / TV..."
 
-    # 1. Reactivar salida HDMI en Wayland (labwc / wlr-randr)
+    # Helper: verificar si una salida HDMI ya está habilitada en DRM (evita parpadeos/re-sync al arrancar)
+    is_hdmi_enabled() {
+        local PORT_NUM="${1:-1}"
+        for ef in /sys/class/drm/card*-HDMI-A-"${PORT_NUM}"/enabled; do
+            [ -f "$ef" ] || continue
+            if grep -qi "^enabled$" "$ef" 2>/dev/null; then
+                return 0
+            fi
+        done
+        return 1
+    }
+
+    # Deduplicar llamadas consecutivas en <15s durante el boot si HDMI ya está activo
+    POWER_ON_TS_FILE="/tmp/myplayad-power-on.ts"
+    NOW_EPOCH=$(date +%s)
+    if is_hdmi_enabled 1 && [ -f "$POWER_ON_TS_FILE" ]; then
+        LAST_EPOCH=$(cat "$POWER_ON_TS_FILE" 2>/dev/null || echo 0)
+        if [ $((NOW_EPOCH - LAST_EPOCH)) -lt 15 ]; then
+            echo "[POWER] HDMI-A-1 ya encendido hace $((NOW_EPOCH - LAST_EPOCH))s; omitiendo re-encendido redundante."
+            exit 0
+        fi
+    fi
+    echo "$NOW_EPOCH" > "$POWER_ON_TS_FILE" 2>/dev/null || true
+
+    # 1. Reactivar salida HDMI en Wayland (labwc / wlr-randr) SOLO si estaba apagada (evita parpadeo negro en boot)
     if command -v wlr-randr >/dev/null 2>&1; then
         # Obtener rotacion desde config.txt si existe y normalizar para Wayland
         ROT_VAL="90"
@@ -227,8 +252,12 @@ elif [ "$ACTION" = "on" ] || [ "$ACTION" = "wake" ] || [ "$ACTION" = "POWER_ON" 
                 ;;
         esac
 
-        wlr-randr --output HDMI-A-1 --on --mode 1280x720 --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-1 --on --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-1 --on 2>/dev/null || true
-        wlr-randr --output HDMI-A-2 --on --mode 1280x720 --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-2 --on --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-2 --on 2>/dev/null || true
+        if ! is_hdmi_enabled 1; then
+            wlr-randr --output HDMI-A-1 --on --mode 1280x720 --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-1 --on --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-1 --on 2>/dev/null || true
+        fi
+        if is_hdmi_port_active 2 && ! is_hdmi_enabled 2; then
+            wlr-randr --output HDMI-A-2 --on --mode 1280x720 --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-2 --on --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-2 --on 2>/dev/null || true
+        fi
     fi
 
     # 2. Control de firmware de display en Raspberry Pi

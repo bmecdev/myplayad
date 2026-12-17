@@ -1,6 +1,6 @@
 {
-  "version": "1.4.9",
-  "commit": "ffec9d2",
+  "version": "1.4.10",
+  "commit": "1356c5d",
   "commitDate": "2026-12-17",
-  "branch": "fix/hub-cec-set-osd-name"
+  "branch": "fix/hub-eliminate-boot-hdmi-blink"
 }
