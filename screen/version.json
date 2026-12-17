@@ -1,6 +1,6 @@
 {
   "version": "1.4.4",
-  "commit": "5859ff1",
+  "commit": "f2661ec",
   "commitDate": "2026-12-17",
-  "branch": "feat/hub-update-indicator"
+  "branch": "fix/screens-card-responsive-layout"
 }
