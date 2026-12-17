@@ -37,6 +37,21 @@ export async function POST(
       );
     }
 
+    // Bloquear apagado manual si el control de horario automático está activo
+    if (action === 'POWER_OFF' && screen.autoPowerEnabled) {
+      const scheduleRange =
+        screen.powerOnTime && screen.powerOffTime
+          ? ` (${screen.powerOnTime} - ${screen.powerOffTime})`
+          : '';
+      return NextResponse.json(
+        {
+          code: 'AUTO_POWER_ACTIVE',
+          error: `No se puede apagar la pantalla "${screen.name}" porque tiene activo el control de horario automático${scheduleRange}. Desactiva primero el horario de encendido en la configuración del Hub para poder apagarla manualmente.`,
+        },
+        { status: 409 }
+      );
+    }
+
     // Enviar orden por MQTT
     await publishPowerCommand({
       action,
