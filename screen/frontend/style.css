@@ -598,11 +598,11 @@ body, html {
     pointer-events: none;
 }
 
-/* Badge de Versión de Sistema (Esquina inferior derecha) */
+/* Badge de Versión de Sistema (Esquina inferior derecha dentro del safe-area, rota con #screen-layout) */
 .system-version-badge {
-    position: fixed;
-    bottom: 8px;
-    right: 12px;
+    position: absolute;
+    bottom: 3vmin;
+    right: 3vmin;
     z-index: 99998;
     display: flex;
     align-items: center;
@@ -631,10 +631,10 @@ body, html {
     50% { opacity: 0.35; transform: scale(0.85); }
 }
 
-/* Banner Flotante de Actualización OTA en pantalla */
+/* Banner Flotante de Actualización OTA en pantalla (rota con #screen-layout) */
 .ota-banner {
-    position: fixed;
-    top: 24px;
+    position: absolute;
+    top: 3vmin;
     left: 50%;
     transform: translateX(-50%);
     z-index: 999999;
