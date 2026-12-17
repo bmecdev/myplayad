@@ -234,7 +234,9 @@ let tapStartTime = 0;
 let lastSendTime = 0;
 let lastSentX = null;
 let lastSentY = null;
-const SEND_INTERVAL = 25;
+let lastSentV = null;
+let lastSentSv = null;
+const SEND_INTERVAL = 16; // ~60Hz analógico fluido estilo CyberCanyon
 
 function validateNickname() {
     const val = nicknameInput ? nicknameInput.value.trim() : '';
@@ -617,7 +619,10 @@ const trackpadTrack = trackpadContainer.querySelector('.trackpad-track');
 
 let trackpadRect = null;
 let activePointers = new Map(); // Mapear pointerID -> { type, data }
-let currentMovement = { x: 0, y: 0 };
+let currentMovement = { x: 0, y: 0, v: 0, sv: 0 };
+let lastNormalizedPos = null;
+let lastPointerMoveTime = 0;
+let smoothedSwipeVel = 0;
 let fireActive = false;
 
 function updateTrackpadDimensions() {
@@ -625,112 +630,143 @@ function updateTrackpadDimensions() {
 }
 
 function sendMovementData(force = false) {
-    const now = Date.now();
+    const now = performance.now();
     const roundedX = Math.round(currentMovement.x * 100) / 100;
     const roundedY = Math.round(currentMovement.y * 100) / 100;
-    if (!force && roundedX === lastSentX && roundedY === lastSentY) return;
+    const roundedV = Math.round(currentMovement.v * 100) / 100;
+    const roundedSv = Math.round(currentMovement.sv * 100) / 100;
+    if (!force && roundedX === lastSentX && roundedY === lastSentY && roundedV === lastSentV && roundedSv === lastSentSv) return;
     if (force || now - lastSendTime >= SEND_INTERVAL) {
         if (dataChannel && dataChannel.readyState === 'open') {
-            dataChannel.send(JSON.stringify({ x: roundedX, y: roundedY }));
+            dataChannel.send(JSON.stringify({ x: roundedX, y: roundedY, v: roundedV, sv: roundedSv }));
             lastSentX = roundedX;
             lastSentY = roundedY;
+            lastSentV = roundedV;
+            lastSentSv = roundedSv;
             lastSendTime = now;
         }
     }
 }
 
+function updateTrackpadFromPointer(e, force = false, isInitialTouch = false) {
+    if (!trackpadRect || trackpadRect.width <= 0) {
+        updateTrackpadDimensions();
+    }
+    if (!trackpadRect || trackpadRect.width <= 0) return;
+
+    const now = performance.now();
+
+    // Calcular posición analógica continua dentro del trackpad
+    const touchX = e.clientX - trackpadRect.left;
+    const normalizedPosition = Math.max(0, Math.min(1, touchX / trackpadRect.width));
+    const rawX = (normalizedPosition - 0.5) * 2;
+
+    // Medir velocidad real de desplazamiento del dedo sobre el slider (anchos/segundo)
+    if (isInitialTouch || lastNormalizedPos === null) {
+        smoothedSwipeVel = 0;
+    } else {
+        const dtSec = Math.max(0.008, (now - lastPointerMoveTime) / 1000);
+        const deltaPos = normalizedPosition - lastNormalizedPos;
+        const instantVel = deltaPos / dtSec;
+        smoothedSwipeVel = smoothedSwipeVel * 0.45 + instantVel * 0.55;
+    }
+    lastNormalizedPos = normalizedPosition;
+    lastPointerMoveTime = now;
+
+    // Normalizar velocidad del slider a [0..1] y con signo [-1..1]
+    const VEL_REF = 2.6; // ~2.6 anchos de slider por segundo = aceleración máxima
+    const normSpeed = Math.min(1, Math.abs(smoothedSwipeVel) / VEL_REF);
+    const normSignedSwipe = Math.max(-1, Math.min(1, smoothedSwipeVel / VEL_REF));
+
+    // Zona muerta suave reescalada (0.05) sin saltos bruscos
+    const deadZone = 0.05;
+    let normalizedX = 0;
+    if (Math.abs(rawX) > deadZone) {
+        normalizedX = Math.sign(rawX) * ((Math.abs(rawX) - deadZone) / (1 - deadZone));
+    }
+
+    currentMovement.x = normalizedX;
+    currentMovement.v = normSpeed;
+    currentMovement.sv = normSignedSwipe;
+
+    // Actualizar posición visual del indicador al instante
+    trackpadIndicator.style.left = (normalizedPosition * 100) + '%';
+    const intensity = Math.min(1, Math.max(Math.abs(normalizedX), normSpeed));
+    trackpadIndicator.style.boxShadow = `0 6px ${16 + intensity * 14}px rgba(61, 255, 138, ${0.45 + intensity * 0.45})`;
+
+    sendMovementData(force);
+}
+
+function resetTrackpad() {
+    currentMovement.x = 0;
+    currentMovement.y = 0;
+    currentMovement.v = 0;
+    currentMovement.sv = 0;
+    lastNormalizedPos = null;
+    smoothedSwipeVel = 0;
+    trackpadIndicator.style.left = '50%';
+    trackpadIndicator.style.boxShadow = '0 6px 16px rgba(61, 255, 138, 0.35)';
+    sendMovementData(true);
+}
+
 window.addEventListener('resize', updateTrackpadDimensions);
 setTimeout(updateTrackpadDimensions, 100);
 
-// EVENTOS DEL TRACKPAD
+// EVENTOS DEL TRACKPAD (con Pointer Capture estilo CyberCanyon para máxima fluidez)
 trackpadContainer.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    try { trackpadContainer.setPointerCapture(e.pointerId); } catch (_) {}
     activePointers.set(e.pointerId, { type: 'trackpad' });
     updateTrackpadDimensions();
+    updateTrackpadFromPointer(e, true, true);
+    if (navigator.vibrate) navigator.vibrate(10);
 });
 
 trackpadContainer.addEventListener('pointermove', (e) => {
-    if (!activePointers.has(e.pointerId) || !trackpadRect) return;
-
-    // Calcular la posición del dedo dentro del trackpad
-    const touchX = e.clientX - trackpadRect.left;
-    const trackpadWidth = trackpadRect.width;
-    
-    // Normalizar a rango de 0 a 1
-    let normalizedPosition = touchX / trackpadWidth;
-    normalizedPosition = Math.max(0, Math.min(1, normalizedPosition));
-    
-    // Convertir a rango de -1 a 1
-    let normalizedX = (normalizedPosition - 0.5) * 2;
-    
-    // Aplicar zona muerta en el centro
-    const deadZone = 0.1;
-    if (Math.abs(normalizedX) < deadZone) {
-        normalizedX = 0;
-    }
-    
-    // Actualizar movimiento actual
-    currentMovement.x = normalizedX;
-    
-    // Actualizar posición visual del indicador
-    const indicatorPercentage = normalizedPosition * 100;
-    trackpadIndicator.style.left = indicatorPercentage + '%';
-    
-    // Efecto visual de intensidad
-    const intensity = Math.abs(normalizedX);
-    trackpadIndicator.style.boxShadow = `0 6px ${16 + intensity * 8}px rgba(76, 175, 80, ${0.5 + intensity * 0.3})`;
-
-    // Enviar datos continuamente
-    sendMovementData();
-});
-
-trackpadContainer.addEventListener('pointerup', (e) => {
     if (!activePointers.has(e.pointerId)) return;
-    
-    activePointers.delete(e.pointerId);
-    
-    // Si no hay más pointers en el trackpad, detener movimiento
-    if (activePointers.size === 0) {
-        currentMovement.x = 0;
-        currentMovement.y = 0;
-        trackpadIndicator.style.left = '50%';
-        trackpadIndicator.style.boxShadow = '0 6px 16px rgba(76, 175, 80, 0.5)';
-        sendMovementData(true);
-    }
+    updateTrackpadFromPointer(e, false, false);
 });
 
-trackpadContainer.addEventListener('pointercancel', (e) => {
+const releaseTrackpadPointer = (e) => {
     if (!activePointers.has(e.pointerId)) return;
     activePointers.delete(e.pointerId);
     if (activePointers.size === 0) {
-        currentMovement.x = 0;
-        currentMovement.y = 0;
-        trackpadIndicator.style.left = '50%';
-        trackpadIndicator.style.boxShadow = '0 6px 16px rgba(76, 175, 80, 0.5)';
-        sendMovementData(true);
+        resetTrackpad();
     }
-});
+};
 
-// EVENTOS DEL BOTÓN DE FUEGO (INDEPENDIENTES)
+trackpadContainer.addEventListener('pointerup', releaseTrackpadPointer);
+trackpadContainer.addEventListener('pointercancel', releaseTrackpadPointer);
+trackpadContainer.addEventListener('lostpointercapture', releaseTrackpadPointer);
+
+// EVENTOS DEL BOTÓN DE FUEGO (INDEPENDIENTES — soporta toque rápido y disparo continuo)
 if (fireBtn) {
     fireBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
         e.stopPropagation();
+        try { fireBtn.setPointerCapture(e.pointerId); } catch (_) {}
         fireActive = true;
+        fireBtn.classList.add('active');
         mobileAudio.play('laser');
+        if (navigator.vibrate) navigator.vibrate(15);
         if (dataChannel && dataChannel.readyState === 'open') {
             dataChannel.send(JSON.stringify({ fire: true }));
         }
     });
-    
-    fireBtn.addEventListener('pointerup', (e) => {
+
+    const releaseFire = (e) => {
+        if (!fireActive) return;
         e.stopPropagation();
         fireActive = false;
-    });
-    
-    fireBtn.addEventListener('pointercancel', (e) => {
-        e.stopPropagation();
-        fireActive = false;
-    });
+        fireBtn.classList.remove('active');
+        if (dataChannel && dataChannel.readyState === 'open') {
+            dataChannel.send(JSON.stringify({ fire: false }));
+        }
+    };
+
+    fireBtn.addEventListener('pointerup', releaseFire);
+    fireBtn.addEventListener('pointercancel', releaseFire);
+    fireBtn.addEventListener('lostpointercapture', releaseFire);
 }
 
 // ==============================================================================
