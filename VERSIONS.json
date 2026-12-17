@@ -2,7 +2,7 @@
   "platform": "1.0.0",
   "updatedAt": "2026-12-17",
   "portal": {
-    "version": "1.4.0",
+    "version": "1.5.0",
     "source": "portal/package.json"
   },
   "hub": {

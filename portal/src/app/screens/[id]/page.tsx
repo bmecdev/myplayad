@@ -8,6 +8,7 @@ import UpdateModal from '@/components/UpdateModal';
 import WifiKeyCard, { WifiNetworkInfo } from '@/components/WifiKeyCard';
 import { getSuggestedScoresForSlug } from '@/lib/gamesCatalog';
 import { formatCurrency, getEffectiveAnnualPrice, getHardwareLabel, getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
+import { LATEST_HUB_VERSION, isHubUpdateAvailable } from '@/lib/hubVersion';
 
 type Video = {
   id: string;
@@ -769,7 +770,7 @@ export default function ScreenDetailPage() {
               </span>
             ) : null}
 
-            {/* Versión instalada en el Hub */}
+            {/* Versión instalada en el Hub + Indicador de actualización disponible */}
             {screen.hubVersion && (
               <span
                 className="text-xs px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-300 border border-sky-500/25 font-mono font-semibold flex items-center gap-1"
@@ -777,6 +778,17 @@ export default function ScreenDetailPage() {
               >
                 Hub v{screen.hubVersion}
               </span>
+            )}
+            {isHubUpdateAvailable(screen.hubVersion, LATEST_HUB_VERSION, Boolean(screen.lastSeen)) && (
+              <button
+                type="button"
+                onClick={() => setIsUpdateModalOpen(true)}
+                className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 font-mono font-semibold flex items-center gap-1.5 cursor-pointer transition-colors animate-pulse"
+                title={`Nueva versión disponible: v${LATEST_HUB_VERSION}. Clic para actualizar este Hub.`}
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>↑ v{LATEST_HUB_VERSION} disponible</span>
+              </button>
             )}
 
             {/* Consola Hardware (Solo visible para Super Admin) */}

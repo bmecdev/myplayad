@@ -57,13 +57,16 @@ function syncAll(versions) {
   portalPkg.version = versions.portal.version;
   writeJson('portal/package.json', portalPkg);
 
-  // 2. screen/version.json
+  // 2. screen/version.json + portal/src/lib/hubLatestVersion.json
   const { commit, branch } = gitMeta();
   writeJson('screen/version.json', {
     version: versions.hub.version,
     commit,
     commitDate: todayIso(),
     branch,
+  });
+  writeJson('portal/src/lib/hubLatestVersion.json', {
+    version: versions.hub.version,
   });
 
   // 3. server/package.json
@@ -99,6 +102,11 @@ function checkSync() {
   const hubVer = readJson('screen/version.json');
   if (hubVer.version !== versions.hub.version) {
     errors.push(`screen/version.json (${hubVer.version}) != VERSIONS.json (${versions.hub.version})`);
+  }
+
+  const portalHubVer = readJson('portal/src/lib/hubLatestVersion.json');
+  if (portalHubVer.version !== versions.hub.version) {
+    errors.push(`portal/src/lib/hubLatestVersion.json (${portalHubVer.version}) != VERSIONS.json (${versions.hub.version})`);
   }
 
   const serverPkg = readJson('server/package.json');
