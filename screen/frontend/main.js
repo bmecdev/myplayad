@@ -527,11 +527,13 @@ async function checkSchedule() {
         if (!res.ok) throw new Error(`Portal respondió status ${res.status}`);
         const data = await res.json();
 
-        // Si la pantalla se encuentra en horario de reposo programado (Auto Power Off)
-        if (data.scheduledPowerOff || (data.power && data.power.autoPowerEnabled && data.power.shouldBeOn === false)) {
+        // Respetar tanto el apagado manual del Portal (displayState === 'OFF') como el horario programado
+        const portalDisplayOff =
+            String(data.displayState || (data.power && data.power.displayState) || '').toUpperCase() === 'OFF';
+        if (portalDisplayOff || data.scheduledPowerOff || (data.power && data.power.autoPowerEnabled && data.power.shouldBeOn === false)) {
             setScreenSleepMode(true);
             return;
-        } else if (data.power && data.power.shouldBeOn === true) {
+        } else if (!portalDisplayOff && data.power && data.power.shouldBeOn === true) {
             setScreenSleepMode(false);
         }
 
