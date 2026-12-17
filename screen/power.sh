@@ -3,6 +3,29 @@
 
 ACTION="$1"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WAKE_PID_FILE="/tmp/myplayad-power-wake.pid"
+
+# Asegurar entorno Wayland para que wlr-randr funcione incluso cuando lo invoca server.js en segundo plano
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+fi
+if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -d "${XDG_RUNTIME_DIR}" ]; then
+    DETECTED_WL=$(ls "${XDG_RUNTIME_DIR}"/wayland-* 2>/dev/null | grep -v '\.lock$' | head -n 1 || true)
+    if [ -n "$DETECTED_WL" ]; then
+        export WAYLAND_DISPLAY="$(basename "$DETECTED_WL")"
+    fi
+fi
+
+cancel_pending_wake() {
+    if [ -f "$WAKE_PID_FILE" ]; then
+        local OLD_PID
+        OLD_PID=$(cat "$WAKE_PID_FILE" 2>/dev/null || true)
+        if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
+            kill "$OLD_PID" 2>/dev/null || true
+        fi
+        rm -f "$WAKE_PID_FILE" 2>/dev/null || true
+    fi
+}
 
 echo "[POWER] $(date '+%Y-%m-%d %H:%M:%S') - Ejecutando comando de energia: $ACTION"
 
@@ -137,6 +160,7 @@ send_cec_switch_pulse() {
 
 if [ "$ACTION" = "off" ] || [ "$ACTION" = "standby" ] || [ "$ACTION" = "POWER_OFF" ]; then
     echo "[POWER] Apagando pantalla / TV..."
+    cancel_pending_wake
 
     # 1. Comando HDMI-CEC: poner televisor en Standby
     if command -v cec-ctl >/dev/null 2>&1; then
@@ -218,6 +242,7 @@ elif [ "$ACTION" = "on" ] || [ "$ACTION" = "wake" ] || [ "$ACTION" = "POWER_ON" 
 
         # Refuerzos escalonados a +3s, +6s y +10s en segundo plano (FDs cerrados para no bloquear Node.js)
         # Necesario para Smart TVs (Samsung, LG, Android/Google TV, TCL, Hisense) que tardan en despertar su selector HDMI.
+        cancel_pending_wake
         (
             sleep 3
             send_cec_switch_pulse 0
@@ -225,7 +250,9 @@ elif [ "$ACTION" = "on" ] || [ "$ACTION" = "wake" ] || [ "$ACTION" = "POWER_ON" 
             send_cec_switch_pulse 1
             sleep 4
             send_cec_switch_pulse 0
+            rm -f "$WAKE_PID_FILE" 2>/dev/null || true
         ) </dev/null >/dev/null 2>&1 &
+        echo "$!" > "$WAKE_PID_FILE" 2>/dev/null || true
     fi
 
     echo "[POWER] Pantalla encendida exitosamente."

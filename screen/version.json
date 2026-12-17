@@ -1,6 +1,6 @@
 {
-  "version": "1.4.4",
-  "commit": "f2661ec",
+  "version": "1.4.5",
+  "commit": "7270094",
   "commitDate": "2026-12-17",
-  "branch": "fix/screens-card-responsive-layout"
+  "branch": "feat/block-poweroff-when-schedule-active"
 }

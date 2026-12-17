@@ -297,8 +297,9 @@ export default function ScreenDetailPage() {
     }
   };
 
-  const handleSavePowerSchedule = async (e?: React.FormEvent) => {
+  const handleSavePowerSchedule = async (e?: React.FormEvent, overrideAutoPower?: boolean) => {
     if (e) e.preventDefault();
+    const effectiveAutoPower = typeof overrideAutoPower === 'boolean' ? overrideAutoPower : autoPowerEnabled;
     setSavingPowerSchedule(true);
     setPowerScheduleSuccess(false);
     try {
@@ -306,7 +307,7 @@ export default function ScreenDetailPage() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          autoPowerEnabled,
+          autoPowerEnabled: effectiveAutoPower,
           powerOnTime,
           powerOffTime,
         }),
@@ -436,6 +437,15 @@ export default function ScreenDetailPage() {
     if (!screen) return;
     const isCurrentlyOff = screen.displayState === 'OFF';
     const action = isCurrentlyOff ? 'POWER_ON' : 'POWER_OFF';
+
+    if (!isCurrentlyOff && autoPowerEnabled) {
+      const range = powerOnTime && powerOffTime ? ` (${powerOnTime} - ${powerOffTime})` : '';
+      alert(
+        `No se puede apagar la pantalla "${screen.name}" porque tiene activo el control de horario de encendido automático${range}.\n\nDesactiva primero el switch de Control Automático Diario más abajo para poder apagarla manualmente.`
+      );
+      return;
+    }
+
     const promptMsg = isCurrentlyOff
       ? `¿Deseas encender el Hub "${screen.name}" (reactivar señal HDMI y encender TV por HDMI-CEC)?`
       : `¿Deseas apagar / poner en reposo el Hub "${screen.name}" (apagar señal HDMI y TV)?`;
@@ -927,6 +937,8 @@ export default function ScreenDetailPage() {
               title={
                 screen.displayState === 'OFF'
                   ? 'Hub en Reposo / Apagada. Clic para Encender TV'
+                  : autoPowerEnabled
+                  ? `Horario automático activo (${powerOnTime} - ${powerOffTime}). Desactívalo primero para apagar manualmente.`
                   : 'Hub Encendido. Clic para Apagar TV (Standby HDMI-CEC)'
               }
             >
@@ -1089,14 +1101,19 @@ export default function ScreenDetailPage() {
                 <div>
                   <p className="font-semibold text-sm text-slate-200">Control Automático Diario (HDMI-CEC)</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Enciende y apagal Hub automáticamente todos los días según el horario fijado.
+                    Enciende y apaga el Hub automáticamente todos los días según el horario fijado.
                   </p>
                 </div>
                 <label className="relative inline-flex items-center cursor-pointer shrink-0">
                   <input
                     type="checkbox"
                     checked={autoPowerEnabled}
-                    onChange={(e) => setAutoPowerEnabled(e.target.checked)}
+                    disabled={savingPowerSchedule}
+                    onChange={(e) => {
+                      const nextVal = e.target.checked;
+                      setAutoPowerEnabled(nextVal);
+                      handleSavePowerSchedule(undefined, nextVal);
+                    }}
                     className="sr-only peer"
                   />
                   <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
