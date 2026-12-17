@@ -381,9 +381,9 @@ After=local-fs.target
 Before=myplayad-kiosk.service
 
 [Service]
-Type=oneshot
-ExecStart=/usr/bin/fbi -d /dev/fb0 --noverbose -a $LOGO_PATH
-StandardInput=tty
+Type=simple
+ExecStart=/usr/bin/fbi -T 1 -d /dev/fb0 --noverbose -a -t 8 --once $LOGO_PATH
+StandardInput=null
 StandardOutput=null
 StandardError=null
 

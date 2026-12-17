@@ -78,4 +78,15 @@ if [ -f "/etc/systemd/system/myplayad-cec-boot.service" ]; then
     fi
 fi
 
+# 5. Asegurar que myplayad-splash.service NO bloquee a myplayad-kiosk.service (Type=simple + auto-salida -t 8 --once)
+if [ -f "/etc/systemd/system/myplayad-splash.service" ]; then
+    sed -i 's/^Type=oneshot$/Type=simple/' /etc/systemd/system/myplayad-splash.service
+    sed -i 's/^StandardInput=tty$/StandardInput=null/' /etc/systemd/system/myplayad-splash.service
+    if grep -q "/usr/bin/fbi" /etc/systemd/system/myplayad-splash.service && ! grep -q -- "--once" /etc/systemd/system/myplayad-splash.service; then
+        sed -i 's|/usr/bin/fbi -d /dev/fb0 --noverbose -a|/usr/bin/fbi -T 1 -d /dev/fb0 --noverbose -a -t 8 --once|' /etc/systemd/system/myplayad-splash.service
+    fi
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    echo "[SILENT-BOOT] ✓ myplayad-splash.service convertido a Type=simple no bloqueante."
+fi
+
 echo "[SILENT-BOOT] Configuración de arranque silencioso y CEC MyPlayAd completada."
