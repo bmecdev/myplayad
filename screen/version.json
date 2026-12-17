@@ -1,6 +1,6 @@
 {
-  "version": "1.4.7",
-  "commit": "5a73d1e",
+  "version": "1.4.8",
+  "commit": "3083a4c",
   "commitDate": "2026-12-17",
-  "branch": "fix/hub-wipe-tty-issue-banner"
+  "branch": "fix/splash-service-nonblocking"
 }
