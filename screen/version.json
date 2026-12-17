@@ -1,6 +1,6 @@
 {
   "version": "1.4.4",
-  "commit": "ded2b9f",
+  "commit": "5859ff1",
   "commitDate": "2026-12-17",
-  "branch": "fix/hub-version-badge-rotation"
+  "branch": "feat/hub-update-indicator"
 }

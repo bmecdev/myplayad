@@ -7,6 +7,7 @@ import mqtt from 'mqtt';
 import UpdateModal from '@/components/UpdateModal';
 import ScreenGroupsSection from '@/components/ScreenGroupsSection';
 import { calculateProratedPrice, getEffectiveAnnualPrice, formatCurrency, getHardwareLabel, getHardwareShortPrefix, getHardwarePrefixClasses } from '@/lib/billing';
+import { LATEST_HUB_VERSION, isHubUpdateAvailable } from '@/lib/hubVersion';
 
 type PlanSummary = {
   id: string;
@@ -459,17 +460,37 @@ export default function ScreensPage() {
             </button>
           </div>
 
-          <button
-            onClick={() => {
-              setUpdateModalScreenId(null);
-              setIsUpdateModalOpen(true);
-            }}
-            className="glass hover:bg-white/10 text-white px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all font-medium border border-white/10 shadow-[0_0_15px_rgba(16,185,129,0.15)] cursor-pointer text-sm"
-            title="Actualizar o programar software en los Hubs"
-          >
-            <RefreshCw className="w-4 h-4 text-emerald-400" />
-            <span>Actualizaciones OTA</span>
-          </button>
+          {(() => {
+            const outdatedCount = screens.filter(s =>
+              isHubUpdateAvailable(s.hubVersion, LATEST_HUB_VERSION, Boolean(mqttStatuses[s.id]))
+            ).length;
+            return (
+              <button
+                onClick={() => {
+                  setUpdateModalScreenId(null);
+                  setIsUpdateModalOpen(true);
+                }}
+                className={`glass hover:bg-white/10 text-white px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all font-medium border cursor-pointer text-sm ${
+                  outdatedCount > 0
+                    ? 'border-amber-500/45 shadow-[0_0_18px_rgba(245,158,11,0.2)]'
+                    : 'border-white/10 shadow-[0_0_15px_rgba(16,185,129,0.15)]'
+                }`}
+                title={
+                  outdatedCount > 0
+                    ? `${outdatedCount} Hub(s) con actualización disponible a v${LATEST_HUB_VERSION}`
+                    : `Actualizar o programar software en los Hubs (última versión: v${LATEST_HUB_VERSION})`
+                }
+              >
+                <RefreshCw className={`w-4 h-4 ${outdatedCount > 0 ? 'text-amber-400' : 'text-emerald-400'}`} />
+                <span>Actualizaciones OTA</span>
+                {outdatedCount > 0 && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded-full animate-pulse">
+                    {outdatedCount} · v{LATEST_HUB_VERSION}
+                  </span>
+                )}
+              </button>
+            );
+          })()}
 
           {/* Solo el Super Administrador puede crear nuevos Hubs */}
           {isSuperAdmin && (
@@ -565,6 +586,21 @@ export default function ScreensPage() {
                           >
                             v{screen.hubVersion}
                           </span>
+                        )}
+                        {isHubUpdateAvailable(screen.hubVersion, LATEST_HUB_VERSION, Boolean(mqttStatuses[screen.id])) && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setUpdateModalScreenId(screen.id);
+                              setIsUpdateModalOpen(true);
+                            }}
+                            className="text-[10px] font-mono bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded font-bold cursor-pointer transition-colors"
+                            title={`Actualización disponible: v${LATEST_HUB_VERSION}. Clic para actualizar este Hub.`}
+                          >
+                            ↑ v{LATEST_HUB_VERSION} disponible
+                          </button>
                         )}
                         {screen.displayState === 'OFF' ? (
                           <span className="text-[10px] bg-amber-500/15 text-amber-400 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
