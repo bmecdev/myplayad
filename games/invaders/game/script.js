@@ -1,5 +1,6 @@
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d');
+const RENDER_SCALE = (canvas && canvas.width >= 400) ? 2 : 1;
 const scoreElement = document.getElementById('score');
 const highScoreElement = document.getElementById('high-score');
 const playerNickElement = document.getElementById('player-nick');
@@ -1336,6 +1337,7 @@ function handleControllerDisconnect(playerId, force = false) {
             disconnectedPlayer.lives = 0;
             disconnectedPlayer.disconnected = true;
             disconnectedPlayer.input.x = 0;
+            disconnectedPlayer.input.firing = false;
             disconnectedPlayer.input.fireRequested = false;
             updateHud();
         }
@@ -1508,10 +1510,23 @@ function handleJoystickInput(playerId, input) {
     if (!targetPlayer || !targetPlayer.alive) return;
 
     if (typeof input.x === 'number') {
-        targetPlayer.input.x = input.x;
+        targetPlayer.input.x = Math.max(-1, Math.min(1, input.x));
     }
 
-    if (input.fire) {
+    if (typeof input.v === 'number') {
+        targetPlayer.input.sliderSpeed = Math.max(0, Math.min(1, input.v));
+    }
+
+    if (typeof input.sv === 'number') {
+        targetPlayer.input.sliderSwipe = Math.max(-1, Math.min(1, input.sv));
+    }
+
+    if (typeof input.fire === 'boolean') {
+        targetPlayer.input.firing = input.fire;
+        if (input.fire) {
+            targetPlayer.input.fireRequested = true;
+        }
+    } else if (input.fire) {
         targetPlayer.input.fireRequested = true;
     }
 }
@@ -1545,9 +1560,11 @@ function createPlayerEntity(rosterEntry, index, total) {
         x: Math.max(6, Math.min(CANVAS_WIDTH - PLAYER_WIDTH - 6, startX)),
         y: PLAYER_Y,
         vx: 0,
+        roll: 0,
+        targetRoll: 0,
         width: PLAYER_WIDTH,
         height: PLAYER_HEIGHT,
-        speed: 120,
+        speed: 175,
         lives: 3,
         score: 0,
         alive: true,
@@ -1555,6 +1572,9 @@ function createPlayerEntity(rosterEntry, index, total) {
         fireCooldown: 0,
         input: {
             x: 0,
+            sliderSpeed: 0,
+            sliderSwipe: 0,
+            firing: false,
             fireRequested: false
         }
     };
@@ -1848,6 +1868,9 @@ function saveHighscore() {
 function handlePlayersInput(dt) {
     if (!GameState.players || GameState.players.length === 0) return;
 
+    const minX = 6;
+    const maxX = CANVAS_WIDTH - PLAYER_WIDTH - 6;
+
     for (const p of GameState.players) {
         if (!p.alive) continue;
 
@@ -1855,23 +1878,65 @@ function handlePlayersInput(dt) {
             p.invulnerableTimer = Math.max(0, p.invulnerableTimer - dt);
         }
 
-        if (Math.abs(p.input.x) > 0.1) {
-            p.vx = Math.sign(p.input.x) * p.speed;
-            p.x += p.vx * dt;
+        // Movimiento analógico proporcional fluido estilo CyberCanyon (+20% base + proporcional a velocidad del slider)
+        const rawInput = Math.max(-1, Math.min(1, Number(p.input.x) || 0));
+        const deadZone = 0.04;
+        let scaledInput = 0;
+        if (Math.abs(rawInput) > deadZone) {
+            const norm = (Math.abs(rawInput) - deadZone) / (1 - deadZone);
+            scaledInput = Math.sign(rawInput) * norm;
+        }
+
+        const sliderSpeed = Math.max(0, Math.min(1, Number(p.input.sliderSpeed) || 0));
+        const sliderSwipe = Math.max(-1, Math.min(1, Number(p.input.sliderSwipe) || 0));
+        const boostFactor = 1 + sliderSpeed * 0.70; // Hasta +70% extra proporcional a la velocidad del slider
+        const maxBoostedSpeed = p.speed * 1.75;
+
+        let targetVx = 0;
+        if (Math.abs(sliderSwipe) > 0.18 && scaledInput !== 0 && Math.sign(sliderSwipe) !== Math.sign(scaledInput)) {
+            // Cambio rápido de dirección en el slider: responde de inmediato proporcional a la velocidad del gesto
+            targetVx = sliderSwipe * p.speed * (1 + sliderSpeed * 0.55);
         } else {
+            targetVx = (scaledInput + sliderSwipe * 0.45) * p.speed * boostFactor;
+        }
+        targetVx = Math.max(-maxBoostedSpeed, Math.min(maxBoostedSpeed, targetVx));
+
+        // Decaimiento suave de la inercia de velocidad del slider cuando el dedo se detiene
+        const swipeDecay = Math.exp(-7.5 * dt);
+        p.input.sliderSpeed = sliderSpeed * swipeDecay;
+        p.input.sliderSwipe = sliderSwipe * swipeDecay;
+        if (p.input.sliderSpeed < 0.01) p.input.sliderSpeed = 0;
+        if (Math.abs(p.input.sliderSwipe) < 0.01) p.input.sliderSwipe = 0;
+
+        const responseRate = Math.abs(targetVx) > 0.5 ? 22 : 14;
+        const blend = 1 - Math.exp(-responseRate * dt);
+        p.vx += (targetVx - p.vx) * blend;
+        if (Math.abs(p.vx) < 0.35 && Math.abs(targetVx) < 0.35) {
             p.vx = 0;
         }
 
-        p.x = Math.max(6, Math.min(CANVAS_WIDTH - p.width - 6, p.x));
+        p.x += p.vx * dt;
+
+        if (p.x <= minX) {
+            p.x = minX;
+            if (p.vx < 0) p.vx = 0;
+        } else if (p.x >= maxX) {
+            p.x = maxX;
+            if (p.vx > 0) p.vx = 0;
+        }
+
+        // Alabeo reactivo suave (banking estilo CyberCanyon)
+        p.targetRoll = Math.max(-0.18, Math.min(0.18, (p.vx / p.speed) * 0.14));
+        p.roll = (p.roll || 0) + (p.targetRoll - (p.roll || 0)) * (1 - Math.exp(-12 * dt));
 
         if (p.fireCooldown > 0) {
             p.fireCooldown -= dt;
         }
 
-        if (p.input.fireRequested && p.fireCooldown <= 0) {
+        if ((p.input.fireRequested || p.input.firing) && p.fireCooldown <= 0) {
             audio.playLaser();
             GameState.bullets.push({
-                x: Math.round(p.x + p.width / 2) - 1,
+                x: p.x + p.width / 2 - 1,
                 y: p.y - 6,
                 width: 2,
                 height: 6,
@@ -2499,54 +2564,82 @@ function drawPlayers() {
     for (const p of GameState.players) {
         if (!p || !p.alive) continue;
         const pal = p.palette || PLAYER_PALETTE[p.slot] || PLAYER_PALETTE[0];
-        const px = Math.round(p.x);
-        const py = Math.round(p.y);
+        const px = p.x;
+        const py = p.y;
+        const speedRatio = Math.min(1, Math.abs(p.vx || 0) / (p.speed || 145));
+        const moveDir = Math.sign(p.vx || 0);
 
-        // 1. Llamas de propulsión de plasma
+        // Estela de propulsión sutil al desplazarse con rapidez (sin shadowBlur)
+        if (speedRatio > 0.2) {
+            ctx.save();
+            ctx.fillStyle = pal.color;
+            ctx.globalAlpha = 0.16 * speedRatio;
+            ctx.fillRect(px - moveDir * (2.5 + speedRatio * 2.5) + 2, py + 4, 14, 3);
+            ctx.globalAlpha = 0.08 * speedRatio;
+            ctx.fillRect(px - moveDir * (5 + speedRatio * 4) + 3, py + 5, 12, 2);
+            ctx.restore();
+        }
+
+        // Renderizado sub-píxel fluido con inclinación lateral (alabeo estilo CyberCanyon)
+        ctx.save();
+        const cx = px + p.width / 2;
+        const cy = py + 4;
+        ctx.translate(cx, cy);
+        if (p.roll) {
+            ctx.rotate(p.roll);
+        }
+        const ox = -p.width / 2;
+        const oy = -4;
+
+        // 1. Llamas de propulsión de plasma (más intensas al maniobrar)
         const flameColor = flameFlicker === 0 ? pal.light : flameFlicker === 1 ? '#ffb703' : '#ff4d6d';
+        const leftBoost = (moveDir > 0 ? speedRatio * 1.4 : 0);
+        const rightBoost = (moveDir < 0 ? speedRatio * 1.4 : 0);
         ctx.fillStyle = flameColor;
-        ctx.fillRect(px + 4, py + 8, 2, 1 + (flameFlicker % 2));
-        ctx.fillRect(px + 12, py + 8, 2, 1 + (flameFlicker % 2));
+        ctx.fillRect(ox + 4, oy + 8, 2, 1 + (flameFlicker % 2) + leftBoost);
+        ctx.fillRect(ox + 12, oy + 8, 2, 1 + (flameFlicker % 2) + rightBoost);
 
         // 2. Cañón railgun y condensador láser
         ctx.fillStyle = pal.color;
-        ctx.fillRect(px + 8, py - 5, 2, 1);
+        ctx.fillRect(ox + 8, oy - 5, 2, 1);
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(px + 8, py - 4, 2, 4);
+        ctx.fillRect(ox + 8, oy - 4, 2, 4);
         ctx.fillStyle = pal.light;
-        ctx.fillRect(px + 7, py - 2, 1, 2);
-        ctx.fillRect(px + 10, py - 2, 1, 2);
+        ctx.fillRect(ox + 7, oy - 2, 1, 2);
+        ctx.fillRect(ox + 10, oy - 2, 1, 2);
 
         // 3. Torreta central y cúpula
         ctx.fillStyle = pal.color;
-        ctx.fillRect(px + 6, py, 6, 2);
+        ctx.fillRect(ox + 6, oy, 6, 2);
         ctx.fillStyle = '#eafff2';
-        ctx.fillRect(px + 7, py, 4, 1);
+        ctx.fillRect(ox + 7, oy, 4, 1);
 
         // 4. Cubierta superior y visor sensor
         ctx.fillStyle = pal.dark;
-        ctx.fillRect(px + 3, py + 2, 12, 2);
+        ctx.fillRect(ox + 3, oy + 2, 12, 2);
         ctx.fillStyle = pal.light;
-        ctx.fillRect(px + 6, py + 2, 6, 1);
+        ctx.fillRect(ox + 6, oy + 2, 6, 1);
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(px + 8, py + 2, 2, 1);
+        ctx.fillRect(ox + 8, oy + 2, 2, 1);
 
         // 5. Chasis blindado arcade
         ctx.fillStyle = pal.color;
-        ctx.fillRect(px + 2, py + 4, 14, 2);
+        ctx.fillRect(ox + 2, oy + 4, 14, 2);
         ctx.fillStyle = pal.light;
-        ctx.fillRect(px + 2, py + 4, 14, 1);
+        ctx.fillRect(ox + 2, oy + 4, 14, 1);
 
         // 6. Orugas del tanque con dientes metálicos
         ctx.fillStyle = pal.bg;
-        ctx.fillRect(px, py + 6, 18, 2);
+        ctx.fillRect(ox, oy + 6, 18, 2);
         ctx.fillStyle = pal.color;
         for (let tx = 0; tx < 18; tx += 3) {
-            ctx.fillRect(px + tx, py + 6, 2, 1);
+            ctx.fillRect(ox + tx, oy + 6, 2, 1);
         }
         ctx.fillStyle = pal.dark;
-        ctx.fillRect(px, py + 4, 2, 3);
-        ctx.fillRect(px + 16, py + 4, 2, 3);
+        ctx.fillRect(ox, oy + 4, 2, 3);
+        ctx.fillRect(ox + 16, oy + 4, 2, 3);
+
+        ctx.restore();
 
         // 7. Etiqueta P1..P4 bajo la línea de defensa
         if (showTags) {
@@ -2664,6 +2757,8 @@ function drawExplosions() {
 }
 
 function draw() {
+    ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
+    ctx.imageSmoothingEnabled = false;
     drawBackground();
     drawShields();
     drawUfo();
@@ -2740,8 +2835,8 @@ function updateDemoAI(dt) {
 
     if (targetX !== null) {
         const diff = targetX - pCenter;
-        if (Math.abs(diff) > 3) {
-            p.input.x = Math.sign(diff);
+        if (Math.abs(diff) > 2) {
+            p.input.x = Math.max(-1, Math.min(1, diff / 18));
         } else {
             p.input.x = 0;
         }
@@ -2888,8 +2983,17 @@ function startGame() {
     GameState.lastTime = performance.now();
     GameState.players.forEach(p => {
         p.input.x = 0;
+        p.input.sliderSpeed = 0;
+        p.input.sliderSwipe = 0;
+        p.input.firing = false;
         p.input.fireRequested = false;
+        p.vx = 0;
+        p.roll = 0;
+        p.targetRoll = 0;
     });
+    localKeys.left = false;
+    localKeys.right = false;
+    localKeys.fire = false;
     GameState.fireRequested = false;
     if (gameOverOverlay) gameOverOverlay.classList.add('hidden');
     if (waitingOverlay) waitingOverlay.classList.add('hidden');
@@ -2907,6 +3011,15 @@ function startLocalSinglePlayer() {
         resetGame([{ playerId: 'local-0', slot: 0, nickname: 'COMMANDER', color: PLAYER_PALETTE[0].color }]);
         startGame();
     });
+}
+
+const localKeys = { left: false, right: false, fire: false };
+
+function syncLocalKeyboardInput() {
+    const p1 = GameState.players && GameState.players[0];
+    if (!p1 || !p1.alive) return;
+    p1.input.x = (localKeys.right ? 1 : 0) - (localKeys.left ? 1 : 0);
+    p1.input.firing = localKeys.fire;
 }
 
 window.addEventListener('keydown', (e) => {
@@ -2946,24 +3059,35 @@ window.addEventListener('keydown', (e) => {
     if (!p1 || !p1.alive) return;
 
     if (['arrowleft', 'a'].includes(key)) {
-        p1.input.x = -1;
+        localKeys.left = true;
+        syncLocalKeyboardInput();
     }
     if (['arrowright', 'd'].includes(key)) {
-        p1.input.x = 1;
+        localKeys.right = true;
+        syncLocalKeyboardInput();
     }
     if (key === ' ' || e.code === 'Space') {
+        e.preventDefault();
+        localKeys.fire = true;
         p1.input.fireRequested = true;
+        syncLocalKeyboardInput();
     }
 });
 
 window.addEventListener('keyup', (e) => {
-    if (GameState.adPlaying || GameState.isDemo || GameState.inLobby) return;
     const key = e.key.toLowerCase();
-    const p1 = GameState.players && GameState.players[0];
-    if (!p1) return;
-    if (['arrowleft', 'a', 'arrowright', 'd'].includes(key)) {
-        p1.input.x = 0;
-    }
+    if (['arrowleft', 'a'].includes(key)) localKeys.left = false;
+    if (['arrowright', 'd'].includes(key)) localKeys.right = false;
+    if (key === ' ' || e.code === 'Space') localKeys.fire = false;
+    if (GameState.adPlaying || GameState.isDemo || GameState.inLobby) return;
+    syncLocalKeyboardInput();
+});
+
+window.addEventListener('blur', () => {
+    localKeys.left = false;
+    localKeys.right = false;
+    localKeys.fire = false;
+    syncLocalKeyboardInput();
 });
 
 mainScreen.addEventListener('click', () => {
