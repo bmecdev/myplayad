@@ -1,6 +1,6 @@
 {
-  "version": "1.4.5",
-  "commit": "7270094",
+  "version": "1.4.11",
+  "commit": "add8aaf",
   "commitDate": "2026-12-17",
-  "branch": "feat/block-poweroff-when-schedule-active"
+  "branch": "fix/video-upload-signed-token"
 }

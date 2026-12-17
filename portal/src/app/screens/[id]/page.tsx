@@ -531,17 +531,40 @@ export default function ScreenDetailPage() {
       formData.append('title', title);
       formData.append('screenId', screenId);
 
-      const videoServerUrl = process.env.NODE_ENV === 'development' 
-        ? 'http://localhost:8090' 
-        : 'https://videos.myplayad.com';
+      // 1. Solicitar token HMAC efímero y URL del servidor de videos del entorno activo
+      const tokenRes = await fetch('/api/upload/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ screenId }),
+      });
+      const tokenData = await tokenRes.json().catch(() => ({}));
+      if (!tokenRes.ok) {
+        throw new Error(tokenData.error || 'No se pudo autorizar la subida de video.');
+      }
+
+      const videoServerUrl =
+        tokenData.uploadUrl ||
+        (process.env.NODE_ENV === 'development'
+          ? 'http://localhost:8090'
+          : 'https://videos.myplayad.com');
+
+      const uploadHeaders: Record<string, string> = {
+        'x-file-name': encodeURIComponent(file.name),
+      };
+      if (tokenData.token) {
+        uploadHeaders['x-upload-token'] = tokenData.token;
+      }
 
       const uploadRes = await fetch(`${videoServerUrl}/api/upload/${screenId}`, {
         method: 'POST',
-        headers: { 'x-file-name': encodeURIComponent(file.name) },
+        headers: uploadHeaders,
         body: file,
       });
 
-      if (!uploadRes.ok) throw new Error('Error subiendo al servidor de videos.');
+      if (!uploadRes.ok) {
+        const errBody = await uploadRes.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Error subiendo al servidor de videos.');
+      }
       const uploadData = await uploadRes.json();
       if (!uploadData.success) throw new Error(uploadData.error || 'Error en servidor de videos');
 

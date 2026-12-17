@@ -122,13 +122,14 @@ send_cec_switch_pulse() {
         local PHYS_HEX
         PHYS_HEX=$(phys_dot_to_hex "$PHYS_DOT")
 
-        # 1. Vía cec-ctl (nativo DRM/KMS en Raspberry Pi 5 — más confiable para Active Source)
+        # 1. Vía cec-ctl (nativo DRM/KMS en Raspberry Pi 5 — más confiable para Active Source y OSD Name)
         if command -v cec-ctl >/dev/null 2>&1; then
             cec-ctl -d "$DEV" --playback --osd-name "MyPlayAd" >/dev/null 2>&1 || true
             if [ "$INCLUDE_WAKE" = "1" ]; then
                 cec-ctl -d "$DEV" --to 0 --image-view-on >/dev/null 2>&1 || true
                 cec-ctl -d "$DEV" --to 0 --text-view-on >/dev/null 2>&1 || true
             fi
+            cec-ctl -d "$DEV" --to 0 --set-osd-name "MyPlayAd" >/dev/null 2>&1 || true
             cec-ctl -d "$DEV" --to 15 --active-source "phys-addr=${PHYS_DOT}" >/dev/null 2>&1 || true
             cec-ctl -d "$DEV" --to 15 --set-stream-path "phys-addr=${PHYS_DOT}" >/dev/null 2>&1 || true
         fi
@@ -138,7 +139,7 @@ send_cec_switch_pulse() {
         # Active Source (0x82) y Set Stream Path (0x86) DEBEN ser broadcast (1F:) con la dirección física real del EDID.
         if command -v cec-client >/dev/null 2>&1; then
             local TV_PORT="${PHYS_DOT%%.*}"
-            local CEC_ARGS=(-s -d 1)
+            local CEC_ARGS=(-o MyPlayAd -s -d 1)
             case "$TV_PORT" in
                 1|2|3|4) CEC_ARGS+=(-p "$TV_PORT") ;;
             esac
@@ -150,6 +151,7 @@ send_cec_switch_pulse() {
                     echo "tx 10:0D"
                     sleep 1.2
                 fi
+                echo "tx 10:47:4D:79:50:6C:61:79:41:64"
                 echo "as"
                 echo "tx 1F:82:${PHYS_HEX}"
                 echo "tx 1F:86:${PHYS_HEX}"
@@ -161,6 +163,7 @@ send_cec_switch_pulse() {
 if [ "$ACTION" = "off" ] || [ "$ACTION" = "standby" ] || [ "$ACTION" = "POWER_OFF" ]; then
     echo "[POWER] Apagando pantalla / TV..."
     cancel_pending_wake
+    rm -f /tmp/myplayad-power-on.ts 2>/dev/null || true
 
     # 1. Comando HDMI-CEC: poner televisor en Standby
     if command -v cec-ctl >/dev/null 2>&1; then
@@ -171,13 +174,13 @@ if [ "$ACTION" = "off" ] || [ "$ACTION" = "standby" ] || [ "$ACTION" = "POWER_OF
         (
             echo "standby 0"
             echo "tx 10:36"
-        ) | cec-client -s -d 1 2>/dev/null || true
+        ) | cec-client -o MyPlayAd -s -d 1 2>/dev/null || true
 
         if [ -e "/dev/cec1" ]; then
             (
                 echo "standby 0"
                 echo "tx 10:36"
-            ) | cec-client -s -d 1 /dev/cec1 2>/dev/null || true
+            ) | cec-client -o MyPlayAd -s -d 1 /dev/cec1 2>/dev/null || true
         fi
     fi
 
@@ -198,7 +201,31 @@ if [ "$ACTION" = "off" ] || [ "$ACTION" = "standby" ] || [ "$ACTION" = "POWER_OF
 elif [ "$ACTION" = "on" ] || [ "$ACTION" = "wake" ] || [ "$ACTION" = "POWER_ON" ]; then
     echo "[POWER] Encendiendo pantalla / TV..."
 
-    # 1. Reactivar salida HDMI en Wayland (labwc / wlr-randr)
+    # Helper: verificar si una salida HDMI ya está habilitada en DRM (evita parpadeos/re-sync al arrancar)
+    is_hdmi_enabled() {
+        local PORT_NUM="${1:-1}"
+        for ef in /sys/class/drm/card*-HDMI-A-"${PORT_NUM}"/enabled; do
+            [ -f "$ef" ] || continue
+            if grep -qi "^enabled$" "$ef" 2>/dev/null; then
+                return 0
+            fi
+        done
+        return 1
+    }
+
+    # Deduplicar llamadas consecutivas en <15s durante el boot si HDMI ya está activo
+    POWER_ON_TS_FILE="/tmp/myplayad-power-on.ts"
+    NOW_EPOCH=$(date +%s)
+    if is_hdmi_enabled 1 && [ -f "$POWER_ON_TS_FILE" ]; then
+        LAST_EPOCH=$(cat "$POWER_ON_TS_FILE" 2>/dev/null || echo 0)
+        if [ $((NOW_EPOCH - LAST_EPOCH)) -lt 15 ]; then
+            echo "[POWER] HDMI-A-1 ya encendido hace $((NOW_EPOCH - LAST_EPOCH))s; omitiendo re-encendido redundante."
+            exit 0
+        fi
+    fi
+    echo "$NOW_EPOCH" > "$POWER_ON_TS_FILE" 2>/dev/null || true
+
+    # 1. Reactivar salida HDMI en Wayland (labwc / wlr-randr) SOLO si estaba apagada (evita parpadeo negro en boot)
     if command -v wlr-randr >/dev/null 2>&1; then
         # Obtener rotacion desde config.txt si existe y normalizar para Wayland
         ROT_VAL="90"
@@ -225,8 +252,12 @@ elif [ "$ACTION" = "on" ] || [ "$ACTION" = "wake" ] || [ "$ACTION" = "POWER_ON" 
                 ;;
         esac
 
-        wlr-randr --output HDMI-A-1 --on --mode 1280x720 --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-1 --on --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-1 --on 2>/dev/null || true
-        wlr-randr --output HDMI-A-2 --on --mode 1280x720 --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-2 --on --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-2 --on 2>/dev/null || true
+        if ! is_hdmi_enabled 1; then
+            wlr-randr --output HDMI-A-1 --on --mode 1280x720 --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-1 --on --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-1 --on 2>/dev/null || true
+        fi
+        if is_hdmi_port_active 2 && ! is_hdmi_enabled 2; then
+            wlr-randr --output HDMI-A-2 --on --mode 1280x720 --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-2 --on --transform "$ROTATION" 2>/dev/null || wlr-randr --output HDMI-A-2 --on 2>/dev/null || true
+        fi
     fi
 
     # 2. Control de firmware de display en Raspberry Pi

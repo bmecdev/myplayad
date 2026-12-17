@@ -134,7 +134,7 @@ Wants=systemd-modules-load.service
 Type=oneshot
 User=root
 RemainAfterExit=yes
-ExecStart=/bin/bash -c "if [ -x '${POWER_SCRIPT_PATH}' ] || [ -f '${POWER_SCRIPT_PATH}' ]; then bash '${POWER_SCRIPT_PATH}' on || true; elif command -v cec-client >/dev/null 2>&1; then (echo 'on 0'; echo 'tx 10:04'; echo 'tx 10:0D'; sleep 1.5; echo 'as') | cec-client -s -d 1 2>/dev/null || true; fi"
+ExecStart=/bin/bash -c "if [ -x '${POWER_SCRIPT_PATH}' ] || [ -f '${POWER_SCRIPT_PATH}' ]; then bash '${POWER_SCRIPT_PATH}' on || true; elif command -v cec-client >/dev/null 2>&1; then (echo 'on 0'; echo 'tx 10:04'; echo 'tx 10:0D'; sleep 1.5; echo 'as') | cec-client -o MyPlayAd -s -d 1 2>/dev/null || true; fi"
 TimeoutSec=25
 
 [Install]

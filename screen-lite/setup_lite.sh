@@ -262,16 +262,26 @@ if [ ! -f "$CMDLINE_FILE" ] && [ -f "/boot/cmdline.txt" ]; then
 fi
 
 if [ -f "$CMDLINE_FILE" ]; then
-    # Desactivar cursor y logos de arranque si no están configurados
-    if ! grep -q "consoleblank=0" "$CMDLINE_FILE"; then
-        sed -i.bak 's/$/ consoleblank=0 logo.nologo vt.global_cursor_default=0 quiet/' "$CMDLINE_FILE"
-    fi
+    # Mover consola de tty1 -> tty3 y silenciar logs de kernel/systemd/logo RPi en HDMI
+    sed -i.bak 's/console=tty1\b/console=tty3/g' "$CMDLINE_FILE"
+    for FLAG in "consoleblank=0" "logo.nologo" "vt.global_cursor_default=0" "quiet" "loglevel=3" "rd.systemd.show_status=false" "systemd.show_status=false" "udev.log_level=3"; do
+        if ! grep -qE "(^|[[:space:]])${FLAG}([[:space:]]|$)" "$CMDLINE_FILE"; then
+            sed -i "s/$/ ${FLAG}/" "$CMDLINE_FILE"
+        fi
+    done
     # Añadir rotación a nivel de kernel si no existe
     if ! grep -q "video=HDMI" "$CMDLINE_FILE"; then
         sed -i 's/$/ video=HDMI-A-1:1920x1080@60,rotate=90/' "$CMDLINE_FILE"
     fi
-    echo "✓ Archivo $CMDLINE_FILE optimizado."
+    echo "✓ Archivo $CMDLINE_FILE optimizado (arranque 100% silencioso en HDMI)."
 fi
+
+# Deshabilitar getty@tty1 y vaciar banners /etc/issue y /etc/motd para no exponer login ni IP en HDMI
+systemctl disable getty@tty1.service >/dev/null 2>&1 || true
+systemctl mask getty@tty1.service >/dev/null 2>&1 || true
+truncate -s 0 /etc/issue /etc/motd 2>/dev/null || true
+rm -f /etc/issue.d/* 2>/dev/null || true
+[ -n "$TARGET_HOME" ] && touch "$TARGET_HOME/.hushlogin" 2>/dev/null || true
 
 # 7B. Asegurar Wi-Fi desbloqueado (rfkill + país regulatorio CO por defecto)
 if command -v rfkill >/dev/null 2>&1; then
@@ -371,9 +381,9 @@ After=local-fs.target
 Before=myplayad-kiosk.service
 
 [Service]
-Type=oneshot
-ExecStart=/usr/bin/fbi -d /dev/fb0 --noverbose -a $LOGO_PATH
-StandardInput=tty
+Type=simple
+ExecStart=/usr/bin/fbi -T 1 -d /dev/fb0 --noverbose -a -t 8 --once $LOGO_PATH
+StandardInput=null
 StandardOutput=null
 StandardError=null
 

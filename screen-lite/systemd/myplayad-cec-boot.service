@@ -5,7 +5,7 @@ DefaultDependencies=no
 
 [Service]
 Type=oneshot
-ExecStart=/bin/bash -c '(echo "tx 10:04"; sleep 0.5; echo "on 0"; sleep 0.5; echo "as") | cec-client -s -d 1 >/dev/null 2>&1 || true'
+ExecStart=/bin/bash -c '(echo "tx 10:04"; sleep 0.5; echo "on 0"; sleep 0.5; echo "tx 10:47:4D:79:50:6C:61:79:41:64"; echo "as") | cec-client -o MyPlayAd -s -d 1 >/dev/null 2>&1 || true'
 RemainAfterExit=yes
 
 [Install]

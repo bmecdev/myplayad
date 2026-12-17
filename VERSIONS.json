@@ -2,15 +2,15 @@
   "platform": "1.0.0",
   "updatedAt": "2026-12-17",
   "portal": {
-    "version": "1.5.3",
+    "version": "1.5.4",
     "source": "portal/package.json"
   },
   "hub": {
-    "version": "1.4.5",
+    "version": "1.4.11",
     "source": "screen/version.json"
   },
   "server": {
-    "version": "1.0.1",
+    "version": "1.0.2",
     "source": "server/package.json"
   },
   "games": {

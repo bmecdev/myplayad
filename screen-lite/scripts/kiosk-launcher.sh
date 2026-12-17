@@ -61,21 +61,24 @@ if [ -f "$SCREEN_DIR/power.sh" ]; then
     bash "$SCREEN_DIR/power.sh" on </dev/null >/dev/null 2>&1 &
 elif command -v cec-client >/dev/null 2>&1; then
     (
-        (echo "on 0"; echo "tx 10:04"; echo "tx 10:0D"; sleep 1.5; echo "as") | cec-client -s -d 1 >/dev/null 2>&1 || true
+        (echo "on 0"; echo "tx 10:04"; echo "tx 10:0D"; sleep 1.5; echo "as") | cec-client -o MyPlayAd -s -d 1 >/dev/null 2>&1 || true
         sleep 4
-        (echo "as") | cec-client -s -d 1 >/dev/null 2>&1 || true
+        (echo "as") | cec-client -o MyPlayAd -s -d 1 >/dev/null 2>&1 || true
     ) </dev/null >/dev/null 2>&1 &
 fi
 
-# 3. Comprobar e iniciar el servidor Node.js local si no está corriendo
-if ! pgrep -f "node.*server.js" >/dev/null 2>&1; then
-    (cd "$SCREEN_DIR" && setsid node server.js </dev/null >/tmp/screen-server.log 2>&1 &)
+# 3. Comprobar e iniciar el servidor Node.js local si no está corriendo (sin subshell race)
+if ! pgrep -f "[n]ode.*server.js" >/dev/null 2>&1; then
+    NODE_BIN=$(command -v node || echo "/usr/bin/node")
+    pushd "$SCREEN_DIR" >/dev/null 2>&1 || true
+    nohup "$NODE_BIN" "$SCREEN_DIR/server.js" </dev/null >/tmp/screen-server.log 2>&1 &
+    popd >/dev/null 2>&1 || true
 fi
 
-# Esperar a que el servidor responda
+# Esperar a que el servidor responda (hasta 15s en arranque en frío)
 RETRIES=0
-while [ $RETRIES -lt 15 ]; do
-    if curl -s -m 1 http://localhost:8090 >/dev/null 2>&1; then
+while [ $RETRIES -lt 30 ]; do
+    if curl -s -m 1 http://localhost:8090/api/config >/dev/null 2>&1; then
         break
     fi
     sleep 0.5
