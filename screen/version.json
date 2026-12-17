@@ -1,6 +1,6 @@
 {
-  "version": "1.4.8",
-  "commit": "3083a4c",
+  "version": "1.4.9",
+  "commit": "ffec9d2",
   "commitDate": "2026-12-17",
-  "branch": "fix/splash-service-nonblocking"
+  "branch": "fix/hub-cec-set-osd-name"
 }

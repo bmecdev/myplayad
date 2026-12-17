@@ -122,13 +122,14 @@ send_cec_switch_pulse() {
         local PHYS_HEX
         PHYS_HEX=$(phys_dot_to_hex "$PHYS_DOT")
 
-        # 1. Vía cec-ctl (nativo DRM/KMS en Raspberry Pi 5 — más confiable para Active Source)
+        # 1. Vía cec-ctl (nativo DRM/KMS en Raspberry Pi 5 — más confiable para Active Source y OSD Name)
         if command -v cec-ctl >/dev/null 2>&1; then
             cec-ctl -d "$DEV" --playback --osd-name "MyPlayAd" >/dev/null 2>&1 || true
             if [ "$INCLUDE_WAKE" = "1" ]; then
                 cec-ctl -d "$DEV" --to 0 --image-view-on >/dev/null 2>&1 || true
                 cec-ctl -d "$DEV" --to 0 --text-view-on >/dev/null 2>&1 || true
             fi
+            cec-ctl -d "$DEV" --to 0 --set-osd-name "MyPlayAd" >/dev/null 2>&1 || true
             cec-ctl -d "$DEV" --to 15 --active-source "phys-addr=${PHYS_DOT}" >/dev/null 2>&1 || true
             cec-ctl -d "$DEV" --to 15 --set-stream-path "phys-addr=${PHYS_DOT}" >/dev/null 2>&1 || true
         fi
@@ -150,6 +151,7 @@ send_cec_switch_pulse() {
                     echo "tx 10:0D"
                     sleep 1.2
                 fi
+                echo "tx 10:47:4D:79:50:6C:61:79:41:64"
                 echo "as"
                 echo "tx 1F:82:${PHYS_HEX}"
                 echo "tx 1F:86:${PHYS_HEX}"
