@@ -6,7 +6,7 @@
     "source": "portal/package.json"
   },
   "hub": {
-    "version": "1.4.8",
+    "version": "1.4.9",
     "source": "screen/version.json"
   },
   "server": {
