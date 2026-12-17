@@ -1,6 +1,6 @@
 {
-  "version": "1.4.11",
-  "commit": "add8aaf",
+  "version": "1.4.12",
+  "commit": "07875f8",
   "commitDate": "2026-12-17",
-  "branch": "fix/video-upload-signed-token"
+  "branch": "fix/hub-remove-video-scanlines"
 }
