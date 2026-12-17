@@ -1,6 +1,6 @@
 {
-  "version": "1.4.6",
-  "commit": "cfb9f51",
+  "version": "1.4.7",
+  "commit": "5a73d1e",
   "commitDate": "2026-12-17",
-  "branch": "feat/hub-silent-boot-and-cec-osd-name"
+  "branch": "fix/hub-wipe-tty-issue-banner"
 }
