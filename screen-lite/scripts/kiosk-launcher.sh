@@ -61,9 +61,9 @@ if [ -f "$SCREEN_DIR/power.sh" ]; then
     bash "$SCREEN_DIR/power.sh" on </dev/null >/dev/null 2>&1 &
 elif command -v cec-client >/dev/null 2>&1; then
     (
-        (echo "on 0"; echo "tx 10:04"; echo "tx 10:0D"; sleep 1.5; echo "as") | cec-client -s -d 1 >/dev/null 2>&1 || true
+        (echo "on 0"; echo "tx 10:04"; echo "tx 10:0D"; sleep 1.5; echo "as") | cec-client -o MyPlayAd -s -d 1 >/dev/null 2>&1 || true
         sleep 4
-        (echo "as") | cec-client -s -d 1 >/dev/null 2>&1 || true
+        (echo "as") | cec-client -o MyPlayAd -s -d 1 >/dev/null 2>&1 || true
     ) </dev/null >/dev/null 2>&1 &
 fi
 

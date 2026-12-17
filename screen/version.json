@@ -1,6 +1,6 @@
 {
-  "version": "1.4.5",
-  "commit": "7270094",
+  "version": "1.4.6",
+  "commit": "cfb9f51",
   "commitDate": "2026-12-17",
-  "branch": "feat/block-poweroff-when-schedule-active"
+  "branch": "feat/hub-silent-boot-and-cec-osd-name"
 }
