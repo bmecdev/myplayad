@@ -437,6 +437,15 @@ export default function ScreenDetailPage() {
     if (!screen) return;
     const isCurrentlyOff = screen.displayState === 'OFF';
     const action = isCurrentlyOff ? 'POWER_ON' : 'POWER_OFF';
+
+    if (!isCurrentlyOff && autoPowerEnabled) {
+      const range = powerOnTime && powerOffTime ? ` (${powerOnTime} - ${powerOffTime})` : '';
+      alert(
+        `No se puede apagar la pantalla "${screen.name}" porque tiene activo el control de horario de encendido automático${range}.\n\nDesactiva primero el switch de Control Automático Diario más abajo para poder apagarla manualmente.`
+      );
+      return;
+    }
+
     const promptMsg = isCurrentlyOff
       ? `¿Deseas encender el Hub "${screen.name}" (reactivar señal HDMI y encender TV por HDMI-CEC)?`
       : `¿Deseas apagar / poner en reposo el Hub "${screen.name}" (apagar señal HDMI y TV)?`;
@@ -928,6 +937,8 @@ export default function ScreenDetailPage() {
               title={
                 screen.displayState === 'OFF'
                   ? 'Hub en Reposo / Apagada. Clic para Encender TV'
+                  : autoPowerEnabled
+                  ? `Horario automático activo (${powerOnTime} - ${powerOffTime}). Desactívalo primero para apagar manualmente.`
                   : 'Hub Encendido. Clic para Apagar TV (Standby HDMI-CEC)'
               }
             >

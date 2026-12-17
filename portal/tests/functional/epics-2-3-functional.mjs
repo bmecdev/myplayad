@@ -206,7 +206,11 @@ async function main() {
 
     // --- HU-10 (SCRUM-16): Power, Identify y OTA Programado ---
     r = await c1('POST', `/api/screens/${s1Id}/power`, { action: 'POWER_OFF' });
-    record('TC-10.1', 'SCRUM-16', 'Happy Path', 'Control de energía individual POWER_OFF en Hub propio', r.status === 200, `HTTP ${r.status}`, r.ms);
+    record('TC-10.1a', 'SCRUM-16', 'Negative Path', 'POWER_OFF bloqueado con 409 mientras horario automático está activo', r.status === 409 && r.data?.code === 'AUTO_POWER_ACTIVE', `HTTP ${r.status}`, r.ms);
+
+    await c1('PUT', `/api/screens/${s1Id}`, { autoPowerEnabled: false });
+    r = await c1('POST', `/api/screens/${s1Id}/power`, { action: 'POWER_OFF' });
+    record('TC-10.1', 'SCRUM-16', 'Happy Path', 'Control de energía individual POWER_OFF en Hub propio (con horario desactivado)', r.status === 200, `HTTP ${r.status}`, r.ms);
 
     r = await c1('POST', `/api/screens/${s1Id}/power`, { action: 'INVALID_CMD' });
     record('TC-10.8', 'SCRUM-16', 'Negative Path', 'Acción de energía inválida retorna 400', r.status === 400, `HTTP ${r.status}`, r.ms);
