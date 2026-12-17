@@ -13,7 +13,7 @@ on:
 
 concurrency:
   group: staging-vps
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy-staging:
@@ -30,6 +30,8 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          timeout: 60s
+          command_timeout: 20m
           script: |
             mkdir -p /var/www/myplayad-staging
             mkdir -p /opt/myplayad-staging
@@ -67,6 +69,8 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          timeout: 60s
+          command_timeout: 20m
           script: |
             # 1. Configurar Nginx sites-available y habilitar con ln -sf a sites-enabled
             if [ -d /etc/nginx/sites-available ]; then
