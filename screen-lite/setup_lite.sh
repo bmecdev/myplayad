@@ -276,9 +276,11 @@ if [ -f "$CMDLINE_FILE" ]; then
     echo "✓ Archivo $CMDLINE_FILE optimizado (arranque 100% silencioso en HDMI)."
 fi
 
-# Deshabilitar getty@tty1 y silenciar banner MOTD para no mostrar consola de login antes de labwc
+# Deshabilitar getty@tty1 y vaciar banners /etc/issue y /etc/motd para no exponer login ni IP en HDMI
 systemctl disable getty@tty1.service >/dev/null 2>&1 || true
 systemctl mask getty@tty1.service >/dev/null 2>&1 || true
+truncate -s 0 /etc/issue /etc/motd 2>/dev/null || true
+rm -f /etc/issue.d/* 2>/dev/null || true
 [ -n "$TARGET_HOME" ] && touch "$TARGET_HOME/.hushlogin" 2>/dev/null || true
 
 # 7B. Asegurar Wi-Fi desbloqueado (rfkill + país regulatorio CO por defecto)

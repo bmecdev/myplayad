@@ -53,11 +53,15 @@ if [ "$WAS_RO" = "true" ]; then
     mount -o remount,ro "$BOOT_DIR" 2>/dev/null || true
 fi
 
-# 3. Silenciar getty@tty1 (evita flash del prompt de login antes de labwc) y crear .hushlogin
+# 3. Silenciar getty@tty1 (evita flash del prompt de login e IP antes de labwc), limpiar /etc/issue y crear .hushlogin
 if command -v systemctl >/dev/null 2>&1; then
     systemctl disable getty@tty1.service >/dev/null 2>&1 || true
     systemctl mask getty@tty1.service >/dev/null 2>&1 || true
 fi
+
+# Vaciar banners de login/IP/SO para evitar fuga de información física en pantalla
+truncate -s 0 /etc/issue /etc/motd 2>/dev/null || true
+rm -f /etc/issue.d/* 2>/dev/null || true
 
 for HOME_DIR in /home/*; do
     if [ -d "$HOME_DIR" ]; then
