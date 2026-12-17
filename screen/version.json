@@ -1,6 +1,6 @@
 {
   "version": "1.4.11",
-  "commit": "2911591",
+  "commit": "add8aaf",
   "commitDate": "2026-12-17",
-  "branch": "fix/hub-kiosk-node-boot-and-cec-osd"
+  "branch": "fix/video-upload-signed-token"
 }

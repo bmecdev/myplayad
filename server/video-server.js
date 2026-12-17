@@ -1,8 +1,35 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
+
+function verifySignedUploadToken(token, expectedScreenId, secret) {
+    if (!token || typeof token !== 'string' || !secret) return false;
+    // 1. Compatibilidad directa backend-to-backend (tiempo constante)
+    const tokenBuf = Buffer.from(token, 'utf8');
+    const secretBuf = Buffer.from(secret, 'utf8');
+    if (tokenBuf.length === secretBuf.length && crypto.timingSafeEqual(tokenBuf, secretBuf)) {
+        return true;
+    }
+    // 2. Token efímero HMAC-SHA256 firmado por el Portal: "<screenId>.<expMs>.<hmacHex>"
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    const [tokenScreenId, expStr, sigHex] = parts;
+    if (!tokenScreenId || tokenScreenId !== expectedScreenId) return false;
+    const expMs = Number(expStr);
+    if (!Number.isFinite(expMs) || Date.now() > expMs) return false;
+
+    const expectedSig = crypto
+        .createHmac('sha256', secret)
+        .update(`${tokenScreenId}.${expStr}`)
+        .digest('hex');
+    const sigBuf = Buffer.from(sigHex, 'utf8');
+    const expBuf = Buffer.from(expectedSig, 'utf8');
+    if (sigBuf.length !== expBuf.length) return false;
+    return crypto.timingSafeEqual(sigBuf, expBuf);
+}
 
 const VIDEOS_DIR = process.env.VIDEOS_DIR || '/videos';
 const PORT = process.env.VIDEO_PORT || 8090;
@@ -118,7 +145,7 @@ async function syncScreenVideos(screenId) {
 const server = http.createServer((req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'x-file-name, content-type, range');
+    res.setHeader('Access-Control-Allow-Headers', 'x-file-name, x-upload-token, content-type, range');
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') { res.writeHead(405); res.end(); return; }
 
@@ -127,14 +154,14 @@ const server = http.createServer((req, res) => {
 
     // POST /api/upload/:screenId  → recibe stream de video directamente (con límite de tamaño y extensión)
     if (req.method === 'POST' && parts[0] === 'api' && parts[1] === 'upload' && parts[2]) {
+        const screenId = parts[2];
         const expectedSecret = process.env.VIDEO_UPLOAD_SECRET;
-        if (expectedSecret && req.headers['x-upload-token'] !== expectedSecret) {
+        if (expectedSecret && !verifySignedUploadToken(req.headers['x-upload-token'], screenId, expectedSecret)) {
             res.writeHead(401, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: 'Token de carga no autorizado' }));
             return;
         }
 
-        const screenId = parts[2];
         if (screenId !== 'pool' && !GUID_RE.test(screenId)) {
             res.writeHead(400, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: 'screenId inválido' }));
