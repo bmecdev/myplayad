@@ -335,9 +335,9 @@ body, html {
     animation: blinker 1s infinite;
 }
 
-/* Pantalla LCD / CRT del Video */
+/* Pantalla del Video (sin filtro CRT/scanlines para máxima nitidez publicitaria) */
 .video-screen-frame {
-    background: radial-gradient(ellipse at 50% 0%, #0e1a13 0%, #060b08 100%);
+    background: #000;
     width: 440px;
     height: 400px;
     min-height: 400px;
@@ -351,36 +351,9 @@ body, html {
     justify-content: center;
 }
 
-.video-screen-frame::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: repeating-linear-gradient(
-        to bottom,
-        rgba(0,0,0,0) 0px,
-        rgba(0,0,0,0) 2px,
-        rgba(0,0,0,.12) 3px
-    );
-    pointer-events: none;
-    z-index: 6;
-}
-
 @keyframes flicker {
     0%,97%,100% { opacity: 1; }
     98% { opacity: .88; }
-}
-
-/* Scanlines */
-.scanlines {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%);
-    background-size: 100% 2px;
-    z-index: 5;
-    pointer-events: none;
 }
 
 /* Elemento Video */
