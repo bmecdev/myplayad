@@ -566,66 +566,31 @@ export default function ScreensPage() {
                 <div className={`absolute top-0 left-0 w-1 h-full ${online ? 'bg-gradient-to-b from-green-500 to-green-300' : 'bg-gradient-to-b from-red-500 to-red-300'}`}></div>
                 
                 <div>
-                  <div className="flex justify-between items-start mb-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
+                  {/* Fila 1: Badge de tipo + versión a la izquierda, acciones compactas a la derecha */}
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-md border font-bold uppercase tracking-wider shrink-0 ${getHardwarePrefixClasses(
+                          screen.hardwareType
+                        )}`}
+                      >
+                        {getHardwareShortPrefix(screen.hardwareType)}
+                      </span>
+                      {screen.hubVersion && (
                         <span
-                          className={`text-[10px] px-2 py-0.5 rounded-md border font-bold uppercase tracking-wider shrink-0 ${getHardwarePrefixClasses(
-                            screen.hardwareType
-                          )}`}
+                          className="text-[10px] font-mono bg-sky-500/10 text-sky-300 border border-sky-500/25 px-1.5 py-0.5 rounded font-semibold shrink-0"
+                          title={`Versión instalada en el Hub: v${screen.hubVersion}`}
                         >
-                          {getHardwareShortPrefix(screen.hardwareType)}
+                          v{screen.hubVersion}
                         </span>
-                        <h3 className="text-xl font-bold">
-                          {screen.name}
-                        </h3>
-                        {screen.hubVersion && (
-                          <span
-                            className="text-[10px] font-mono bg-sky-500/10 text-sky-300 border border-sky-500/25 px-1.5 py-0.5 rounded font-semibold"
-                            title={`Versión instalada en el Hub: v${screen.hubVersion}`}
-                          >
-                            v{screen.hubVersion}
-                          </span>
-                        )}
-                        {isHubUpdateAvailable(screen.hubVersion, LATEST_HUB_VERSION, Boolean(mqttStatuses[screen.id])) && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setUpdateModalScreenId(screen.id);
-                              setIsUpdateModalOpen(true);
-                            }}
-                            className="text-[10px] font-mono bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded font-bold cursor-pointer transition-colors"
-                            title={`Actualización disponible: v${LATEST_HUB_VERSION}. Clic para actualizar este Hub.`}
-                          >
-                            ↑ v{LATEST_HUB_VERSION} disponible
-                          </button>
-                        )}
-                        {screen.displayState === 'OFF' ? (
-                          <span className="text-[10px] bg-amber-500/15 text-amber-400 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
-                            En Reposo
-                          </span>
-                        ) : (
-                          <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.5 rounded font-medium">
-                            Display Activo
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-sm text-muted-foreground flex items-center gap-2 mt-1">
-                        <span className={`flex items-center gap-1 font-medium ${online ? 'text-green-500' : 'text-red-500'}`}>
-                          <span className={`w-2 h-2 rounded-full ${online ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)] animate-pulse' : 'bg-red-500'}`}></span>
-                          {online ? 'Online' : 'Offline'}
-                        </span>
-                        • {screen.location}
-                      </p>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-0.5 shrink-0">
                       {/* Botón de Control de Energía Individual */}
                       <button
                         onClick={() => handleTogglePower(screen)}
-                        className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                        className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                           screen.displayState === 'OFF'
                             ? 'text-amber-400 hover:text-amber-300 hover:bg-amber-500/15'
                             : 'text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/15'
@@ -636,56 +601,100 @@ export default function ScreensPage() {
                             : 'Hub Encendido. Clic para Apagar TV (Standby HDMI-CEC)'
                         }
                       >
-                        <Power className="w-5 h-5" />
+                        <Power className="w-4 h-4" />
                       </button>
 
                       <button 
                         onClick={() => handleIdentify(screen.id)}
-                        className="text-green-500/70 hover:text-green-500 transition-colors p-2 rounded-lg hover:bg-green-500/10"
+                        className="text-green-500/70 hover:text-green-500 transition-colors p-1.5 rounded-lg hover:bg-green-500/10 cursor-pointer"
                         title="Identificar Hub"
                       >
-                        <Lightbulb className="w-5 h-5" />
+                        <Lightbulb className="w-4 h-4" />
                       </button>
                       <button 
                         onClick={() => {
                           setUpdateModalScreenId(screen.id);
                           setIsUpdateModalOpen(true);
                         }}
-                        className="text-emerald-400/70 hover:text-emerald-400 transition-colors p-2 rounded-lg hover:bg-emerald-500/10"
+                        className="text-emerald-400/70 hover:text-emerald-400 transition-colors p-1.5 rounded-lg hover:bg-emerald-500/10 cursor-pointer"
                         title="Actualizar Software (OTA)"
                       >
-                        <RefreshCw className="w-5 h-5" />
+                        <RefreshCw className="w-4 h-4" />
                       </button>
                       <Link 
                         href={`/screens/${screen.id}`}
-                        className="text-primary/70 hover:text-primary transition-colors p-2 rounded-lg hover:bg-primary/10"
+                        className="text-primary/70 hover:text-primary transition-colors p-1.5 rounded-lg hover:bg-primary/10"
                         title="Administrar"
                       >
-                        <Settings className="w-5 h-5" />
+                        <Settings className="w-4 h-4" />
                       </Link>
 
                       <Link 
                         href={`/demo?screenId=${screen.id}`}
-                        className="text-cyan-400/80 hover:text-cyan-300 transition-colors p-2 rounded-lg hover:bg-cyan-500/10"
+                        className="text-cyan-400/80 hover:text-cyan-300 transition-colors p-1.5 rounded-lg hover:bg-cyan-500/10"
                         title="Lanzar como Kiosco Virtual en este PC"
                       >
-                        <Tv className="w-5 h-5" />
+                        <Tv className="w-4 h-4" />
                       </Link>
 
                       {/* Solo el Super Administrador puede eliminar Hubs */}
                       {isSuperAdmin && (
                         <button 
                           onClick={() => handleDelete(screen.id)}
-                          className="text-destructive/70 hover:text-destructive transition-colors p-2 rounded-lg hover:bg-destructive/10"
+                          className="text-destructive/70 hover:text-destructive transition-colors p-1.5 rounded-lg hover:bg-destructive/10 cursor-pointer"
                           title="Eliminar"
                         >
-                          <Trash2 className="w-5 h-5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       )}
                     </div>
                   </div>
 
-                  <p className="text-sm text-gray-400 mb-4 h-10 overflow-hidden line-clamp-2">{screen.description}</p>
+                  {/* Fila 2: Título a ancho completo */}
+                  <h3 className="text-lg font-bold leading-snug text-white mb-2 break-words">
+                    {screen.name}
+                  </h3>
+
+                  {/* Fila 3: Estado online/offline + Display + Alerta de actualización */}
+                  <div className="flex flex-wrap items-center gap-2 mb-2">
+                    <span className={`inline-flex items-center gap-1.5 text-xs font-medium shrink-0 ${online ? 'text-green-500' : 'text-red-500'}`}>
+                      <span className={`w-2 h-2 rounded-full ${online ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)] animate-pulse' : 'bg-red-500'}`}></span>
+                      {online ? 'Online' : 'Offline'}
+                    </span>
+                    {screen.displayState === 'OFF' ? (
+                      <span className="text-[10px] bg-amber-500/15 text-amber-400 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider shrink-0">
+                        En Reposo
+                      </span>
+                    ) : (
+                      <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.5 rounded font-medium shrink-0">
+                        Display Activo
+                      </span>
+                    )}
+                    {isHubUpdateAvailable(screen.hubVersion, LATEST_HUB_VERSION, Boolean(mqttStatuses[screen.id])) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setUpdateModalScreenId(screen.id);
+                          setIsUpdateModalOpen(true);
+                        }}
+                        className="text-[10px] font-mono bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded font-bold cursor-pointer transition-colors shrink-0"
+                        title={`Actualización disponible: v${LATEST_HUB_VERSION}. Clic para actualizar este Hub.`}
+                      >
+                        ↑ v{LATEST_HUB_VERSION} disponible
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Ubicación y descripción a ancho completo */}
+                  {screen.location && (
+                    <p className="text-xs text-muted-foreground mb-2 truncate" title={screen.location}>
+                      {screen.location}
+                    </p>
+                  )}
+
+                  <p className="text-sm text-gray-400 mb-4 min-h-[2.5rem] overflow-hidden line-clamp-2">{screen.description}</p>
                 </div>
 
                 <div className="space-y-2 pt-3 border-t border-white/5">
