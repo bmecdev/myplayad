@@ -57,6 +57,7 @@ post_update_hooks() {
         "$SCRIPT_DIR/update.sh" \
         "$SCRIPT_DIR/ota-prepare.sh" \
         "$SCRIPT_DIR/ota-boot-runner.sh" \
+        "$SCRIPT_DIR/apply-silent-boot.sh" \
         "$SCRIPT_DIR/usb-wifi-trigger.sh" \
         "$SCRIPT_DIR/install-wifi-key-service.sh" \
         "$SCRIPT_DIR/wifi-key-apply.js" 2>/dev/null || true

@@ -1,0 +1,77 @@
+#!/bin/bash
+# MyPlayAd Hub — Arranque 100% silencioso (sin pantalla RPi ni logs en tty1) + Nombre HDMI-CEC "MyPlayAd"
+# Idempotente: puede ejecutarse desde setup_lite.sh o desde myplayad-ota-boot.service como root en modo RW.
+set -e
+
+BOOT_DIR="/boot/firmware"
+[ ! -d "$BOOT_DIR" ] && BOOT_DIR="/boot"
+
+CMDLINE_FILE="${BOOT_DIR}/cmdline.txt"
+CONFIG_FILE="${BOOT_DIR}/config.txt"
+
+# Remontar partición de arranque en escritura si estuviera en ro
+WAS_RO=false
+if mount | grep -q " ${BOOT_DIR} .*ro[,)]"; then
+    WAS_RO=true
+    mount -o remount,rw "$BOOT_DIR" 2>/dev/null || true
+fi
+
+# 1. Silenciar logs de kernel y systemd en tty1 (redirigir consola a tty3)
+if [ -f "$CMDLINE_FILE" ]; then
+    CMDLINE=$(tr -d '\n' < "$CMDLINE_FILE")
+    # Mover console=tty1 -> console=tty3 para no imprimir texto sobre HDMI
+    CMDLINE=$(echo "$CMDLINE" | sed 's/console=tty1\b/console=tty3/g')
+
+    for FLAG in \
+        "consoleblank=0" \
+        "logo.nologo" \
+        "vt.global_cursor_default=0" \
+        "quiet" \
+        "loglevel=3" \
+        "rd.systemd.show_status=false" \
+        "systemd.show_status=false" \
+        "udev.log_level=3"; do
+        if ! echo "$CMDLINE" | grep -qE "(^|[[:space:]])${FLAG}([[:space:]]|$)"; then
+            CMDLINE="${CMDLINE} ${FLAG}"
+        fi
+    done
+
+    printf '%s\n' "$CMDLINE" > "$CMDLINE_FILE"
+    echo "[SILENT-BOOT] ✓ $CMDLINE_FILE actualizado (console=tty3, sin logs ni logo RPi)."
+fi
+
+# 2. Desactivar splash arcoíris de GPU y retardo de arranque en config.txt
+if [ -f "$CONFIG_FILE" ]; then
+    grep -q "^disable_splash=1" "$CONFIG_FILE" || echo "disable_splash=1" >> "$CONFIG_FILE"
+    grep -q "^boot_delay=0" "$CONFIG_FILE" || echo "boot_delay=0" >> "$CONFIG_FILE"
+    grep -q "^cec_osd_name=MyPlayAd" "$CONFIG_FILE" || echo "cec_osd_name=MyPlayAd" >> "$CONFIG_FILE"
+    echo "[SILENT-BOOT] ✓ $CONFIG_FILE verificado (disable_splash=1, cec_osd_name=MyPlayAd)."
+fi
+
+sync
+if [ "$WAS_RO" = "true" ]; then
+    mount -o remount,ro "$BOOT_DIR" 2>/dev/null || true
+fi
+
+# 3. Silenciar getty@tty1 (evita flash del prompt de login antes de labwc) y crear .hushlogin
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl disable getty@tty1.service >/dev/null 2>&1 || true
+    systemctl mask getty@tty1.service >/dev/null 2>&1 || true
+fi
+
+for HOME_DIR in /home/*; do
+    if [ -d "$HOME_DIR" ]; then
+        touch "${HOME_DIR}/.hushlogin" 2>/dev/null || true
+    fi
+done
+
+# 4. Asegurar que myplayad-cec-boot.service use el nombre OSD "MyPlayAd" (nunca "CECTester")
+if [ -f "/etc/systemd/system/myplayad-cec-boot.service" ]; then
+    if grep -q "cec-client -s -d 1" "/etc/systemd/system/myplayad-cec-boot.service" && ! grep -q -- "-o MyPlayAd" "/etc/systemd/system/myplayad-cec-boot.service"; then
+        sed -i 's/cec-client -s -d 1/cec-client -o MyPlayAd -s -d 1/g' /etc/systemd/system/myplayad-cec-boot.service
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        echo "[SILENT-BOOT] ✓ myplayad-cec-boot.service actualizado con OSD MyPlayAd."
+    fi
+fi
+
+echo "[SILENT-BOOT] Configuración de arranque silencioso y CEC MyPlayAd completada."

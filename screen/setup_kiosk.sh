@@ -298,7 +298,7 @@ if [ -f "$SCREEN_APP_DIR/power.sh" ]; then
     echo "[AUTOSTART] Encendiendo pantalla de TV via HDMI-CEC..."
     "$SCREEN_APP_DIR/power.sh" on &
 elif command -v cec-client >/dev/null 2>&1; then
-    (echo "on 0"; echo "tx 10:04"; sleep 1; echo "as") | cec-client -s -d 1 2>/dev/null &
+    (echo "on 0"; echo "tx 10:04"; sleep 1; echo "as") | cec-client -o MyPlayAd -s -d 1 2>/dev/null &
 fi
 
 # 6. Auto-actualización al encender (Boot-Time Update de producción)
@@ -370,7 +370,7 @@ Wants=systemd-modules-load.service
 Type=oneshot
 User=root
 RemainAfterExit=yes
-ExecStart=/bin/bash -c "if command -v cec-client >/dev/null 2>&1; then (echo 'on 0'; echo 'tx 10:04'; sleep 1; echo 'as') | cec-client -s -d 1 2>/dev/null || true; fi"
+ExecStart=/bin/bash -c "if command -v cec-client >/dev/null 2>&1; then (echo 'on 0'; echo 'tx 10:04'; sleep 1; echo 'as') | cec-client -o MyPlayAd -s -d 1 2>/dev/null || true; fi"
 TimeoutSec=15
 
 [Install]

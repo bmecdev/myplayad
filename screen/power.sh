@@ -138,7 +138,7 @@ send_cec_switch_pulse() {
         # Active Source (0x82) y Set Stream Path (0x86) DEBEN ser broadcast (1F:) con la dirección física real del EDID.
         if command -v cec-client >/dev/null 2>&1; then
             local TV_PORT="${PHYS_DOT%%.*}"
-            local CEC_ARGS=(-s -d 1)
+            local CEC_ARGS=(-o MyPlayAd -s -d 1)
             case "$TV_PORT" in
                 1|2|3|4) CEC_ARGS+=(-p "$TV_PORT") ;;
             esac
@@ -171,13 +171,13 @@ if [ "$ACTION" = "off" ] || [ "$ACTION" = "standby" ] || [ "$ACTION" = "POWER_OF
         (
             echo "standby 0"
             echo "tx 10:36"
-        ) | cec-client -s -d 1 2>/dev/null || true
+        ) | cec-client -o MyPlayAd -s -d 1 2>/dev/null || true
 
         if [ -e "/dev/cec1" ]; then
             (
                 echo "standby 0"
                 echo "tx 10:36"
-            ) | cec-client -s -d 1 /dev/cec1 2>/dev/null || true
+            ) | cec-client -o MyPlayAd -s -d 1 /dev/cec1 2>/dev/null || true
         fi
     fi
 

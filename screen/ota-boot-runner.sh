@@ -43,6 +43,16 @@ done
 # Ejecutar actualización real en MicroSD como el usuario del Hub
 sudo -u "$HUB_USER" bash "$UPDATE_SCRIPT" --apply-rw || true
 
+# Sincronizar el propio ota-boot-runner y aplicar arranque silencioso + CEC MyPlayAd como root en modo RW
+SCREEN_DIR=$(dirname "$UPDATE_SCRIPT")
+if [ -f "$SCREEN_DIR/ota-boot-runner.sh" ]; then
+    cp -f "$SCREEN_DIR/ota-boot-runner.sh" /usr/local/bin/myplayad-ota-boot-runner.sh
+    chmod +x /usr/local/bin/myplayad-ota-boot-runner.sh
+fi
+if [ -f "$SCREEN_DIR/apply-silent-boot.sh" ]; then
+    bash "$SCREEN_DIR/apply-silent-boot.sh" || true
+fi
+
 # Eliminar bandera en /boot/firmware
 WAS_RO=false
 if mount | grep -q " ${BOOT_DIR} .*ro[,)]"; then
