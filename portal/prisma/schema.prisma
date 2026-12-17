@@ -69,6 +69,7 @@ model Screen {
   description String?
   consoleId      String?     // Identificador de la consola física (ej: "consola1", "rpi5-01")
   hardwareSerial String?     // Serial único de CPU de la Raspberry Pi (Zero-Trust MQTT binding)
+  hubVersion     String?     // Última versión reportada por el Hub (ej: "1.4.1")
   orientation    String      @default("PORTRAIT") // "PORTRAIT" (Vertical 9:16) | "LANDSCAPE" (Horizontal 16:9)
   lastSeen    DateTime?
   

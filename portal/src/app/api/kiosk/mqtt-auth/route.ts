@@ -25,7 +25,7 @@ export async function POST(request: Request) {
       );
     }
 
-    let body: { screenId?: unknown; hardwareSerial?: unknown };
+    let body: { screenId?: unknown; hardwareSerial?: unknown; hubVersion?: unknown };
     try {
       body = await request.json();
     } catch {
@@ -37,6 +37,10 @@ export async function POST(request: Request) {
 
     const screenId = typeof body.screenId === 'string' ? body.screenId.trim() : '';
     const hardwareSerial = typeof body.hardwareSerial === 'string' ? body.hardwareSerial.trim() : '';
+    const hubVersion =
+      typeof body.hubVersion === 'string' && body.hubVersion.trim().length > 0
+        ? body.hubVersion.trim().slice(0, 32)
+        : undefined;
 
     if (!screenId || !hardwareSerial || !SERIAL_REGEX.test(hardwareSerial)) {
       return NextResponse.json(
@@ -72,7 +76,7 @@ export async function POST(request: Request) {
       // Primer arranque (TOFU): vincular este Hub al serial físico de la Raspberry Pi
       await prisma.screen.update({
         where: { id: screen.id },
-        data: { hardwareSerial, lastSeen: new Date() },
+        data: { hardwareSerial, lastSeen: new Date(), ...(hubVersion ? { hubVersion } : {}) },
       });
     } else if (screen.hardwareSerial !== hardwareSerial) {
       // Hardware distinto (SD clonada o leída en otro equipo) -> bloquear
@@ -86,7 +90,7 @@ export async function POST(request: Request) {
     } else {
       await prisma.screen.update({
         where: { id: screen.id },
-        data: { lastSeen: new Date() },
+        data: { lastSeen: new Date(), ...(hubVersion ? { hubVersion } : {}) },
       });
     }
 

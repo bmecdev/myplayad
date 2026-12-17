@@ -292,6 +292,31 @@ echo ""
 echo "[8/8] Instalando servicios de arranque automático (systemd)..."
 chmod +x "$SCRIPT_DIR/scripts/"*.sh
 
+# Permitir sudo sin contraseña (mínimo privilegio) SOLO para comandos operativos del Hub
+if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
+    SUDOERS_FILE="/etc/sudoers.d/myplayad-hub"
+    cat > "$SUDOERS_FILE" <<SUDOEOF
+# MyPlayAd Hub — Mínimo privilegio (rotación, energía, Wi-Fi, OTA persistente y reinicio)
+$TARGET_USER ALL=(root) NOPASSWD: /usr/bin/python3 $TARGET_HOME/screen/set_rotation.py *, /usr/bin/bash $TARGET_HOME/screen/rotate.sh *, /usr/bin/bash $TARGET_HOME/screen/power.sh *, /usr/bin/bash $TARGET_HOME/screen/ota-prepare.sh, /usr/bin/node $TARGET_HOME/screen/wifi-key-apply.js *, /usr/sbin/reboot, /usr/sbin/poweroff, /usr/bin/nmcli *, /usr/sbin/rfkill *
+SUDOEOF
+    chmod 440 "$SUDOERS_FILE"
+    if command -v visudo >/dev/null 2>&1; then
+        visudo -cf "$SUDOERS_FILE" >/dev/null 2>&1 || rm -f "$SUDOERS_FILE"
+    fi
+    echo "✓ Permisos sudoers de mínimo privilegio configurados para $TARGET_USER."
+fi
+
+# Instalar servicio OTA persistente en 2 fases (compatible con OverlayFS)
+if [ -f "$TARGET_HOME/screen/ota-boot-runner.sh" ] && [ -f "$SCRIPT_DIR/services/myplayad-ota-boot.service" ]; then
+    cp -f "$TARGET_HOME/screen/ota-boot-runner.sh" /usr/local/bin/myplayad-ota-boot-runner.sh
+    chmod +x /usr/local/bin/myplayad-ota-boot-runner.sh
+    chmod +x "$TARGET_HOME/screen/ota-prepare.sh" "$TARGET_HOME/screen/ota-boot-runner.sh" 2>/dev/null || true
+    cp -f "$SCRIPT_DIR/services/myplayad-ota-boot.service" /etc/systemd/system/myplayad-ota-boot.service
+    systemctl daemon-reload
+    systemctl enable myplayad-ota-boot.service
+    echo "✓ Servicio myplayad-ota-boot.service (OTA persistente bajo OverlayFS) habilitado."
+fi
+
 # Servicio HDMI-CEC inmediato
 cp "$SCRIPT_DIR/systemd/myplayad-cec-boot.service" /etc/systemd/system/
 systemctl daemon-reload

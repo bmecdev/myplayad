@@ -92,13 +92,12 @@ async function syncScreen(screenId) {
     }
 
     const promise = (async () => {
-        // 1. Obtener lista remota desde el Portal del entorno activo (Staging o Producción)
-        let listRes = await fetch(`${PORTAL_BASE}/api/public/screens/${screenId}/videos`).catch(() => null);
-        if (!listRes || !listRes.ok) {
-            listRes = await fetch(`${REMOTE}/api/videos/${screenId}`);
-        }
+        // 1. Obtener lista remota desde el Portal del entorno activo (Staging o Producción).
+        // El Portal es la única fuente de verdad (incluye videos compartidos/pool).
+        // Si falla la red/DNS hacia el Portal, abortar sync sin tocar el caché local.
+        const listRes = await fetch(`${PORTAL_BASE}/api/public/screens/${screenId}/videos`);
         if (!listRes.ok) {
-            throw new Error(`El servidor remoto respondió ${listRes.status} al listar videos`);
+            throw new Error(`El Portal respondió ${listRes.status} al listar videos`);
         }
         const listData = await listRes.json();
         const remoteVideos = (listData.videos || []).filter(isVideo).sort();
@@ -121,19 +120,24 @@ async function syncScreen(screenId) {
             } catch (_) { }
 
             console.log(`[sync][${screenId}] descargando: ${safe}`);
-            const primaryUrl = filename.startsWith('pool/')
-                ? `${REMOTE}/videos/pool/${encodeURIComponent(safe)}`
-                : `${REMOTE}/videos/${screenId}/${encodeURIComponent(safe)}`;
-            const fallbackUrl = filename.startsWith('pool/')
-                ? `${REMOTE}/videos/${screenId}/${encodeURIComponent(safe)}`
-                : `${REMOTE}/videos/pool/${encodeURIComponent(safe)}`;
-
-            let fileRes = await fetch(primaryUrl).catch(() => null);
-            if (!fileRes || !fileRes.ok || !fileRes.body) {
-                fileRes = await fetch(fallbackUrl).catch(() => null);
+            const candidateUrls = [];
+            if (filename.includes('/')) {
+                const encodedRel = filename.split('/').map(encodeURIComponent).join('/');
+                candidateUrls.push(`${REMOTE}/videos/${encodedRel}`);
             }
-            if (!fileRes || !fileRes.ok || !fileRes.body) {
-                console.warn(`[sync][${screenId}] no se pudo descargar ${safe} (${fileRes ? fileRes.status : 'network'})`);
+            candidateUrls.push(`${REMOTE}/videos/${screenId}/${encodeURIComponent(safe)}`);
+            candidateUrls.push(`${REMOTE}/videos/pool/${encodeURIComponent(safe)}`);
+
+            let fileRes = null;
+            for (const url of candidateUrls) {
+                const attempt = await fetch(url).catch(() => null);
+                if (attempt && attempt.ok && attempt.body) {
+                    fileRes = attempt;
+                    break;
+                }
+            }
+            if (!fileRes) {
+                console.warn(`[sync][${screenId}] no se pudo descargar ${safe} (red/404)`);
                 continue;
             }
             await pipeline(Readable.fromWeb(fileRes.body), fs.createWriteStream(tmp));
@@ -212,12 +216,24 @@ function getHardwareSerial() {
  * Solicita credenciales MQTT efímeras en RAM al Portal (Zero-Trust).
  * Nunca se escriben en disco ni en /boot/firmware/config.txt.
  */
+function getLocalHubVersion() {
+    try {
+        const vPath = path.join(__dirname, 'version.json');
+        if (fs.existsSync(vPath)) {
+            const parsed = JSON.parse(fs.readFileSync(vPath, 'utf8'));
+            if (parsed && parsed.version) return String(parsed.version).replace(/^v/i, '');
+        }
+    } catch (_) {}
+    return null;
+}
+
 async function fetchZeroTrustMqttCreds(screenId, hardwareSerial) {
     const endpoint = `${PORTAL_BASE}/api/kiosk/mqtt-auth`;
+    const hubVersion = getLocalHubVersion();
     const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ screenId, hardwareSerial }),
+        body: JSON.stringify({ screenId, hardwareSerial, hubVersion }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -262,7 +278,8 @@ if (SCREEN_ID) {
                 consoleId: consoleUser,
                 hostname: os.hostname(),
                 arch: os.arch(),
-                uptime: os.uptime()
+                uptime: os.uptime(),
+                hubVersion: getLocalHubVersion()
             }), { qos: 1, retain: true });
         } catch (e) {
             console.warn('[mqtt] No se pudo enviar info de consola:', e.message);
@@ -398,15 +415,14 @@ if (SCREEN_ID) {
                 }
             } else if (payload.action === 'SET_ORIENTATION' || payload.action === 'ROTATE') {
                 const targetOrientation = payload.orientation || (payload.rotation === 0 ? 'LANDSCAPE' : 'PORTRAIT');
-                console.log(`[mqtt] [ROTATE] Comando de orientación recibido: ${targetOrientation} (${topic})`);
+                const { orientation: normOrient } = normalizeOrientationValue(targetOrientation);
+                console.log(`[mqtt] [ROTATE] Comando de orientación instantánea recibido: ${normOrient} (${topic})`);
 
-                try {
-                    const result = await applyRotation(targetOrientation);
-                    console.log(`[mqtt] [ROTATE] Rotación completada exitosamente:\n${result.output}`);
-                    client.publish(`screens/${SCREEN_ID}/orientation_status`, result.orientation, { qos: 1, retain: true });
-                } catch (err) {
-                    console.error('[mqtt] [ROTATE] Error aplicando rotación:', err.message);
+                // 1. Girar INMEDIATAMENTE en el navegador vía SSE (<100ms, sin reiniciar ni depender de sudo)
+                for (const res of sseClients) {
+                    try { res.write(`data: orientation:${normOrient}\n\n`); } catch (_) {}
                 }
+                client.publish(`screens/${SCREEN_ID}/orientation_status`, normOrient, { qos: 1, retain: true });
             } else if (payload.action === 'WIFI_SCAN') {
                 console.log(`[mqtt] [WIFI] Solicitud de escaneo Wi-Fi recibida (${topic})`);
                 scanAndReportWifi({ rescan: true, mqttClient: client })
@@ -484,17 +500,25 @@ if (SCREEN_ID) {
 // ─── SSE (Server-Sent Events) para el Frontend ───────────────────────────────
 const sseClients = new Set();
 
+function normalizeOrientationValue(targetOrientation) {
+    const val = String(targetOrientation || '').trim().toUpperCase();
+    if (val === 'LANDSCAPE' || val === 'HORIZONTAL' || val === '0' || val === 'NORMAL') {
+        return { orientation: 'LANDSCAPE', rotVal: '0' };
+    }
+    if (val === 'LANDSCAPE_INVERTED' || val === 'HORIZONTAL_INVERTED' || val === '180') {
+        return { orientation: 'LANDSCAPE_INVERTED', rotVal: '180' };
+    }
+    if (val === 'PORTRAIT_INVERTED' || val === 'VERTICAL_INVERTED' || val === '270' || val === 'INVERTED') {
+        return { orientation: 'PORTRAIT_INVERTED', rotVal: '270' };
+    }
+    return { orientation: 'PORTRAIT', rotVal: '90' };
+}
+
 /**
  * Aplica rotación de pantalla en caliente y persiste en config.txt y cmdline.txt
  */
 async function applyRotation(targetOrientation) {
-    const isLandscape =
-        targetOrientation === 'LANDSCAPE' ||
-        targetOrientation === 'HORIZONTAL' ||
-        targetOrientation === '0' ||
-        targetOrientation === 'normal';
-    const normOrientation = isLandscape ? 'LANDSCAPE' : 'PORTRAIT';
-    const rotVal = isLandscape ? '0' : '90';
+    const { orientation: normOrientation, rotVal } = normalizeOrientationValue(targetOrientation);
 
     const rotateScriptPath = path.join(__dirname, 'rotate.sh');
     const pyScriptPath = path.join(__dirname, 'set_rotation.py');
@@ -618,28 +642,42 @@ const server = http.createServer((req, res) => {
                 if (match) currentRotate = match[1];
             } catch (_) {}
         }
-        const isLandscape = currentRotate === '0' || currentRotate.toLowerCase() === 'landscape';
-        const currentOrientation = isLandscape ? 'LANDSCAPE' : 'PORTRAIT';
+        const { orientation: currentOrientation, rotVal: currentRotVal } = normalizeOrientationValue(currentRotate);
+        const currentRotNum = parseInt(currentRotVal, 10) || 0;
+
+        // Leer rotación física actual del kernel (/proc/cmdline) para que el navegador calcule el ángulo relativo exacto
+        let kernelRotation = null;
+        try {
+            const procCmd = fs.readFileSync('/proc/cmdline', 'utf8');
+            const mRot = procCmd.match(/rotate=(\d+)/);
+            if (mRot) kernelRotation = parseInt(mRot[1], 10);
+        } catch (_) {}
 
         getSystemVersionInfo().then(versionInfo => {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({
-                screenId: SCREEN_ID || null,
-                orientation: currentOrientation,
-                rotation: isLandscape ? 0 : 90,
-                version: versionInfo.version || 'v1.1',
-                commit: versionInfo.commit,
-                commitDate: versionInfo.commitDate,
-                branch: versionInfo.branch
-            }));
+            if (!res.headersSent) {
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({
+                    screenId: SCREEN_ID || null,
+                    orientation: currentOrientation,
+                    rotation: currentRotNum,
+                    kernelRotation,
+                    version: versionInfo.version || 'v1.1',
+                    commit: versionInfo.commit,
+                    commitDate: versionInfo.commitDate,
+                    branch: versionInfo.branch
+                }));
+            }
         }).catch(() => {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({
-                screenId: SCREEN_ID || null,
-                orientation: currentOrientation,
-                rotation: isLandscape ? 0 : 90,
-                version: 'v1.1'
-            }));
+            if (!res.headersSent) {
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({
+                    screenId: SCREEN_ID || null,
+                    orientation: currentOrientation,
+                    rotation: currentRotNum,
+                    kernelRotation,
+                    version: 'v1.1'
+                }));
+            }
         });
         return;
     }

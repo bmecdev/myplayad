@@ -33,8 +33,16 @@ echo "=========================================="
 echo "[UPDATER] $(date '+%Y-%m-%d %H:%M:%S') - Verificando actualizaciones (entorno: $MYPLAYAD_ENV | rama: $TARGET_BRANCH)..."
 echo "=========================================="
 
-# 1. Comprobar salida a internet (timeout rápido de 4s)
-if ! curl -s --max-time 4 https://github.com > /dev/null 2>&1; then
+# 1. Comprobar salida a internet (hasta 3 intentos de 8s para tolerar DNS lento)
+GITHUB_OK=false
+for _attempt in 1 2 3; do
+    if curl -s --max-time 8 https://github.com > /dev/null 2>&1; then
+        GITHUB_OK=true
+        break
+    fi
+    sleep 2
+done
+if [ "$GITHUB_OK" != "true" ]; then
     echo "[UPDATER] [OFFLINE] Sin conexión a internet o GitHub no responde. Continuando con software local..."
     exit 0
 fi
@@ -47,9 +55,17 @@ post_update_hooks() {
         "$SCRIPT_DIR/apply_resolution.sh" \
         "$SCRIPT_DIR/disable_sleep.sh" \
         "$SCRIPT_DIR/update.sh" \
+        "$SCRIPT_DIR/ota-prepare.sh" \
+        "$SCRIPT_DIR/ota-boot-runner.sh" \
         "$SCRIPT_DIR/usb-wifi-trigger.sh" \
         "$SCRIPT_DIR/install-wifi-key-service.sh" \
         "$SCRIPT_DIR/wifi-key-apply.js" 2>/dev/null || true
+
+    # Mantener sincronizado el runner global de OTA persistente si tenemos permisos
+    if [ -f "$SCRIPT_DIR/ota-boot-runner.sh" ] && [ -w "/usr/local/bin/myplayad-ota-boot-runner.sh" ]; then
+        cp -f "$SCRIPT_DIR/ota-boot-runner.sh" /usr/local/bin/myplayad-ota-boot-runner.sh
+        chmod +x /usr/local/bin/myplayad-ota-boot-runner.sh
+    fi
 
     if [ -f "$HOME_DIR/screen-lite/scripts/kiosk-launcher.sh" ]; then
         chmod +x "$HOME_DIR/screen-lite/scripts/kiosk-launcher.sh" 2>/dev/null || true
@@ -62,10 +78,25 @@ post_update_hooks() {
     fi
 }
 
-# Aviso si OverlayFS está activo (nunca escribir sobre lowerdir /media/root-ro en caliente para evitar corrupción de inodos)
+# OTA Persistente Automático en 2 Fases bajo OverlayFS:
+# Si OverlayFS está activo y el Hub tiene myplayad-ota-boot.service instalado (y no viene --apply-rw ni --ram-only),
+# prepara la bandera en /boot/firmware, desactiva OverlayFS temporalmente y reinicia para persistir en la MicroSD real.
+if [ "${1:-}" != "--apply-rw" ] && [ "${1:-}" != "--ram-only" ] && mount | grep -q " /media/root-ro "; then
+    if [ -f "$SCRIPT_DIR/ota-prepare.sh" ] && systemctl is-enabled myplayad-ota-boot.service >/dev/null 2>&1; then
+        echo "[UPDATER] OverlayFS activo: iniciando ciclo OTA persistente automático en 2 fases (desactivar OverlayFS -> actualizar MicroSD -> reactivar OverlayFS)..."
+        if sudo -n /usr/bin/bash "$SCRIPT_DIR/ota-prepare.sh"; then
+            echo "STATUS:REBOOTING_FOR_PERSISTENT_OTA"
+            exit 0
+        else
+            echo "[UPDATER] [WARN] Sin permiso sudo para ota-prepare.sh; aplicando actualización solo en RAM..."
+        fi
+    fi
+fi
+
+# Aviso si OverlayFS está activo (fallback RAM cuando no existe myplayad-ota-boot.service)
 persist_overlay_if_needed() {
     if mount | grep -q " /media/root-ro "; then
-        echo "[UPDATER] [AVISO] OverlayFS activo: actualización aplicada en memoria (RAM). Para persistir en MicroSD, desactiva OverlayFS temporalmente antes de actualizar."
+        echo "[UPDATER] [AVISO] OverlayFS activo: actualización aplicada en memoria (RAM). Para persistir en MicroSD, instala myplayad-ota-boot.service o desactiva OverlayFS temporalmente."
     fi
 }
 

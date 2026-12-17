@@ -65,23 +65,24 @@ function requestRankingFromGame() {
     }
 }
 
-// Escalar el contenedor del bisel del video simétricamente con el juego
+// Escalar el contenedor del bisel del video simétricamente con el juego sin recortar bordes
 function autoScaleVideo() {
     const section = document.querySelector('.video-section');
     const container = document.querySelector('.video-container');
     if (!section || !container) return;
 
-    const naturalW = 480;
-    const naturalH = 470;
+    // Medir dimensiones reales sin transformar del bisel (incluye cabecera, pantalla y footer)
+    const naturalW = container.offsetWidth || 480;
+    const naturalH = container.offsetHeight || 525;
 
     const availableW = section.clientWidth || section.offsetWidth;
     const availableH = section.clientHeight || section.offsetHeight;
     if (!availableW || !availableH) return;
 
-    const padding = 16;
+    const padding = 24;
     const scaleX = (availableW - padding) / naturalW;
     const scaleY = (availableH - padding) / naturalH;
-    const scale = Math.max(0.1, Math.min(scaleX, scaleY));
+    const scale = Math.max(0.1, Math.min(scaleX, scaleY) * 0.96);
 
     container.style.transform = `scale(${scale})`;
 
@@ -328,6 +329,53 @@ function loadGame(slug) {
 }
 
 let currentVersionStr = 'v1.1';
+let baseKernelRotation = null;
+
+function orientationToDeg(orient) {
+    const o = String(orient || '').toUpperCase();
+    if (o === 'LANDSCAPE' || o === '0') return 0;
+    if (o === 'LANDSCAPE_INVERTED' || o === '180') return 180;
+    if (o === 'PORTRAIT_INVERTED' || o === '270') return 270;
+    return 90;
+}
+
+/**
+ * Aplica la orientación directamente en el navegador (CSS 0°/90°/180°/270°)
+ * al instante, sin reiniciar el Hub ni depender de Cage/sudo.
+ */
+function applyBrowserOrientation(targetOrientation) {
+    const o = String(targetOrientation || 'PORTRAIT').toUpperCase();
+    const norm =
+        o === 'LANDSCAPE' || o === 'LANDSCAPE_INVERTED' || o === 'PORTRAIT_INVERTED'
+            ? o
+            : 'PORTRAIT';
+    activeOrientation = norm;
+
+    // Usar el viewport real de Chromium (labwc ignora rotate= de /proc/cmdline)
+    const baseDeg = window.innerHeight > window.innerWidth ? 90 : 0;
+    const targetDeg = orientationToDeg(norm);
+    const deltaDeg = ((targetDeg - baseDeg) % 360 + 360) % 360;
+
+    const layoutEl = document.getElementById('screen-layout');
+    if (layoutEl) {
+        layoutEl.classList.remove('rot-deg-0', 'rot-deg-90', 'rot-deg-180', 'rot-deg-270');
+        layoutEl.classList.add(`rot-deg-${deltaDeg}`);
+        const isLandscapeTarget = norm === 'LANDSCAPE' || norm === 'LANDSCAPE_INVERTED';
+        layoutEl.classList.toggle('layout-landscape', isLandscapeTarget);
+        layoutEl.classList.toggle('layout-portrait', !isLandscapeTarget);
+    }
+
+    updateVersionBadge(currentVersionStr, norm);
+    setTimeout(autoScaleVideo, 120);
+    setTimeout(() => {
+        if (gameFrame && gameFrame.contentWindow) {
+            try {
+                gameFrame.contentWindow.postMessage({ type: 'RESCALE' }, '*');
+            } catch (_) {}
+        }
+    }, 250);
+    console.log(`[orientacion] Aplicada en navegador: ${norm} (${targetDeg}deg, baseKernel=${baseDeg}deg, cssDelta=${deltaDeg}deg)`);
+}
 
 function updateVersionBadge(version, orientation) {
     if (version) {
@@ -335,7 +383,11 @@ function updateVersionBadge(version, orientation) {
     }
     const badge = document.getElementById('version-text');
     if (badge) {
-        const orientStr = (orientation || activeOrientation) === 'LANDSCAPE' ? 'H' : 'V';
+        const cur = orientation || activeOrientation;
+        const orientStr =
+            cur === 'LANDSCAPE' ? 'H' :
+            cur === 'LANDSCAPE_INVERTED' ? 'H-180' :
+            cur === 'PORTRAIT_INVERTED' ? 'V-270' : 'V';
         badge.textContent = `HUB ${currentVersionStr} [${orientStr}]`;
     }
 }
@@ -370,8 +422,8 @@ async function initialize() {
             screenId = config.screenId;
         }
         if (config.orientation) {
-            activeOrientation = config.orientation;
-            console.log(`[config] Orientación física local (config.txt): ${activeOrientation}`);
+            applyBrowserOrientation(config.orientation);
+            console.log(`[config] Orientación inicial local: ${activeOrientation}`);
         }
         if (config.version || config.commit) {
             updateVersionBadge(config.version || config.commit, activeOrientation);
@@ -424,17 +476,12 @@ async function initialize() {
         } else if (event.data === 'power_on') {
             console.log('[SSE] Pantalla encendida');
             setScreenSleepMode(false);
-        } else if (event.data === 'rotate') {
-            console.log('[SSE] Rotación de pantalla recibida, recalculando layout...');
-            setTimeout(autoScaleVideo, 300);
-            setTimeout(() => {
-                if (gameFrame && gameFrame.contentWindow) {
-                    try {
-                        gameFrame.contentWindow.postMessage({ type: 'RESCALE' }, '*');
-                    } catch (_) {}
-                }
-            }, 500);
-            updateVersionBadge(currentVersionStr, activeOrientation);
+        } else if (event.data === 'rotate' || (typeof event.data === 'string' && event.data.startsWith('orientation:'))) {
+            const newOrient = event.data.startsWith('orientation:')
+                ? event.data.slice('orientation:'.length)
+                : activeOrientation;
+            console.log(`[SSE] Rotación instantánea recibida: ${newOrient}`);
+            applyBrowserOrientation(newOrient);
         } else if (event.data === 'updating') {
             console.log('[SSE] Actualización de software en curso...');
             showOtaBanner('ACTUALIZANDO SISTEMA (OTA)', 'Descargando última versión de GitHub origin/main...');
@@ -488,14 +535,17 @@ async function checkSchedule() {
             setScreenSleepMode(false);
         }
 
-        // Sincronizar orientación con el Portal si cambia o si hay discrepancia física
+        // Sincronizar orientación con el Portal al instante en el navegador (0°/90°/180°/270°)
         if (data.orientation) {
-            const portalOrientation = data.orientation === 'LANDSCAPE' ? 'LANDSCAPE' : 'PORTRAIT';
+            const rawOrient = String(data.orientation).toUpperCase();
+            const portalOrientation =
+                rawOrient === 'LANDSCAPE' ||
+                rawOrient === 'LANDSCAPE_INVERTED' ||
+                rawOrient === 'PORTRAIT_INVERTED'
+                    ? rawOrient
+                    : 'PORTRAIT';
             if (activeOrientation !== portalOrientation) {
-                console.log(`[orientacion] Discrepancia detectada: local=${activeOrientation}, portal=${portalOrientation}. Aplicando rotación en RPi...`);
-                activeOrientation = portalOrientation;
-                updateVersionBadge(currentVersionStr, activeOrientation);
-                fetch(`/api/rotate?orientation=${portalOrientation}`).catch(() => {});
+                applyBrowserOrientation(portalOrientation);
             }
         }
 

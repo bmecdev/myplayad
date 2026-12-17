@@ -27,6 +27,78 @@ body, html {
     user-select: none;
 }
 
+/* Rotación instantánea en navegador (0° / 90° / 180° / 270°) aplicada sobre #screen-layout */
+#screen-layout.rot-deg-0 {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    transform: none;
+}
+#screen-layout.rot-deg-180 {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    transform: rotate(180deg);
+    transform-origin: center center;
+}
+#screen-layout.rot-deg-90 {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 100vh;
+    height: 100vw;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
+}
+#screen-layout.rot-deg-270 {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 100vh;
+    height: 100vw;
+    transform: translate(-50%, -50%) rotate(270deg);
+    transform-origin: center center;
+}
+
+/* Layout explícito controlado por la orientación del Portal (prioridad sobre @media) */
+/* Usa flex: 1 1 0% + min-width/height: 0 para no desbordar con gap, y padding 2.5vmin como safe-area ante overscan HDMI */
+.screen-layout.layout-landscape {
+    flex-direction: row !important;
+    align-items: center;
+    justify-content: center;
+    padding: 2.5vmin;
+    gap: 1.5vmin;
+    box-sizing: border-box;
+}
+.screen-layout.layout-landscape .game-section,
+.screen-layout.layout-landscape .video-section {
+    flex: 1 1 0% !important;
+    width: auto !important;
+    min-width: 0;
+    min-height: 0;
+    height: 100% !important;
+}
+.screen-layout.layout-portrait {
+    flex-direction: column !important;
+    align-items: center;
+    justify-content: center;
+    padding: 2.5vmin;
+    gap: 1.5vmin;
+    box-sizing: border-box;
+}
+.screen-layout.layout-portrait .game-section,
+.screen-layout.layout-portrait .video-section {
+    flex: 1 1 0% !important;
+    width: 100% !important;
+    height: auto !important;
+    min-width: 0;
+    min-height: 0;
+}
+
 /* Pantalla de Standby / Carga */
 .standby-layer {
     position: fixed;
@@ -526,11 +598,11 @@ body, html {
     pointer-events: none;
 }
 
-/* Badge de Versión de Sistema (Esquina inferior derecha) */
+/* Badge de Versión de Sistema (Esquina inferior derecha dentro del safe-area, rota con #screen-layout) */
 .system-version-badge {
-    position: fixed;
-    bottom: 8px;
-    right: 12px;
+    position: absolute;
+    bottom: 3vmin;
+    right: 3vmin;
     z-index: 99998;
     display: flex;
     align-items: center;
@@ -559,10 +631,10 @@ body, html {
     50% { opacity: 0.35; transform: scale(0.85); }
 }
 
-/* Banner Flotante de Actualización OTA en pantalla */
+/* Banner Flotante de Actualización OTA en pantalla (rota con #screen-layout) */
 .ota-banner {
-    position: fixed;
-    top: 24px;
+    position: absolute;
+    top: 3vmin;
     left: 50%;
     transform: translateX(-50%);
     z-index: 999999;

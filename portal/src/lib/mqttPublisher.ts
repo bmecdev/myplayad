@@ -112,19 +112,33 @@ export async function publishPowerCommand(params: {
   }
 }
 
+export type ScreenOrientation = 'PORTRAIT' | 'PORTRAIT_INVERTED' | 'LANDSCAPE' | 'LANDSCAPE_INVERTED';
+
+export function normalizeOrientation(value?: string | null): {
+  orientation: ScreenOrientation;
+  rotation: 0 | 90 | 180 | 270;
+} {
+  const v = String(value || '').trim().toUpperCase();
+  if (v === 'LANDSCAPE' || v === 'HORIZONTAL' || v === '0' || v === 'NORMAL') {
+    return { orientation: 'LANDSCAPE', rotation: 0 };
+  }
+  if (v === 'LANDSCAPE_INVERTED' || v === 'HORIZONTAL_INVERTED' || v === '180') {
+    return { orientation: 'LANDSCAPE_INVERTED', rotation: 180 };
+  }
+  if (v === 'PORTRAIT_INVERTED' || v === 'VERTICAL_INVERTED' || v === '270' || v === 'INVERTED') {
+    return { orientation: 'PORTRAIT_INVERTED', rotation: 270 };
+  }
+  return { orientation: 'PORTRAIT', rotation: 90 };
+}
+
 export async function publishOrientationCommand(params: {
   screenId: string;
-  orientation: 'PORTRAIT' | 'LANDSCAPE' | string;
+  orientation: ScreenOrientation | string;
   triggeredBy?: string;
 }) {
   try {
     const client = getClient();
-    const isLandscape =
-      params.orientation === 'LANDSCAPE' ||
-      params.orientation === 'HORIZONTAL' ||
-      params.orientation === '0';
-    const normalizedOrientation = isLandscape ? 'LANDSCAPE' : 'PORTRAIT';
-    const rotation = isLandscape ? 0 : 90;
+    const { orientation: normalizedOrientation, rotation } = normalizeOrientation(params.orientation);
 
     const payload = JSON.stringify({
       action: 'SET_ORIENTATION',
@@ -137,7 +151,7 @@ export async function publishOrientationCommand(params: {
 
     client.publish(`screens/${params.screenId}/commands`, payload, { qos: 1 });
     console.log(
-      `[MQTT Publisher] Published orientation command (${normalizedOrientation}) for screen ${params.screenId} by ${params.triggeredBy || 'portal'}`
+      `[MQTT Publisher] Published orientation command (${normalizedOrientation} / ${rotation}deg) for screen ${params.screenId} by ${params.triggeredBy || 'portal'}`
     );
   } catch (err) {
     console.error('[MQTT Publisher] Failed to publish orientation command:', err);

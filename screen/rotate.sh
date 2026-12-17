@@ -12,13 +12,13 @@ case "$TARGET" in
         ROT_CONFIG="0"
         KERNEL_ROT="0"
         ;;
-    270|inverted|INVERTED)
+    270|inverted|INVERTED|PORTRAIT_INVERTED|portrait_inverted|VERTICAL_INVERTED|vertical_inverted)
         ROT_NAME="PORTRAIT_INVERTED"
         WLR_TRANSFORM="270"
         ROT_CONFIG="270"
         KERNEL_ROT="270"
         ;;
-    180)
+    180|LANDSCAPE_INVERTED|landscape_inverted|HORIZONTAL_INVERTED|horizontal_inverted)
         ROT_NAME="LANDSCAPE_INVERTED"
         WLR_TRANSFORM="180"
         ROT_CONFIG="180"
