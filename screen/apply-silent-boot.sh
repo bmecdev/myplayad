@@ -69,12 +69,12 @@ for HOME_DIR in /home/*; do
     fi
 done
 
-# 4. Asegurar que myplayad-cec-boot.service use el nombre OSD "MyPlayAd" (nunca "CECTester")
+# 4. Asegurar que myplayad-cec-boot.service use el nombre OSD "MyPlayAd" + opcode 0x47 (nunca "CECTester" ni "Playback 1")
 if [ -f "/etc/systemd/system/myplayad-cec-boot.service" ]; then
-    if grep -q "cec-client -s -d 1" "/etc/systemd/system/myplayad-cec-boot.service" && ! grep -q -- "-o MyPlayAd" "/etc/systemd/system/myplayad-cec-boot.service"; then
-        sed -i 's/cec-client -s -d 1/cec-client -o MyPlayAd -s -d 1/g' /etc/systemd/system/myplayad-cec-boot.service
+    if ! grep -q "tx 10:47:4D:79:50:6C:61:79:41:64" "/etc/systemd/system/myplayad-cec-boot.service"; then
+        sed -i 's|^ExecStart=.*|ExecStart=/bin/bash -c '\''(echo "tx 10:04"; sleep 0.5; echo "on 0"; sleep 0.5; echo "tx 10:47:4D:79:50:6C:61:79:41:64"; echo "as") \| cec-client -o MyPlayAd -s -d 1 >/dev/null 2>&1 \|\| true'\''|' /etc/systemd/system/myplayad-cec-boot.service
         systemctl daemon-reload >/dev/null 2>&1 || true
-        echo "[SILENT-BOOT] ✓ myplayad-cec-boot.service actualizado con OSD MyPlayAd."
+        echo "[SILENT-BOOT] ✓ myplayad-cec-boot.service actualizado con OSD MyPlayAd (opcode 0x47)."
     fi
 fi
 

@@ -1,6 +1,6 @@
 {
-  "version": "1.4.10",
-  "commit": "1356c5d",
+  "version": "1.4.11",
+  "commit": "2911591",
   "commitDate": "2026-12-17",
-  "branch": "fix/hub-eliminate-boot-hdmi-blink"
+  "branch": "fix/hub-kiosk-node-boot-and-cec-osd"
 }
