@@ -492,6 +492,26 @@ export default function ScreenDetailPage() {
     }
   };
 
+  const handleCecVolume = async (action: 'up' | 'down' | 'mute', steps = 1) => {
+    if (!screen || savingVolume) return;
+    setSavingVolume(true);
+    try {
+      const res = await fetch(`/api/screens/${screen.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cecVolumeAction: action, cecSteps: steps }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'No se pudo enviar el comando de volumen CEC al TV');
+      }
+    } catch {
+      alert('Error de conexión enviando volumen CEC');
+    } finally {
+      setSavingVolume(false);
+    }
+  };
+
   const handleTogglePower = async () => {
     if (!screen) return;
     const isCurrentlyOff = screen.displayState === 'OFF';
@@ -1028,46 +1048,58 @@ export default function ScreenDetailPage() {
               <span>{audioEnabled ? 'Audio TV: Activo' : 'Audio TV: Silenciado'}</span>
             </button>
 
-            {/* Control de Volumen TV vía HDMI-CEC + Salida Digital */}
+            {/* Control Remoto de Volumen TV vía HDMI-CEC (0 a 100% real sin tope artificial) */}
             <div
-              className="flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-full border border-sky-500/25 bg-sky-500/10 text-sky-200"
-              title="Ajusta el volumen del TV por HDMI-CEC y salida HDMI del Hub (0% - 100%)"
+              className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-sky-500/25 bg-sky-500/10 text-sky-200"
+              title="Control directo de volumen físico del televisor vía HDMI-CEC (0% a 100%)"
             >
+              <Volume2 className="w-3 h-3 text-sky-300 shrink-0" />
+              <span className="text-[11px] font-medium text-sky-300 mr-0.5 hidden sm:inline">TV Vol</span>
               <button
                 type="button"
-                disabled={savingVolume || audioVolume <= 0}
-                onClick={() => handleCommitVolume(audioVolume - 5)}
-                className="w-4 h-4 flex items-center justify-center rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 font-bold leading-none disabled:opacity-40 cursor-pointer"
-                title="Bajar volumen TV (CEC -5%)"
-              >
-                -
-              </button>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={5}
-                value={audioVolume}
                 disabled={savingVolume}
-                onChange={(e) => setAudioVolume(Number(e.target.value))}
-                onMouseUp={(e) => handleCommitVolume(Number((e.target as HTMLInputElement).value))}
-                onTouchEnd={(e) => handleCommitVolume(Number((e.target as HTMLInputElement).value))}
-                onKeyUp={(e) => handleCommitVolume(Number((e.target as HTMLInputElement).value))}
-                className="w-20 sm:w-24 h-1.5 accent-sky-400 cursor-pointer"
-                aria-label="Volumen TV HDMI-CEC"
-              />
+                onClick={() => handleCecVolume('down', 5)}
+                className="px-1.5 py-0.5 rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 font-mono text-[11px] font-bold leading-none disabled:opacity-40 cursor-pointer"
+                title="Bajar volumen del TV 5 pasos (HDMI-CEC)"
+              >
+                -5
+              </button>
               <button
                 type="button"
-                disabled={savingVolume || audioVolume >= 100}
-                onClick={() => handleCommitVolume(audioVolume + 5)}
-                className="w-4 h-4 flex items-center justify-center rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 font-bold leading-none disabled:opacity-40 cursor-pointer"
-                title="Subir volumen TV (CEC +5%)"
+                disabled={savingVolume}
+                onClick={() => handleCecVolume('down', 1)}
+                className="px-1.5 py-0.5 rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 font-mono text-[11px] font-bold leading-none disabled:opacity-40 cursor-pointer"
+                title="Bajar volumen del TV 1 paso (HDMI-CEC)"
               >
-                +
+                -1
               </button>
-              <span className="font-mono text-[11px] min-w-[2.4rem] text-right text-sky-300">
-                {audioVolume}%
-              </span>
+              <button
+                type="button"
+                disabled={savingVolume}
+                onClick={() => handleCecVolume('up', 1)}
+                className="px-1.5 py-0.5 rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 font-mono text-[11px] font-bold leading-none disabled:opacity-40 cursor-pointer"
+                title="Subir volumen del TV 1 paso (HDMI-CEC)"
+              >
+                +1
+              </button>
+              <button
+                type="button"
+                disabled={savingVolume}
+                onClick={() => handleCecVolume('up', 5)}
+                className="px-1.5 py-0.5 rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 font-mono text-[11px] font-bold leading-none disabled:opacity-40 cursor-pointer"
+                title="Subir volumen del TV 5 pasos (HDMI-CEC)"
+              >
+                +5
+              </button>
+              <button
+                type="button"
+                disabled={savingVolume}
+                onClick={() => handleCecVolume('mute', 1)}
+                className="px-1.5 py-0.5 rounded-full bg-slate-700/60 hover:bg-rose-500/30 text-slate-200 hover:text-rose-200 text-[11px] font-medium leading-none disabled:opacity-40 cursor-pointer ml-0.5"
+                title="Silenciar / reactivar TV (HDMI-CEC Mute)"
+              >
+                Mute
+              </button>
             </div>
 
             {/* Control de Energía (Encender / Apagar / Reiniciar) */}

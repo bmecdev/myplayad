@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
-  "commit": "4cb30df",
+  "version": "1.5.1",
+  "commit": "3ccd65a",
   "commitDate": "2026-12-19",
-  "branch": "feat/tv-volume-cec-slider"
+  "branch": "feat/tv-cec-volume-buttons"
 }

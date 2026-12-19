@@ -206,13 +206,32 @@ export async function publishWifiKeyCommand(params: {
 
 export async function publishVolumeCommand(params: {
   screenId: string;
-  volume: number;
+  volume?: number;
   previousVolume?: number;
+  cecAction?: 'up' | 'down' | 'mute';
+  steps?: number;
   triggeredBy?: string;
 }) {
   try {
     const client = getClient();
-    const clampedVol = Math.max(0, Math.min(100, Math.round(params.volume)));
+    if (params.cecAction) {
+      const safeSteps = Math.max(1, Math.min(15, Math.round(params.steps ?? 1)));
+      const payload = JSON.stringify({
+        action: 'CEC_VOLUME',
+        screenId: params.screenId,
+        cecAction: params.cecAction,
+        steps: params.cecAction === 'mute' ? 1 : safeSteps,
+        triggeredBy: params.triggeredBy || 'portal',
+        timestamp: Date.now(),
+      });
+      client.publish(`screens/${params.screenId}/commands`, payload, { qos: 1 });
+      console.log(
+        `[MQTT Publisher] Published CEC_VOLUME (${params.cecAction} x${safeSteps}) for screen ${params.screenId} by ${params.triggeredBy || 'portal'}`
+      );
+      return;
+    }
+
+    const clampedVol = Math.max(0, Math.min(100, Math.round(params.volume ?? 50)));
     const prevVol =
       typeof params.previousVolume === 'number'
         ? Math.max(0, Math.min(100, Math.round(params.previousVolume)))
@@ -231,6 +250,6 @@ export async function publishVolumeCommand(params: {
       `[MQTT Publisher] Published SET_VOLUME (${prevVol}% -> ${clampedVol}%) for screen ${params.screenId} by ${params.triggeredBy || 'portal'}`
     );
   } catch (err) {
-    console.error('[MQTT Publisher] Failed to publish SET_VOLUME command:', err);
+    console.error('[MQTT Publisher] Failed to publish volume command:', err);
   }
 }

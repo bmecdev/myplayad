@@ -204,6 +204,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       orientation,
       audioEnabled,
       audioVolume,
+      cecVolumeAction,
+      cecSteps,
       autoPowerEnabled,
       powerOnTime,
       powerOffTime,
@@ -254,6 +256,20 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         : existingScreen.hardwareMonthlyPrice;
 
     const planChanged = updatedPlanId !== existingScreen.planId;
+
+    if (cecVolumeAction === 'up' || cecVolumeAction === 'down' || cecVolumeAction === 'mute') {
+      await publishVolumeCommand({
+        screenId: id,
+        cecAction: cecVolumeAction,
+        steps: typeof cecSteps === 'number' ? cecSteps : 1,
+        triggeredBy: currentUser.username || currentUser.name,
+      });
+      return NextResponse.json({
+        success: true,
+        cecVolumeAction,
+        steps: typeof cecSteps === 'number' ? cecSteps : 1,
+      });
+    }
 
     const updated = await prisma.screen.update({
       where: { id },

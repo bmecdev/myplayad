@@ -57,7 +57,7 @@ let cachedRanking = null;
 let isGameAdPlaying = false;
 let isGameSessionActive = false;
 let screenAudioEnabled = false; // Por defecto TV silenciada (audio en el celular); se habilita desde el Portal
-let screenAudioVolume = 50; // Volumen TV 0..100% controlado desde el Portal (CEC + salida HDMI)
+let screenAudioVolume = 100; // Salida digital al 100% para que el TV (HDMI-CEC 0-100%) sea la fuente de verdad
 
 function syncScreenAudioState() {
     const volRatio = Math.max(0, Math.min(1, screenAudioVolume / 100));
@@ -563,15 +563,13 @@ async function checkSchedule() {
             setScreenSleepMode(false);
         }
 
-        // Sincronizar permiso de audio y volumen en pantalla TV desde el Portal (por defecto false = silenciado)
+        // Sincronizar permiso de audio en pantalla TV desde el Portal (volumen físico controlado por CEC en el TV)
         if (typeof data.audioEnabled === 'boolean') {
             screenAudioEnabled = data.audioEnabled;
         } else {
             screenAudioEnabled = false;
         }
-        if (typeof data.audioVolume === 'number' && Number.isFinite(data.audioVolume)) {
-            screenAudioVolume = Math.max(0, Math.min(100, Math.round(data.audioVolume)));
-        }
+        screenAudioVolume = 100;
         syncScreenAudioState();
 
         // Sincronizar orientación con el Portal al instante en el navegador (0°/90°/180°/270°)
