@@ -93,7 +93,7 @@ body {
     border: 2px solid var(--primary);
     color: #ffffff;
     font-family: 'Press Start 2P', monospace;
-    font-size: 12px;
+    font-size: 16px;
     padding: 12px;
     text-align: center;
     border-radius: 6px;
@@ -636,4 +636,17 @@ img, svg {
     -webkit-user-drag: none;
     user-drag: none;
     pointer-events: none;
+}
+
+
+/* Mobile Zoom Hardening (Global) */
+html, body {
+    touch-action: none;
+    -webkit-text-size-adjust: 100%;
+}
+input[type="text"], input[type="email"], input[type="tel"], textarea {
+    font-size: max(16px, 1em);
+}
+button, a {
+    touch-action: manipulation;
 }

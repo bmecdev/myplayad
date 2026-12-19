@@ -286,3 +286,16 @@ img, svg {
     user-drag: none;
     pointer-events: none;
 }
+
+
+/* Mobile Zoom Hardening (Global) */
+html, body {
+    touch-action: none;
+    -webkit-text-size-adjust: 100%;
+}
+input[type="text"], input[type="email"], input[type="tel"], textarea {
+    font-size: max(16px, 1em);
+}
+button, a {
+    touch-action: manipulation;
+}
