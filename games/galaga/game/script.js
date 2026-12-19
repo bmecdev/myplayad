@@ -3086,7 +3086,7 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
 
         adVideoPlayer.src = videoUrl;
         adVideoPlayer.currentTime = 0;
-        adVideoPlayer.muted = false;
+        adVideoPlayer.muted = (window.__MYPLAYAD_SCREEN_AUDIO_ENABLED === false);
 
         const p = adVideoPlayer.play();
         if (p !== undefined) {
@@ -3444,3 +3444,50 @@ window.addEventListener('message', (e) => {
     if (e.data.type === 'GET_RANKING') loadRanking();
 });
 [0, 50, 150, 300, 600, 1200].forEach(d => setTimeout(autoScale, d));
+
+// === Control de Audio en Pantalla TV desde el Portal (por defecto silenciado dentro del Hub; audio siempre activo en el control móvil) ===
+(function setupPortalScreenAudioControl() {
+    if (window.__myPlayAdScreenAudioInstalled) return;
+    window.__myPlayAdScreenAudioInstalled = true;
+
+    const isEmbeddedInHub = window.parent && window.parent !== window;
+    // Si corre dentro del Hub (iframe), arranca silenciado hasta que el Portal envíe audioEnabled=true.
+    // Si se abre standalone (pruebas locales con teclado), mantiene audio activo.
+    window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = !isEmbeddedInHub;
+
+    const applyAudioPolicy = () => {
+        const allowScreenAudio = Boolean(window.__MYPLAYAD_SCREEN_AUDIO_ENABLED);
+        try {
+            if (typeof audio !== 'undefined' && audio && typeof audio.setMutedForAd === 'function') {
+                if (!audio.__origSetMutedForAd) {
+                    audio.__origSetMutedForAd = audio.setMutedForAd.bind(audio);
+                    audio.__lastAdMuteReq = false;
+                    audio.setMutedForAd = function(muted) {
+                        audio.__lastAdMuteReq = Boolean(muted);
+                        return audio.__origSetMutedForAd(audio.__lastAdMuteReq || !window.__MYPLAYAD_SCREEN_AUDIO_ENABLED);
+                    };
+                }
+                audio.__origSetMutedForAd(Boolean(audio.__lastAdMuteReq) || !allowScreenAudio);
+            }
+        } catch (_) {}
+        try {
+            const adEl = document.getElementById('ad-video-player');
+            if (adEl) adEl.muted = !allowScreenAudio;
+        } catch (_) {}
+    };
+
+    window.addEventListener('message', (event) => {
+        if (!event.data) return;
+        if (event.data.type === 'SET_SCREEN_AUDIO') {
+            window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = Boolean(event.data.enabled);
+            applyAudioPolicy();
+        } else if (event.data.type === 'AD_VIDEO_RESPONSE' && typeof event.data.audioEnabled === 'boolean') {
+            window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = event.data.audioEnabled;
+            applyAudioPolicy();
+        }
+    });
+
+    // Aplicar política inicial tras la creación de `audio` y al iniciar anuncios
+    setTimeout(applyAudioPolicy, 0);
+    setTimeout(applyAudioPolicy, 800);
+})();

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Monitor, ArrowLeft, Film, Gamepad2, Trash2, Upload, Loader2, CheckCircle2, AlertCircle, Calendar, RefreshCw, Power, RotateCw, Cpu, Copy, Check, Clock, Sun, Moon, Save, Unlink, Smartphone, Tv, Gift, Pencil, Award } from 'lucide-react';
+import { Monitor, ArrowLeft, Film, Gamepad2, Trash2, Upload, Loader2, CheckCircle2, AlertCircle, Calendar, RefreshCw, Power, RotateCw, Cpu, Copy, Check, Clock, Sun, Moon, Save, Unlink, Smartphone, Tv, Gift, Pencil, Award, Volume2, VolumeX } from 'lucide-react';
 import Link from 'next/link';
 import UpdateModal from '@/components/UpdateModal';
 import WifiKeyCard, { WifiNetworkInfo } from '@/components/WifiKeyCard';
@@ -40,6 +40,7 @@ type ScreenDetail = {
   lastSeen?: string;
   userId?: string | null;
   displayState?: 'ON' | 'OFF' | string;
+  audioEnabled?: boolean;
   autoPowerEnabled?: boolean;
   powerOnTime?: string | null;
   powerOffTime?: string | null;
@@ -223,7 +224,9 @@ export default function ScreenDetailPage() {
   // OTA Update Modal State
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
 
-  // Power Schedule State (Horario de Encendido y Apagado)
+  // Power Schedule State (Horario de Encendido y Apagado) y Audio en Pantalla TV
+  const [audioEnabled, setAudioEnabled] = useState(false);
+  const [savingAudio, setSavingAudio] = useState(false);
   const [autoPowerEnabled, setAutoPowerEnabled] = useState(true);
   const [powerOnTime, setPowerOnTime] = useState('08:00');
   const [powerOffTime, setPowerOffTime] = useState('22:00');
@@ -272,8 +275,9 @@ export default function ScreenDetailPage() {
       }
       setUpcomingSchedules(data.upcomingSchedules || []);
       
-      // Sincronizar estado del horario de energía
+      // Sincronizar estado del horario de energía y audio en TV
       if (data.screen) {
+        setAudioEnabled(Boolean(data.screen.audioEnabled));
         setAutoPowerEnabled(data.screen.autoPowerEnabled ?? true);
         setPowerOnTime(data.screen.powerOnTime || '08:00');
         setPowerOffTime(data.screen.powerOffTime || '22:00');
@@ -430,6 +434,31 @@ export default function ScreenDetailPage() {
       setRewardError(err.message || 'Error de conexión');
     } finally {
       setSavingReward(false);
+    }
+  };
+
+  const handleToggleScreenAudio = async () => {
+    if (!screen || savingAudio) return;
+    const nextVal = !audioEnabled;
+    setSavingAudio(true);
+    setAudioEnabled(nextVal);
+    try {
+      const res = await fetch(`/api/screens/${screen.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audioEnabled: nextVal }),
+      });
+      if (!res.ok) {
+        setAudioEnabled(!nextVal);
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'No se pudo actualizar el audio de la pantalla');
+        return;
+      }
+      setScreen((prev) => (prev ? { ...prev, audioEnabled: nextVal } : prev));
+    } catch {
+      setAudioEnabled(!nextVal);
+    } finally {
+      setSavingAudio(false);
     }
   };
 
@@ -948,6 +977,26 @@ export default function ScreenDetailPage() {
                 </>
               )}
             </span>
+
+            {/* Control de Audio en Pantalla TV (por defecto silenciado; audio siempre en control móvil) */}
+            <button
+              type="button"
+              onClick={handleToggleScreenAudio}
+              disabled={savingAudio}
+              className={`text-xs px-2.5 py-0.5 rounded-full border font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                audioEnabled
+                  ? 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border-sky-500/35'
+                  : 'bg-slate-500/10 hover:bg-slate-500/20 text-slate-300 border-slate-500/25'
+              }`}
+              title={
+                audioEnabled
+                  ? 'Audio en pantalla TV habilitado. Clic para silenciar la TV (el audio sigue en el celular).'
+                  : 'Pantalla TV silenciada (el audio suena en el celular del jugador). Clic para habilitar audio en la TV.'
+              }
+            >
+              {audioEnabled ? <Volume2 className="w-3 h-3 text-sky-300" /> : <VolumeX className="w-3 h-3 text-slate-400" />}
+              <span>{audioEnabled ? 'Audio TV: Activo' : 'Audio TV: Silenciado'}</span>
+            </button>
 
             {/* Control de Energía (Encender / Apagar / Reiniciar) */}
             <button

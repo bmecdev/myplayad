@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
-import { publishOrientationCommand, normalizeOrientation } from '@/lib/mqttPublisher';
+import { publishOrientationCommand, normalizeOrientation, publishSyncEvent } from '@/lib/mqttPublisher';
 import { syncScreenGames } from '@/lib/gameQuota';
 import { normalizeHardwareType } from '@/lib/billing';
 
@@ -153,6 +153,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         hardwareMonthlyPrice: screen.hardwareMonthlyPrice || 0,
         orientation: screen.orientation || 'PORTRAIT',
         displayState: screen.displayState,
+        audioEnabled: Boolean(screen.audioEnabled),
         autoPowerEnabled: screen.autoPowerEnabled,
         powerOnTime: screen.powerOnTime,
         powerOffTime: screen.powerOffTime,
@@ -200,6 +201,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       consoleId,
       hardwareSerial,
       orientation,
+      audioEnabled,
       autoPowerEnabled,
       powerOnTime,
       powerOffTime,
@@ -281,6 +283,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
           orientation !== undefined
             ? normalizeOrientation(orientation).orientation
             : existingScreen.orientation,
+        audioEnabled:
+          audioEnabled !== undefined ? Boolean(audioEnabled) : existingScreen.audioEnabled,
         autoPowerEnabled:
           autoPowerEnabled !== undefined ? Boolean(autoPowerEnabled) : existingScreen.autoPowerEnabled,
         powerOnTime:
@@ -313,6 +317,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
     if (planChanged) {
       await syncScreenGames(id);
+    }
+
+    if (audioEnabled !== undefined) {
+      await publishSyncEvent(id);
     }
 
     if (orientation !== undefined) {
