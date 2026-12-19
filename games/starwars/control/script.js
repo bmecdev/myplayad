@@ -319,6 +319,21 @@ function isPortraitMode() {
     return window.innerHeight > window.innerWidth;
 }
 
+let pendingLandscapeStartFn = null;
+
+function startWhenLandscape(fn) {
+    if (isPortraitMode()) {
+        pendingLandscapeStartFn = fn;
+        if (typeof status !== 'undefined' && status) {
+            status.textContent = 'GIRA TU CELULAR A HORIZONTAL PARA EMPEZAR';
+        }
+        updateOrientationView();
+    } else {
+        pendingLandscapeStartFn = null;
+        fn();
+    }
+}
+
 function updateOrientationView() {
     if (adWaitingScreen && adWaitingScreen.style.display === 'flex') {
         if (rotateScreen) rotateScreen.style.display = 'none';
@@ -344,6 +359,11 @@ function updateOrientationView() {
             if (rotateScreen) rotateScreen.style.display = 'none';
             if (roomSelection) roomSelection.style.display = 'none';
             if (flightContainer) flightContainer.style.display = 'flex';
+            if (typeof pendingLandscapeStartFn === 'function') {
+                const fn = pendingLandscapeStartFn;
+                pendingLandscapeStartFn = null;
+                fn();
+            }
         }
     } else {
         // Pantalla inicial de bienvenida y nickname
@@ -839,7 +859,7 @@ window.addEventListener('DOMContentLoaded', () => {
             roomSelection.style.display = 'none';
             updateOrientationView();
 
-            initSignaling();
+            startWhenLandscape(() => initSignaling());
         });
     }
 });

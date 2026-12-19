@@ -1,3 +1,76 @@
+// Aviso de girar a vertical SOLO cuando el jugador gana un premio y sostiene el celular en horizontal
+function isRewardLandscapeMode() {
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.type === 'string') {
+        if (window.screen.orientation.type.startsWith('landscape')) return true;
+        if (window.screen.orientation.type.startsWith('portrait')) return false;
+    }
+    if (typeof window.orientation === 'number') {
+        if (window.orientation === 90 || window.orientation === -90) return true;
+        if (window.orientation === 0 || window.orientation === 180) return false;
+    }
+    return window.innerWidth > window.innerHeight;
+}
+
+function enableRewardPortraitPrompt(rewardSectionEl, prizeTitle) {
+    if (!rewardSectionEl) return;
+
+    let overlay = document.getElementById('reward-rotate-prompt');
+    if (!overlay) {
+        if (!document.getElementById('reward-rotate-style')) {
+            const st = document.createElement('style');
+            st.id = 'reward-rotate-style';
+            st.textContent = '@keyframes rewardPhoneTilt { 0%,100% { transform: rotate(-90deg); } 50% { transform: rotate(0deg); } }';
+            document.head.appendChild(st);
+        }
+        overlay = document.createElement('div');
+        overlay.id = 'reward-rotate-prompt';
+        overlay.style.cssText = [
+            'position: fixed',
+            'inset: 0',
+            'z-index: 99999',
+            'background: rgba(6, 11, 8, 0.96)',
+            'display: none',
+            'flex-direction: column',
+            'align-items: center',
+            'justify-content: center',
+            'text-align: center',
+            'padding: 24px',
+            'gap: 14px',
+            'touch-action: none',
+            'font-family: system-ui, -apple-system, sans-serif',
+            'color: #eafff2'
+        ].join(';');
+        overlay.innerHTML =
+            '<div style="font-size: 56px; line-height: 1; animation: rewardPhoneTilt 1.8s ease-in-out infinite;">📱</div>' +
+            '<div style="font-size: 20px; font-weight: 900; color: #ffb703; letter-spacing: 0.5px;">🎁 ¡GANASTE UN PREMIO!</div>' +
+            '<div id="reward-rotate-prize" style="font-size: 15px; font-weight: 700; color: #3dff8a;"></div>' +
+            '<div style="font-size: 15px; color: #d1fae5; max-width: 340px; line-height: 1.4;">Gira tu celular a posición <strong>VERTICAL</strong> y reclama tu premio.</div>';
+        document.body.appendChild(overlay);
+    }
+
+    const prizeEl = document.getElementById('reward-rotate-prize');
+    if (prizeEl) prizeEl.textContent = prizeTitle || '';
+
+    const syncPrompt = () => {
+        const rewardVisible = rewardSectionEl.style.display !== 'none';
+        if (rewardVisible && isRewardLandscapeMode()) {
+            overlay.style.display = 'flex';
+        } else {
+            overlay.style.display = 'none';
+        }
+    };
+
+    syncPrompt();
+    if (!window.__rewardRotateBound) {
+        window.__rewardRotateBound = true;
+        window.addEventListener('orientationchange', () => setTimeout(syncPrompt, 120));
+        window.addEventListener('resize', () => setTimeout(syncPrompt, 120));
+        if (window.screen && window.screen.orientation && window.screen.orientation.addEventListener) {
+            try { window.screen.orientation.addEventListener('change', () => setTimeout(syncPrompt, 100)); } catch (_) {}
+        }
+    }
+}
+
 /**
  * MyPlayAd - Módulo Unificado de Premios y Captación de Leads (Multi-tenant)
  * Se ejecuta automáticamente al finalizar la partida en el controlador móvil.
