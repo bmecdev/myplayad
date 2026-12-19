@@ -2447,11 +2447,14 @@ window.addEventListener('message', (e) => {
 
     const isEmbeddedInHub = window.parent && window.parent !== window;
     // Si corre dentro del Hub (iframe), la TV arranca silenciada hasta que el Portal envíe audioEnabled=true.
-    // Si se abre standalone (pruebas locales con teclado), mantiene audio activo.
+    // Si se abre standalone (pruebas locales con teclado), mantiene audio activo al 100%.
     window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = !isEmbeddedInHub;
+    window.__MYPLAYAD_SCREEN_AUDIO_VOLUME = isEmbeddedInHub ? 50 : 100;
 
     const applyAudioPolicy = () => {
-        const allowScreenAudio = Boolean(window.__MYPLAYAD_SCREEN_AUDIO_ENABLED);
+        const volPct = Math.max(0, Math.min(100, Number(window.__MYPLAYAD_SCREEN_AUDIO_VOLUME ?? 50)));
+        const volRatio = volPct / 100;
+        const allowScreenAudio = Boolean(window.__MYPLAYAD_SCREEN_AUDIO_ENABLED) && volPct > 0;
         try {
             if (typeof audio !== 'undefined' && audio) {
                 if (!audio.__portalAudioHooked) {
@@ -2464,14 +2467,16 @@ window.addEventListener('message', (e) => {
                     if (typeof audio.init === 'function') {
                         audio.__origInit = audio.init.bind(audio);
                         audio.init = function() {
-                            if (!window.__MYPLAYAD_SCREEN_AUDIO_ENABLED) return;
+                            const v = Math.max(0, Math.min(100, Number(window.__MYPLAYAD_SCREEN_AUDIO_VOLUME ?? 50)));
+                            if (!window.__MYPLAYAD_SCREEN_AUDIO_ENABLED || v <= 0) return;
                             return audio.__origInit();
                         };
                     }
                     if (typeof audio.resume === 'function') {
                         audio.__origResume = audio.resume.bind(audio);
                         audio.resume = function() {
-                            if (!window.__MYPLAYAD_SCREEN_AUDIO_ENABLED) return;
+                            const v = Math.max(0, Math.min(100, Number(window.__MYPLAYAD_SCREEN_AUDIO_VOLUME ?? 50)));
+                            if (!window.__MYPLAYAD_SCREEN_AUDIO_ENABLED || v <= 0) return;
                             return audio.__origResume();
                         };
                     }
@@ -2482,14 +2487,21 @@ window.addEventListener('message', (e) => {
                             // adMuted controla únicamente la pausa durante el video publicitario
                             // para NO bloquear broadcastSFX() hacia el celular durante la partida.
                             const res = audio.__origSetMutedForAd(audio.__lastAdMuteReq);
-                            if (!window.__MYPLAYAD_SCREEN_AUDIO_ENABLED && audio.ctx) {
+                            const v = Math.max(0, Math.min(100, Number(window.__MYPLAYAD_SCREEN_AUDIO_VOLUME ?? 50)));
+                            const allowed = Boolean(window.__MYPLAYAD_SCREEN_AUDIO_ENABLED) && v > 0;
+                            if (audio.ctx) {
                                 try {
-                                    if (audio.masterGain) {
+                                    if (!allowed) {
+                                        if (audio.masterGain) {
+                                            audio.masterGain.gain.cancelScheduledValues(audio.ctx.currentTime);
+                                            audio.masterGain.gain.setValueAtTime(0, audio.ctx.currentTime);
+                                        }
+                                        if (audio.ctx.state === 'running') {
+                                            audio.ctx.suspend().catch(() => {});
+                                        }
+                                    } else if (!audio.__lastAdMuteReq && audio.masterGain) {
                                         audio.masterGain.gain.cancelScheduledValues(audio.ctx.currentTime);
-                                        audio.masterGain.gain.setValueAtTime(0, audio.ctx.currentTime);
-                                    }
-                                    if (audio.ctx.state === 'running') {
-                                        audio.ctx.suspend().catch(() => {});
+                                        audio.masterGain.gain.setValueAtTime((audio.__defaultGain || 0.45) * (v / 100), audio.ctx.currentTime);
                                     }
                                 } catch (_) {}
                             }
@@ -2509,7 +2521,7 @@ window.addEventListener('message', (e) => {
                         try {
                             if (audio.masterGain) {
                                 audio.masterGain.gain.cancelScheduledValues(audio.ctx.currentTime);
-                                audio.masterGain.gain.setValueAtTime(audio.__defaultGain || 0.45, audio.ctx.currentTime);
+                                audio.masterGain.gain.setValueAtTime((audio.__defaultGain || 0.45) * volRatio, audio.ctx.currentTime);
                             }
                             if (audio.ctx.state === 'suspended') {
                                 audio.ctx.resume().catch(() => {});
@@ -2519,8 +2531,6 @@ window.addEventListener('message', (e) => {
                 } else if (audio.ctx) {
                     try {
                         if (audio.masterGain) {
-                            const cur = audio.masterGain.gain.value;
-                            if (cur > 0) audio.__defaultGain = cur;
                             audio.masterGain.gain.cancelScheduledValues(audio.ctx.currentTime);
                             audio.masterGain.gain.setValueAtTime(0, audio.ctx.currentTime);
                         }
@@ -2536,7 +2546,7 @@ window.addEventListener('message', (e) => {
             const adEl = document.getElementById('ad-video-player');
             if (adEl) {
                 adEl.muted = !allowScreenAudio;
-                if (allowScreenAudio) adEl.volume = 1.0;
+                adEl.volume = volRatio;
             }
         } catch (_) {}
     };
@@ -2545,9 +2555,17 @@ window.addEventListener('message', (e) => {
         if (!event.data || typeof event.data !== 'object') return;
         if (event.data.type === 'SET_SCREEN_AUDIO') {
             window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = Boolean(event.data.enabled);
+            if (typeof event.data.volume === 'number' && Number.isFinite(event.data.volume)) {
+                window.__MYPLAYAD_SCREEN_AUDIO_VOLUME = Math.max(0, Math.min(100, Math.round(event.data.volume)));
+            }
             applyAudioPolicy();
-        } else if (event.data.type === 'AD_VIDEO_RESPONSE' && typeof event.data.audioEnabled === 'boolean') {
-            window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = Boolean(event.data.audioEnabled);
+        } else if (event.data.type === 'AD_VIDEO_RESPONSE') {
+            if (typeof event.data.audioEnabled === 'boolean') {
+                window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = Boolean(event.data.audioEnabled);
+            }
+            if (typeof event.data.audioVolume === 'number' && Number.isFinite(event.data.audioVolume)) {
+                window.__MYPLAYAD_SCREEN_AUDIO_VOLUME = Math.max(0, Math.min(100, Math.round(event.data.audioVolume)));
+            }
             applyAudioPolicy();
         }
     });

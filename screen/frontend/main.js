@@ -57,16 +57,20 @@ let cachedRanking = null;
 let isGameAdPlaying = false;
 let isGameSessionActive = false;
 let screenAudioEnabled = false; // Por defecto TV silenciada (audio en el celular); se habilita desde el Portal
+let screenAudioVolume = 50; // Volumen TV 0..100% controlado desde el Portal (CEC + salida HDMI)
 
 function syncScreenAudioState() {
+    const volRatio = Math.max(0, Math.min(1, screenAudioVolume / 100));
     if (videoPlayer) {
-        videoPlayer.muted = !screenAudioEnabled || isGameAdPlaying || isGameSessionActive;
+        videoPlayer.muted = !screenAudioEnabled || screenAudioVolume <= 0 || isGameAdPlaying || isGameSessionActive;
+        try { videoPlayer.volume = volRatio; } catch (_) {}
     }
     if (gameFrame && gameFrame.contentWindow) {
         try {
             gameFrame.contentWindow.postMessage({
                 type: 'SET_SCREEN_AUDIO',
-                enabled: screenAudioEnabled
+                enabled: screenAudioEnabled && screenAudioVolume > 0,
+                volume: screenAudioVolume
             }, '*');
         } catch (_) {}
     }
@@ -497,6 +501,13 @@ async function initialize() {
                 : activeOrientation;
             console.log(`[SSE] Rotación instantánea recibida: ${newOrient}`);
             applyBrowserOrientation(newOrient);
+        } else if (typeof event.data === 'string' && event.data.startsWith('volume:')) {
+            const parsedVol = Number(event.data.slice('volume:'.length));
+            if (Number.isFinite(parsedVol)) {
+                screenAudioVolume = Math.max(0, Math.min(100, Math.round(parsedVol)));
+                console.log(`[SSE] Volumen TV actualizado: ${screenAudioVolume}%`);
+                syncScreenAudioState();
+            }
         } else if (event.data === 'updating') {
             console.log('[SSE] Actualización de software en curso...');
             showOtaBanner('ACTUALIZANDO SISTEMA (OTA)', 'Descargando última versión de GitHub origin/main...');
@@ -552,11 +563,14 @@ async function checkSchedule() {
             setScreenSleepMode(false);
         }
 
-        // Sincronizar permiso de audio en pantalla TV desde el Portal (por defecto false = silenciado)
+        // Sincronizar permiso de audio y volumen en pantalla TV desde el Portal (por defecto false = silenciado)
         if (typeof data.audioEnabled === 'boolean') {
             screenAudioEnabled = data.audioEnabled;
         } else {
             screenAudioEnabled = false;
+        }
+        if (typeof data.audioVolume === 'number' && Number.isFinite(data.audioVolume)) {
+            screenAudioVolume = Math.max(0, Math.min(100, Math.round(data.audioVolume)));
         }
         syncScreenAudioState();
 
@@ -711,11 +725,13 @@ window.addEventListener('message', async (event) => {
                 type: 'AD_VIDEO_RESPONSE',
                 videoUrl: adUrl,
                 screenId: screenId,
-                audioEnabled: screenAudioEnabled
+                audioEnabled: screenAudioEnabled && screenAudioVolume > 0,
+                audioVolume: screenAudioVolume
             }, '*');
             gameFrame.contentWindow.postMessage({
                 type: 'SET_SCREEN_AUDIO',
-                enabled: screenAudioEnabled
+                enabled: screenAudioEnabled && screenAudioVolume > 0,
+                volume: screenAudioVolume
             }, '*');
         }
     } else if (event.data.type === 'GAME_AD_START') {
