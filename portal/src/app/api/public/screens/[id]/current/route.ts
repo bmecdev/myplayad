@@ -85,6 +85,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             upcoming: [],
             orientation: screen?.orientation || 'PORTRAIT',
             audioEnabled: Boolean(screen?.audioEnabled),
+            audioVolume: typeof screen?.audioVolume === 'number' ? screen.audioVolume : 50,
             power: {
               autoPowerEnabled: screen.autoPowerEnabled,
               powerOnTime: screen.powerOnTime,
@@ -111,6 +112,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           upcoming: [],
           orientation: screen?.orientation || 'PORTRAIT',
           audioEnabled: Boolean(screen?.audioEnabled),
+          audioVolume: typeof screen?.audioVolume === 'number' ? screen.audioVolume : 50,
           power: {
             autoPowerEnabled: screen.autoPowerEnabled,
             powerOnTime: screen.powerOnTime,
@@ -230,6 +232,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       upcoming: any[]; 
       orientation?: string; 
       audioEnabled?: boolean;
+      audioVolume?: number;
       power?: any;
       reward?: {
         enabled: boolean;
@@ -243,6 +246,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       upcoming,
       orientation: screen?.orientation || 'PORTRAIT',
       audioEnabled: Boolean(screen?.audioEnabled),
+      audioVolume: typeof screen?.audioVolume === 'number' ? screen.audioVolume : 50,
       power: screen ? {
         autoPowerEnabled: screen.autoPowerEnabled,
         powerOnTime: screen.powerOnTime,

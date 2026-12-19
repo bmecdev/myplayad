@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
-import { publishOrientationCommand, normalizeOrientation, publishSyncEvent } from '@/lib/mqttPublisher';
+import { publishOrientationCommand, normalizeOrientation, publishSyncEvent, publishVolumeCommand } from '@/lib/mqttPublisher';
 import { syncScreenGames } from '@/lib/gameQuota';
 import { normalizeHardwareType } from '@/lib/billing';
 
@@ -154,6 +154,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         orientation: screen.orientation || 'PORTRAIT',
         displayState: screen.displayState,
         audioEnabled: Boolean(screen.audioEnabled),
+        audioVolume: typeof screen.audioVolume === 'number' ? screen.audioVolume : 50,
         autoPowerEnabled: screen.autoPowerEnabled,
         powerOnTime: screen.powerOnTime,
         powerOffTime: screen.powerOffTime,
@@ -202,6 +203,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       hardwareSerial,
       orientation,
       audioEnabled,
+      audioVolume,
       autoPowerEnabled,
       powerOnTime,
       powerOffTime,
@@ -285,6 +287,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
             : existingScreen.orientation,
         audioEnabled:
           audioEnabled !== undefined ? Boolean(audioEnabled) : existingScreen.audioEnabled,
+        audioVolume:
+          audioVolume !== undefined && Number.isFinite(Number(audioVolume))
+            ? Math.max(0, Math.min(100, Math.round(Number(audioVolume))))
+            : existingScreen.audioVolume,
         autoPowerEnabled:
           autoPowerEnabled !== undefined ? Boolean(autoPowerEnabled) : existingScreen.autoPowerEnabled,
         powerOnTime:
@@ -319,7 +325,17 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       await syncScreenGames(id);
     }
 
-    if (audioEnabled !== undefined) {
+    if (audioVolume !== undefined && Number.isFinite(Number(audioVolume))) {
+      const nextVolume = Math.max(0, Math.min(100, Math.round(Number(audioVolume))));
+      await publishVolumeCommand({
+        screenId: id,
+        volume: nextVolume,
+        previousVolume: existingScreen.audioVolume,
+        triggeredBy: currentUser.username || currentUser.name,
+      });
+    }
+
+    if (audioEnabled !== undefined || audioVolume !== undefined) {
       await publishSyncEvent(id);
     }
 

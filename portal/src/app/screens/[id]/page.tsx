@@ -41,6 +41,7 @@ type ScreenDetail = {
   userId?: string | null;
   displayState?: 'ON' | 'OFF' | string;
   audioEnabled?: boolean;
+  audioVolume?: number;
   autoPowerEnabled?: boolean;
   powerOnTime?: string | null;
   powerOffTime?: string | null;
@@ -227,6 +228,8 @@ export default function ScreenDetailPage() {
   // Power Schedule State (Horario de Encendido y Apagado) y Audio en Pantalla TV
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [savingAudio, setSavingAudio] = useState(false);
+  const [audioVolume, setAudioVolume] = useState(50);
+  const [savingVolume, setSavingVolume] = useState(false);
   const [autoPowerEnabled, setAutoPowerEnabled] = useState(true);
   const [powerOnTime, setPowerOnTime] = useState('08:00');
   const [powerOffTime, setPowerOffTime] = useState('22:00');
@@ -278,6 +281,7 @@ export default function ScreenDetailPage() {
       // Sincronizar estado del horario de energía y audio en TV
       if (data.screen) {
         setAudioEnabled(Boolean(data.screen.audioEnabled));
+        setAudioVolume(typeof data.screen.audioVolume === 'number' ? data.screen.audioVolume : 50);
         setAutoPowerEnabled(data.screen.autoPowerEnabled ?? true);
         setPowerOnTime(data.screen.powerOnTime || '08:00');
         setPowerOffTime(data.screen.powerOffTime || '22:00');
@@ -459,6 +463,32 @@ export default function ScreenDetailPage() {
       setAudioEnabled(!nextVal);
     } finally {
       setSavingAudio(false);
+    }
+  };
+
+  const handleCommitVolume = async (targetVol: number) => {
+    if (!screen || savingVolume) return;
+    const clamped = Math.max(0, Math.min(100, Math.round(targetVol)));
+    const prevVol = typeof screen.audioVolume === 'number' ? screen.audioVolume : audioVolume;
+    setAudioVolume(clamped);
+    setSavingVolume(true);
+    try {
+      const res = await fetch(`/api/screens/${screen.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audioVolume: clamped }),
+      });
+      if (!res.ok) {
+        setAudioVolume(prevVol);
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'No se pudo ajustar el volumen de la TV');
+        return;
+      }
+      setScreen((prev) => (prev ? { ...prev, audioVolume: clamped } : prev));
+    } catch {
+      setAudioVolume(prevVol);
+    } finally {
+      setSavingVolume(false);
     }
   };
 
@@ -997,6 +1027,48 @@ export default function ScreenDetailPage() {
               {audioEnabled ? <Volume2 className="w-3 h-3 text-sky-300" /> : <VolumeX className="w-3 h-3 text-slate-400" />}
               <span>{audioEnabled ? 'Audio TV: Activo' : 'Audio TV: Silenciado'}</span>
             </button>
+
+            {/* Control de Volumen TV vía HDMI-CEC + Salida Digital */}
+            <div
+              className="flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-full border border-sky-500/25 bg-sky-500/10 text-sky-200"
+              title="Ajusta el volumen del TV por HDMI-CEC y salida HDMI del Hub (0% - 100%)"
+            >
+              <button
+                type="button"
+                disabled={savingVolume || audioVolume <= 0}
+                onClick={() => handleCommitVolume(audioVolume - 5)}
+                className="w-4 h-4 flex items-center justify-center rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 font-bold leading-none disabled:opacity-40 cursor-pointer"
+                title="Bajar volumen TV (CEC -5%)"
+              >
+                -
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={audioVolume}
+                disabled={savingVolume}
+                onChange={(e) => setAudioVolume(Number(e.target.value))}
+                onMouseUp={(e) => handleCommitVolume(Number((e.target as HTMLInputElement).value))}
+                onTouchEnd={(e) => handleCommitVolume(Number((e.target as HTMLInputElement).value))}
+                onKeyUp={(e) => handleCommitVolume(Number((e.target as HTMLInputElement).value))}
+                className="w-20 sm:w-24 h-1.5 accent-sky-400 cursor-pointer"
+                aria-label="Volumen TV HDMI-CEC"
+              />
+              <button
+                type="button"
+                disabled={savingVolume || audioVolume >= 100}
+                onClick={() => handleCommitVolume(audioVolume + 5)}
+                className="w-4 h-4 flex items-center justify-center rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 font-bold leading-none disabled:opacity-40 cursor-pointer"
+                title="Subir volumen TV (CEC +5%)"
+              >
+                +
+              </button>
+              <span className="font-mono text-[11px] min-w-[2.4rem] text-right text-sky-300">
+                {audioVolume}%
+              </span>
+            </div>
 
             {/* Control de Energía (Encender / Apagar / Reiniciar) */}
             <button

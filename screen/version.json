@@ -1,6 +1,6 @@
 {
-  "version": "1.4.14",
-  "commit": "a9cf52a",
+  "version": "1.5.0",
+  "commit": "4cb30df",
   "commitDate": "2026-12-19",
-  "branch": "feat/screen-audio-portal-toggle"
+  "branch": "feat/tv-volume-cec-slider"
 }

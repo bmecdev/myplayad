@@ -203,3 +203,34 @@ export async function publishWifiKeyCommand(params: {
     console.error('[MQTT Publisher] Failed to publish APPLY_WIFI_KEY command:', err);
   }
 }
+
+export async function publishVolumeCommand(params: {
+  screenId: string;
+  volume: number;
+  previousVolume?: number;
+  triggeredBy?: string;
+}) {
+  try {
+    const client = getClient();
+    const clampedVol = Math.max(0, Math.min(100, Math.round(params.volume)));
+    const prevVol =
+      typeof params.previousVolume === 'number'
+        ? Math.max(0, Math.min(100, Math.round(params.previousVolume)))
+        : clampedVol;
+    const payload = JSON.stringify({
+      action: 'SET_VOLUME',
+      screenId: params.screenId,
+      volume: clampedVol,
+      previousVolume: prevVol,
+      triggeredBy: params.triggeredBy || 'portal',
+      timestamp: Date.now(),
+    });
+
+    client.publish(`screens/${params.screenId}/commands`, payload, { qos: 1 });
+    console.log(
+      `[MQTT Publisher] Published SET_VOLUME (${prevVol}% -> ${clampedVol}%) for screen ${params.screenId} by ${params.triggeredBy || 'portal'}`
+    );
+  } catch (err) {
+    console.error('[MQTT Publisher] Failed to publish SET_VOLUME command:', err);
+  }
+}
