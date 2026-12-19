@@ -1,6 +1,6 @@
 {
-  "version": "1.4.13",
-  "commit": "c6b3a54",
+  "version": "1.4.14",
+  "commit": "a9cf52a",
   "commitDate": "2026-12-19",
-  "branch": "fix/pregame-ad-env-and-reward-zoom"
+  "branch": "feat/screen-audio-portal-toggle"
 }

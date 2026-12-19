@@ -56,6 +56,21 @@ function updateLayoutMode() {
 let cachedRanking = null;
 let isGameAdPlaying = false;
 let isGameSessionActive = false;
+let screenAudioEnabled = false; // Por defecto TV silenciada (audio en el celular); se habilita desde el Portal
+
+function syncScreenAudioState() {
+    if (videoPlayer) {
+        videoPlayer.muted = !screenAudioEnabled || isGameAdPlaying || isGameSessionActive;
+    }
+    if (gameFrame && gameFrame.contentWindow) {
+        try {
+            gameFrame.contentWindow.postMessage({
+                type: 'SET_SCREEN_AUDIO',
+                enabled: screenAudioEnabled
+            }, '*');
+        } catch (_) {}
+    }
+}
 
 function requestRankingFromGame() {
     if (gameFrame && gameFrame.contentWindow) {
@@ -537,6 +552,14 @@ async function checkSchedule() {
             setScreenSleepMode(false);
         }
 
+        // Sincronizar permiso de audio en pantalla TV desde el Portal (por defecto false = silenciado)
+        if (typeof data.audioEnabled === 'boolean') {
+            screenAudioEnabled = data.audioEnabled;
+        } else {
+            screenAudioEnabled = false;
+        }
+        syncScreenAudioState();
+
         // Sincronizar orientación con el Portal al instante en el navegador (0°/90°/180°/270°)
         if (data.orientation) {
             const rawOrient = String(data.orientation).toUpperCase();
@@ -687,7 +710,12 @@ window.addEventListener('message', async (event) => {
             gameFrame.contentWindow.postMessage({
                 type: 'AD_VIDEO_RESPONSE',
                 videoUrl: adUrl,
-                screenId: screenId
+                screenId: screenId,
+                audioEnabled: screenAudioEnabled
+            }, '*');
+            gameFrame.contentWindow.postMessage({
+                type: 'SET_SCREEN_AUDIO',
+                enabled: screenAudioEnabled
             }, '*');
         }
     } else if (event.data.type === 'GAME_AD_START') {
@@ -704,7 +732,7 @@ window.addEventListener('message', async (event) => {
         const isSleeping = sleepOverlay && !sleepOverlay.classList.contains('hidden');
         // Si no arrancó partida activa, reanudar TV lateral inmediatamente
         if (!isSleeping && !isGameSessionActive && videoPlayer && videoPlaylist.length > 0) {
-            videoPlayer.muted = true;
+            videoPlayer.muted = !screenAudioEnabled;
             if (videoPlayer.paused) {
                 videoPlayer.play().catch(e => console.warn('Error reanudando video lateral:', e));
             }
@@ -722,7 +750,7 @@ window.addEventListener('message', async (event) => {
         const sleepOverlay = document.getElementById('sleep-overlay');
         const isSleeping = sleepOverlay && !sleepOverlay.classList.contains('hidden');
         if (!isSleeping && !isGameAdPlaying && videoPlayer && videoPlaylist.length > 0) {
-            videoPlayer.muted = true;
+            videoPlayer.muted = !screenAudioEnabled;
             if (videoPlayer.paused) {
                 videoPlayer.play().catch(e => console.warn('Error reanudando video lateral:', e));
             }

@@ -2,11 +2,11 @@
   "platform": "1.0.0",
   "updatedAt": "2026-12-19",
   "portal": {
-    "version": "1.5.4",
+    "version": "1.6.0",
     "source": "portal/package.json"
   },
   "hub": {
-    "version": "1.4.13",
+    "version": "1.4.14",
     "source": "screen/version.json"
   },
   "server": {
