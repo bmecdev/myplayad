@@ -884,3 +884,94 @@ setInterval(() => {
         e.preventDefault();
     });
 })();
+
+// === Desbloqueo Persistente de Audio Móvil (iOS Safari / Android Chrome) ===
+// Garantiza que al pulsar JUGAR el AudioContext quede activo incluso tras el video
+// publicitario o al girar el celular, sin requerir un segundo tap para sonar.
+(function setupMobileAudioInstantUnlock() {
+    if (window.__myPlayAdMobileAudioUnlockInstalled) return;
+    window.__myPlayAdMobileAudioUnlockInstalled = true;
+
+    const unlockAndKeepWarm = () => {
+        try {
+            if (typeof mobileAudio === 'undefined' || !mobileAudio) return;
+            if (typeof mobileAudio.init === 'function') {
+                mobileAudio.init();
+            }
+            const ctx = mobileAudio.ctx;
+            if (!ctx) return;
+
+            // iOS Safari puede pasar el contexto a 'suspended' o 'interrupted'
+            if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
+                ctx.resume().catch(() => {});
+            }
+
+            // Reproducir buffer silencioso de 1 sample dentro del gesto de usuario
+            try {
+                const buf = ctx.createBuffer(1, 1, 22050);
+                const src = ctx.createBufferSource();
+                src.buffer = buf;
+                src.connect(ctx.destination);
+                src.start(0);
+            } catch (_) {}
+
+            // Keep-alive silencioso (ganancia 0) mientras la pestaña esté visible
+            // para evitar que iOS/Android suspendan el AudioContext durante el anuncio de 15-30s
+            if (!mobileAudio.__keepAliveTimer) {
+                mobileAudio.__keepAliveTimer = setInterval(() => {
+                    try {
+                        if (document.hidden) return;
+                        const c = mobileAudio.ctx;
+                        if (!c) return;
+                        if (c.state !== 'running' && typeof c.resume === 'function') {
+                            c.resume().catch(() => {});
+                        }
+                        if (c.state === 'running') {
+                            const b = c.createBuffer(1, 1, 22050);
+                            const s = c.createBufferSource();
+                            s.buffer = b;
+                            s.connect(c.destination);
+                            s.start(0);
+                        }
+                    } catch (_) {}
+                }, 3500);
+            }
+        } catch (_) {}
+    };
+
+    // Envolver mobileAudio.play para reactivar 'interrupted'/'suspended' antes de cada SFX
+    const hookPlay = () => {
+        try {
+            if (typeof mobileAudio === 'undefined' || !mobileAudio || mobileAudio.__playHooked) return;
+            if (typeof mobileAudio.play === 'function') {
+                mobileAudio.__playHooked = true;
+                const origPlay = mobileAudio.play.bind(mobileAudio);
+                mobileAudio.play = function(...args) {
+                    try {
+                        if (mobileAudio.ctx && mobileAudio.ctx.state !== 'running' && typeof mobileAudio.ctx.resume === 'function') {
+                            mobileAudio.ctx.resume().catch(() => {});
+                        }
+                    } catch (_) {}
+                    return origPlay(...args);
+                };
+            }
+        } catch (_) {}
+    };
+
+    // Fase de captura en document para ejecutarse ANTES de cualquier stopPropagation()
+    ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'].forEach((evt) => {
+        document.addEventListener(evt, () => {
+            hookPlay();
+            unlockAndKeepWarm();
+        }, { capture: true, passive: true });
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) unlockAndKeepWarm();
+    });
+    window.addEventListener('orientationchange', () => {
+        setTimeout(unlockAndKeepWarm, 150);
+    });
+
+    hookPlay();
+})();
