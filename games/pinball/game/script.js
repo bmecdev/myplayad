@@ -2748,38 +2748,108 @@ window.addEventListener('message', (e) => {
     window.__myPlayAdScreenAudioInstalled = true;
 
     const isEmbeddedInHub = window.parent && window.parent !== window;
-    // Si corre dentro del Hub (iframe), arranca silenciado hasta que el Portal envíe audioEnabled=true.
+    // Si corre dentro del Hub (iframe), la TV arranca silenciada hasta que el Portal envíe audioEnabled=true.
     // Si se abre standalone (pruebas locales con teclado), mantiene audio activo.
     window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = !isEmbeddedInHub;
 
     const applyAudioPolicy = () => {
         const allowScreenAudio = Boolean(window.__MYPLAYAD_SCREEN_AUDIO_ENABLED);
         try {
-            if (typeof audio !== 'undefined' && audio && typeof audio.setMutedForAd === 'function') {
-                if (!audio.__origSetMutedForAd) {
-                    audio.__origSetMutedForAd = audio.setMutedForAd.bind(audio);
-                    audio.__lastAdMuteReq = false;
-                    audio.setMutedForAd = function(muted) {
-                        audio.__lastAdMuteReq = Boolean(muted);
-                        return audio.__origSetMutedForAd(audio.__lastAdMuteReq || !window.__MYPLAYAD_SCREEN_AUDIO_ENABLED);
-                    };
+            if (typeof audio !== 'undefined' && audio) {
+                if (!audio.__portalAudioHooked) {
+                    audio.__portalAudioHooked = true;
+                    audio.__lastAdMuteReq = Boolean(audio.adMuted);
+                    audio.__defaultGain = (audio.masterGain && audio.masterGain.gain && audio.masterGain.gain.value > 0)
+                        ? audio.masterGain.gain.value
+                        : 0.45;
+
+                    if (typeof audio.init === 'function') {
+                        audio.__origInit = audio.init.bind(audio);
+                        audio.init = function() {
+                            if (!window.__MYPLAYAD_SCREEN_AUDIO_ENABLED) return;
+                            return audio.__origInit();
+                        };
+                    }
+                    if (typeof audio.resume === 'function') {
+                        audio.__origResume = audio.resume.bind(audio);
+                        audio.resume = function() {
+                            if (!window.__MYPLAYAD_SCREEN_AUDIO_ENABLED) return;
+                            return audio.__origResume();
+                        };
+                    }
+                    if (typeof audio.setMutedForAd === 'function') {
+                        audio.__origSetMutedForAd = audio.setMutedForAd.bind(audio);
+                        audio.setMutedForAd = function(muted) {
+                            audio.__lastAdMuteReq = Boolean(muted);
+                            // adMuted controla únicamente la pausa durante el video publicitario
+                            // para NO bloquear broadcastSFX() hacia el celular durante la partida.
+                            const res = audio.__origSetMutedForAd(audio.__lastAdMuteReq);
+                            if (!window.__MYPLAYAD_SCREEN_AUDIO_ENABLED && audio.ctx) {
+                                try {
+                                    if (audio.masterGain) {
+                                        audio.masterGain.gain.cancelScheduledValues(audio.ctx.currentTime);
+                                        audio.masterGain.gain.setValueAtTime(0, audio.ctx.currentTime);
+                                    }
+                                    if (audio.ctx.state === 'running') {
+                                        audio.ctx.suspend().catch(() => {});
+                                    }
+                                } catch (_) {}
+                            }
+                            return res;
+                        };
+                    }
                 }
-                audio.__origSetMutedForAd(Boolean(audio.__lastAdMuteReq) || !allowScreenAudio);
+
+                // Mantener audio.adMuted fiel al estado real de publicidad (nunca forzar true por TV mute)
+                audio.adMuted = Boolean(audio.__lastAdMuteReq);
+
+                if (allowScreenAudio && !audio.__lastAdMuteReq) {
+                    if (!audio.ctx && typeof audio.__origInit === 'function') {
+                        audio.__origInit();
+                    }
+                    if (audio.ctx) {
+                        try {
+                            if (audio.masterGain) {
+                                audio.masterGain.gain.cancelScheduledValues(audio.ctx.currentTime);
+                                audio.masterGain.gain.setValueAtTime(audio.__defaultGain || 0.45, audio.ctx.currentTime);
+                            }
+                            if (audio.ctx.state === 'suspended') {
+                                audio.ctx.resume().catch(() => {});
+                            }
+                        } catch (_) {}
+                    }
+                } else if (audio.ctx) {
+                    try {
+                        if (audio.masterGain) {
+                            const cur = audio.masterGain.gain.value;
+                            if (cur > 0) audio.__defaultGain = cur;
+                            audio.masterGain.gain.cancelScheduledValues(audio.ctx.currentTime);
+                            audio.masterGain.gain.setValueAtTime(0, audio.ctx.currentTime);
+                        }
+                        if (audio.ctx.state === 'running') {
+                            audio.ctx.suspend().catch(() => {});
+                        }
+                    } catch (_) {}
+                }
             }
         } catch (_) {}
+
         try {
             const adEl = document.getElementById('ad-video-player');
-            if (adEl) adEl.muted = !allowScreenAudio;
+            if (adEl) {
+                adEl.muted = !allowScreenAudio;
+                if (allowScreenAudio) adEl.volume = 1.0;
+            }
         } catch (_) {}
     };
 
     window.addEventListener('message', (event) => {
-        if (!event.data) return;
+        if (!event.data || typeof event.data !== 'object') return;
         if (event.data.type === 'SET_SCREEN_AUDIO') {
             window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = Boolean(event.data.enabled);
             applyAudioPolicy();
         } else if (event.data.type === 'AD_VIDEO_RESPONSE' && typeof event.data.audioEnabled === 'boolean') {
-            window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = event.data.audioEnabled;
+            window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = Boolean(event.data.audioEnabled);
             applyAudioPolicy();
         }
     });
