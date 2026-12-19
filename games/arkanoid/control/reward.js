@@ -107,6 +107,7 @@ async function checkAndDisplayReward(finalScore, gameSlug = 'arcade') {
 
         if (data.reward && data.reward.enabled && finalScore >= data.reward.minScore) {
             rewardSection.style.display = 'block';
+            enableRewardPortraitPrompt(rewardSection, data.reward.title);
             rewardDescText.innerHTML = `Por alcanzar <strong>${finalScore} pts</strong> (mínimo ${data.reward.minScore} pts), ganaste: <br><span style="color: #ffb703; font-size: 16px;">${data.reward.title}</span>`;
             
             const currentNick = typeof nickname !== 'undefined' ? nickname : (urlParams.get('nick') || '');
