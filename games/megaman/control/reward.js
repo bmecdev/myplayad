@@ -86,6 +86,8 @@ async function checkAndDisplayReward(finalScore, gameSlug = 'arcade') {
                     }
 
                     // Éxito: ocultar formulario y mostrar código con temporizador regresivo en vivo
+                    if (document.activeElement && typeof document.activeElement.blur === 'function') { document.activeElement.blur(); }
+                    window.scrollTo(0, 0);
                     rewardClaimForm.style.display = 'none';
                     rewardCodeBox.style.display = 'block';
                     rewardCodeValue.textContent = claimData.code;

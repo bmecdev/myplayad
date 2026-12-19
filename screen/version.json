@@ -1,6 +1,6 @@
 {
-  "version": "1.4.12",
-  "commit": "07875f8",
-  "commitDate": "2026-12-17",
-  "branch": "fix/hub-remove-video-scanlines"
+  "version": "1.4.13",
+  "commit": "c6b3a54",
+  "commitDate": "2026-12-19",
+  "branch": "fix/pregame-ad-env-and-reward-zoom"
 }
