@@ -89,6 +89,8 @@ model Screen {
   hardwareMonthlyPrice Float       @default(0)     // Canon mensual de arriendo del equipo
   
   displayState    String      @default("ON") // "ON" | "OFF"
+  audioEnabled    Boolean     @default(false) // Audio en pantalla TV (por defecto silenciado; el control móvil siempre tiene audio)
+  audioVolume     Int         @default(50) // Volumen TV 0-100% (controlado vía HDMI-CEC + salida digital HDMI)
   autoPowerEnabled Boolean    @default(true)
   powerOnTime      String?    @default("08:00") // Formato "HH:mm" (24h)
   powerOffTime     String?    @default("22:00") // Formato "HH:mm" (24h)

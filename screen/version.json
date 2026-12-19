@@ -1,6 +1,6 @@
 {
-  "version": "1.4.13",
-  "commit": "c6b3a54",
+  "version": "1.5.1",
+  "commit": "3ccd65a",
   "commitDate": "2026-12-19",
-  "branch": "fix/pregame-ad-env-and-reward-zoom"
+  "branch": "feat/tv-cec-volume-buttons"
 }

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Monitor, ArrowLeft, Film, Gamepad2, Trash2, Upload, Loader2, CheckCircle2, AlertCircle, Calendar, RefreshCw, Power, RotateCw, Cpu, Copy, Check, Clock, Sun, Moon, Save, Unlink, Smartphone, Tv, Gift, Pencil, Award } from 'lucide-react';
+import { Monitor, ArrowLeft, Film, Gamepad2, Trash2, Upload, Loader2, CheckCircle2, AlertCircle, Calendar, RefreshCw, Power, RotateCw, Cpu, Copy, Check, Clock, Sun, Moon, Save, Unlink, Smartphone, Tv, Gift, Pencil, Award, Volume2, VolumeX } from 'lucide-react';
 import Link from 'next/link';
 import UpdateModal from '@/components/UpdateModal';
 import WifiKeyCard, { WifiNetworkInfo } from '@/components/WifiKeyCard';
@@ -40,6 +40,8 @@ type ScreenDetail = {
   lastSeen?: string;
   userId?: string | null;
   displayState?: 'ON' | 'OFF' | string;
+  audioEnabled?: boolean;
+  audioVolume?: number;
   autoPowerEnabled?: boolean;
   powerOnTime?: string | null;
   powerOffTime?: string | null;
@@ -223,7 +225,11 @@ export default function ScreenDetailPage() {
   // OTA Update Modal State
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
 
-  // Power Schedule State (Horario de Encendido y Apagado)
+  // Power Schedule State (Horario de Encendido y Apagado) y Audio en Pantalla TV
+  const [audioEnabled, setAudioEnabled] = useState(false);
+  const [savingAudio, setSavingAudio] = useState(false);
+  const [audioVolume, setAudioVolume] = useState(50);
+  const [savingVolume, setSavingVolume] = useState(false);
   const [autoPowerEnabled, setAutoPowerEnabled] = useState(true);
   const [powerOnTime, setPowerOnTime] = useState('08:00');
   const [powerOffTime, setPowerOffTime] = useState('22:00');
@@ -272,8 +278,10 @@ export default function ScreenDetailPage() {
       }
       setUpcomingSchedules(data.upcomingSchedules || []);
       
-      // Sincronizar estado del horario de energía
+      // Sincronizar estado del horario de energía y audio en TV
       if (data.screen) {
+        setAudioEnabled(Boolean(data.screen.audioEnabled));
+        setAudioVolume(typeof data.screen.audioVolume === 'number' ? data.screen.audioVolume : 50);
         setAutoPowerEnabled(data.screen.autoPowerEnabled ?? true);
         setPowerOnTime(data.screen.powerOnTime || '08:00');
         setPowerOffTime(data.screen.powerOffTime || '22:00');
@@ -430,6 +438,77 @@ export default function ScreenDetailPage() {
       setRewardError(err.message || 'Error de conexión');
     } finally {
       setSavingReward(false);
+    }
+  };
+
+  const handleToggleScreenAudio = async () => {
+    if (!screen || savingAudio) return;
+    const nextVal = !audioEnabled;
+    setSavingAudio(true);
+    setAudioEnabled(nextVal);
+    try {
+      const res = await fetch(`/api/screens/${screen.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audioEnabled: nextVal }),
+      });
+      if (!res.ok) {
+        setAudioEnabled(!nextVal);
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'No se pudo actualizar el audio de la pantalla');
+        return;
+      }
+      setScreen((prev) => (prev ? { ...prev, audioEnabled: nextVal } : prev));
+    } catch {
+      setAudioEnabled(!nextVal);
+    } finally {
+      setSavingAudio(false);
+    }
+  };
+
+  const handleCommitVolume = async (targetVol: number) => {
+    if (!screen || savingVolume) return;
+    const clamped = Math.max(0, Math.min(100, Math.round(targetVol)));
+    const prevVol = typeof screen.audioVolume === 'number' ? screen.audioVolume : audioVolume;
+    setAudioVolume(clamped);
+    setSavingVolume(true);
+    try {
+      const res = await fetch(`/api/screens/${screen.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audioVolume: clamped }),
+      });
+      if (!res.ok) {
+        setAudioVolume(prevVol);
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'No se pudo ajustar el volumen de la TV');
+        return;
+      }
+      setScreen((prev) => (prev ? { ...prev, audioVolume: clamped } : prev));
+    } catch {
+      setAudioVolume(prevVol);
+    } finally {
+      setSavingVolume(false);
+    }
+  };
+
+  const handleCecVolume = async (action: 'up' | 'down' | 'mute', steps = 1) => {
+    if (!screen || savingVolume) return;
+    setSavingVolume(true);
+    try {
+      const res = await fetch(`/api/screens/${screen.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cecVolumeAction: action, cecSteps: steps }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'No se pudo enviar el comando de volumen CEC al TV');
+      }
+    } catch {
+      alert('Error de conexión enviando volumen CEC');
+    } finally {
+      setSavingVolume(false);
     }
   };
 
@@ -948,6 +1027,80 @@ export default function ScreenDetailPage() {
                 </>
               )}
             </span>
+
+            {/* Control de Audio en Pantalla TV (por defecto silenciado; audio siempre en control móvil) */}
+            <button
+              type="button"
+              onClick={handleToggleScreenAudio}
+              disabled={savingAudio}
+              className={`text-xs px-2.5 py-0.5 rounded-full border font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                audioEnabled
+                  ? 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border-sky-500/35'
+                  : 'bg-slate-500/10 hover:bg-slate-500/20 text-slate-300 border-slate-500/25'
+              }`}
+              title={
+                audioEnabled
+                  ? 'Audio en pantalla TV habilitado. Clic para silenciar la TV (el audio sigue en el celular).'
+                  : 'Pantalla TV silenciada (el audio suena en el celular del jugador). Clic para habilitar audio en la TV.'
+              }
+            >
+              {audioEnabled ? <Volume2 className="w-3 h-3 text-sky-300" /> : <VolumeX className="w-3 h-3 text-slate-400" />}
+              <span>{audioEnabled ? 'Audio TV: Activo' : 'Audio TV: Silenciado'}</span>
+            </button>
+
+            {/* Control Remoto de Volumen TV vía HDMI-CEC (0 a 100% real sin tope artificial) */}
+            <div
+              className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-sky-500/25 bg-sky-500/10 text-sky-200"
+              title="Control directo de volumen físico del televisor vía HDMI-CEC (0% a 100%)"
+            >
+              <Volume2 className="w-3 h-3 text-sky-300 shrink-0" />
+              <span className="text-[11px] font-medium text-sky-300 mr-0.5 hidden sm:inline">TV Vol</span>
+              <button
+                type="button"
+                disabled={savingVolume}
+                onClick={() => handleCecVolume('down', 5)}
+                className="px-1.5 py-0.5 rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 font-mono text-[11px] font-bold leading-none disabled:opacity-40 cursor-pointer"
+                title="Bajar volumen del TV 5 pasos (HDMI-CEC)"
+              >
+                -5
+              </button>
+              <button
+                type="button"
+                disabled={savingVolume}
+                onClick={() => handleCecVolume('down', 1)}
+                className="px-1.5 py-0.5 rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 font-mono text-[11px] font-bold leading-none disabled:opacity-40 cursor-pointer"
+                title="Bajar volumen del TV 1 paso (HDMI-CEC)"
+              >
+                -1
+              </button>
+              <button
+                type="button"
+                disabled={savingVolume}
+                onClick={() => handleCecVolume('up', 1)}
+                className="px-1.5 py-0.5 rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 font-mono text-[11px] font-bold leading-none disabled:opacity-40 cursor-pointer"
+                title="Subir volumen del TV 1 paso (HDMI-CEC)"
+              >
+                +1
+              </button>
+              <button
+                type="button"
+                disabled={savingVolume}
+                onClick={() => handleCecVolume('up', 5)}
+                className="px-1.5 py-0.5 rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 font-mono text-[11px] font-bold leading-none disabled:opacity-40 cursor-pointer"
+                title="Subir volumen del TV 5 pasos (HDMI-CEC)"
+              >
+                +5
+              </button>
+              <button
+                type="button"
+                disabled={savingVolume}
+                onClick={() => handleCecVolume('mute', 1)}
+                className="px-1.5 py-0.5 rounded-full bg-slate-700/60 hover:bg-rose-500/30 text-slate-200 hover:text-rose-200 text-[11px] font-medium leading-none disabled:opacity-40 cursor-pointer ml-0.5"
+                title="Silenciar / reactivar TV (HDMI-CEC Mute)"
+              >
+                Mute
+              </button>
+            </div>
 
             {/* Control de Energía (Encender / Apagar / Reiniciar) */}
             <button

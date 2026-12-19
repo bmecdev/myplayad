@@ -56,6 +56,25 @@ function updateLayoutMode() {
 let cachedRanking = null;
 let isGameAdPlaying = false;
 let isGameSessionActive = false;
+let screenAudioEnabled = false; // Por defecto TV silenciada (audio en el celular); se habilita desde el Portal
+let screenAudioVolume = 100; // Salida digital al 100% para que el TV (HDMI-CEC 0-100%) sea la fuente de verdad
+
+function syncScreenAudioState() {
+    const volRatio = Math.max(0, Math.min(1, screenAudioVolume / 100));
+    if (videoPlayer) {
+        videoPlayer.muted = !screenAudioEnabled || screenAudioVolume <= 0 || isGameAdPlaying || isGameSessionActive;
+        try { videoPlayer.volume = volRatio; } catch (_) {}
+    }
+    if (gameFrame && gameFrame.contentWindow) {
+        try {
+            gameFrame.contentWindow.postMessage({
+                type: 'SET_SCREEN_AUDIO',
+                enabled: screenAudioEnabled && screenAudioVolume > 0,
+                volume: screenAudioVolume
+            }, '*');
+        } catch (_) {}
+    }
+}
 
 function requestRankingFromGame() {
     if (gameFrame && gameFrame.contentWindow) {
@@ -482,6 +501,13 @@ async function initialize() {
                 : activeOrientation;
             console.log(`[SSE] Rotación instantánea recibida: ${newOrient}`);
             applyBrowserOrientation(newOrient);
+        } else if (typeof event.data === 'string' && event.data.startsWith('volume:')) {
+            const parsedVol = Number(event.data.slice('volume:'.length));
+            if (Number.isFinite(parsedVol)) {
+                screenAudioVolume = Math.max(0, Math.min(100, Math.round(parsedVol)));
+                console.log(`[SSE] Volumen TV actualizado: ${screenAudioVolume}%`);
+                syncScreenAudioState();
+            }
         } else if (event.data === 'updating') {
             console.log('[SSE] Actualización de software en curso...');
             showOtaBanner('ACTUALIZANDO SISTEMA (OTA)', 'Descargando última versión de GitHub origin/main...');
@@ -536,6 +562,15 @@ async function checkSchedule() {
         } else if (!portalDisplayOff && data.power && data.power.shouldBeOn === true) {
             setScreenSleepMode(false);
         }
+
+        // Sincronizar permiso de audio en pantalla TV desde el Portal (volumen físico controlado por CEC en el TV)
+        if (typeof data.audioEnabled === 'boolean') {
+            screenAudioEnabled = data.audioEnabled;
+        } else {
+            screenAudioEnabled = false;
+        }
+        screenAudioVolume = 100;
+        syncScreenAudioState();
 
         // Sincronizar orientación con el Portal al instante en el navegador (0°/90°/180°/270°)
         if (data.orientation) {
@@ -687,7 +722,14 @@ window.addEventListener('message', async (event) => {
             gameFrame.contentWindow.postMessage({
                 type: 'AD_VIDEO_RESPONSE',
                 videoUrl: adUrl,
-                screenId: screenId
+                screenId: screenId,
+                audioEnabled: screenAudioEnabled && screenAudioVolume > 0,
+                audioVolume: screenAudioVolume
+            }, '*');
+            gameFrame.contentWindow.postMessage({
+                type: 'SET_SCREEN_AUDIO',
+                enabled: screenAudioEnabled && screenAudioVolume > 0,
+                volume: screenAudioVolume
             }, '*');
         }
     } else if (event.data.type === 'GAME_AD_START') {
@@ -704,7 +746,7 @@ window.addEventListener('message', async (event) => {
         const isSleeping = sleepOverlay && !sleepOverlay.classList.contains('hidden');
         // Si no arrancó partida activa, reanudar TV lateral inmediatamente
         if (!isSleeping && !isGameSessionActive && videoPlayer && videoPlaylist.length > 0) {
-            videoPlayer.muted = true;
+            videoPlayer.muted = !screenAudioEnabled;
             if (videoPlayer.paused) {
                 videoPlayer.play().catch(e => console.warn('Error reanudando video lateral:', e));
             }
@@ -722,7 +764,7 @@ window.addEventListener('message', async (event) => {
         const sleepOverlay = document.getElementById('sleep-overlay');
         const isSleeping = sleepOverlay && !sleepOverlay.classList.contains('hidden');
         if (!isSleeping && !isGameAdPlaying && videoPlayer && videoPlaylist.length > 0) {
-            videoPlayer.muted = true;
+            videoPlayer.muted = !screenAudioEnabled;
             if (videoPlayer.paused) {
                 videoPlayer.play().catch(e => console.warn('Error reanudando video lateral:', e));
             }

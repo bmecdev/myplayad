@@ -3708,7 +3708,7 @@ function playPreGameAdThenStart(nickname, startGameCallback) {
 
         adVideoPlayer.src = videoUrl;
         adVideoPlayer.currentTime = 0;
-        adVideoPlayer.muted = false;
+        adVideoPlayer.muted = (window.__MYPLAYAD_SCREEN_AUDIO_ENABLED === false);
 
         const p = adVideoPlayer.play();
         if (p !== undefined) {
@@ -4088,3 +4088,138 @@ window.addEventListener('message', (e) => {
     }
 });
 [0, 50, 150, 300, 600, 1200].forEach(d => setTimeout(autoScale, d));
+
+// === Control de Audio en Pantalla TV desde el Portal (por defecto silenciado dentro del Hub; audio siempre activo en el control móvil) ===
+(function setupPortalScreenAudioControl() {
+    if (window.__myPlayAdScreenAudioInstalled) return;
+    window.__myPlayAdScreenAudioInstalled = true;
+
+    const isEmbeddedInHub = window.parent && window.parent !== window;
+    // Si corre dentro del Hub (iframe), la TV arranca silenciada hasta que el Portal envíe audioEnabled=true.
+    // Si se abre standalone (pruebas locales con teclado), mantiene audio activo al 100%.
+    window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = !isEmbeddedInHub;
+    window.__MYPLAYAD_SCREEN_AUDIO_VOLUME = isEmbeddedInHub ? 50 : 100;
+
+    const applyAudioPolicy = () => {
+        const volPct = Math.max(0, Math.min(100, Number(window.__MYPLAYAD_SCREEN_AUDIO_VOLUME ?? 50)));
+        const volRatio = volPct / 100;
+        const allowScreenAudio = Boolean(window.__MYPLAYAD_SCREEN_AUDIO_ENABLED) && volPct > 0;
+        try {
+            if (typeof audio !== 'undefined' && audio) {
+                if (!audio.__portalAudioHooked) {
+                    audio.__portalAudioHooked = true;
+                    audio.__lastAdMuteReq = Boolean(audio.adMuted);
+                    audio.__defaultGain = (audio.masterGain && audio.masterGain.gain && audio.masterGain.gain.value > 0)
+                        ? audio.masterGain.gain.value
+                        : 0.45;
+
+                    if (typeof audio.init === 'function') {
+                        audio.__origInit = audio.init.bind(audio);
+                        audio.init = function() {
+                            const v = Math.max(0, Math.min(100, Number(window.__MYPLAYAD_SCREEN_AUDIO_VOLUME ?? 50)));
+                            if (!window.__MYPLAYAD_SCREEN_AUDIO_ENABLED || v <= 0) return;
+                            return audio.__origInit();
+                        };
+                    }
+                    if (typeof audio.resume === 'function') {
+                        audio.__origResume = audio.resume.bind(audio);
+                        audio.resume = function() {
+                            const v = Math.max(0, Math.min(100, Number(window.__MYPLAYAD_SCREEN_AUDIO_VOLUME ?? 50)));
+                            if (!window.__MYPLAYAD_SCREEN_AUDIO_ENABLED || v <= 0) return;
+                            return audio.__origResume();
+                        };
+                    }
+                    if (typeof audio.setMutedForAd === 'function') {
+                        audio.__origSetMutedForAd = audio.setMutedForAd.bind(audio);
+                        audio.setMutedForAd = function(muted) {
+                            audio.__lastAdMuteReq = Boolean(muted);
+                            // adMuted controla únicamente la pausa durante el video publicitario
+                            // para NO bloquear broadcastSFX() hacia el celular durante la partida.
+                            const res = audio.__origSetMutedForAd(audio.__lastAdMuteReq);
+                            const v = Math.max(0, Math.min(100, Number(window.__MYPLAYAD_SCREEN_AUDIO_VOLUME ?? 50)));
+                            const allowed = Boolean(window.__MYPLAYAD_SCREEN_AUDIO_ENABLED) && v > 0;
+                            if (audio.ctx) {
+                                try {
+                                    if (!allowed) {
+                                        if (audio.masterGain) {
+                                            audio.masterGain.gain.cancelScheduledValues(audio.ctx.currentTime);
+                                            audio.masterGain.gain.setValueAtTime(0, audio.ctx.currentTime);
+                                        }
+                                        if (audio.ctx.state === 'running') {
+                                            audio.ctx.suspend().catch(() => {});
+                                        }
+                                    } else if (!audio.__lastAdMuteReq && audio.masterGain) {
+                                        audio.masterGain.gain.cancelScheduledValues(audio.ctx.currentTime);
+                                        audio.masterGain.gain.setValueAtTime((audio.__defaultGain || 0.45) * (v / 100), audio.ctx.currentTime);
+                                    }
+                                } catch (_) {}
+                            }
+                            return res;
+                        };
+                    }
+                }
+
+                // Mantener audio.adMuted fiel al estado real de publicidad (nunca forzar true por TV mute)
+                audio.adMuted = Boolean(audio.__lastAdMuteReq);
+
+                if (allowScreenAudio && !audio.__lastAdMuteReq) {
+                    if (!audio.ctx && typeof audio.__origInit === 'function') {
+                        audio.__origInit();
+                    }
+                    if (audio.ctx) {
+                        try {
+                            if (audio.masterGain) {
+                                audio.masterGain.gain.cancelScheduledValues(audio.ctx.currentTime);
+                                audio.masterGain.gain.setValueAtTime((audio.__defaultGain || 0.45) * volRatio, audio.ctx.currentTime);
+                            }
+                            if (audio.ctx.state === 'suspended') {
+                                audio.ctx.resume().catch(() => {});
+                            }
+                        } catch (_) {}
+                    }
+                } else if (audio.ctx) {
+                    try {
+                        if (audio.masterGain) {
+                            audio.masterGain.gain.cancelScheduledValues(audio.ctx.currentTime);
+                            audio.masterGain.gain.setValueAtTime(0, audio.ctx.currentTime);
+                        }
+                        if (audio.ctx.state === 'running') {
+                            audio.ctx.suspend().catch(() => {});
+                        }
+                    } catch (_) {}
+                }
+            }
+        } catch (_) {}
+
+        try {
+            const adEl = document.getElementById('ad-video-player');
+            if (adEl) {
+                adEl.muted = !allowScreenAudio;
+                adEl.volume = volRatio;
+            }
+        } catch (_) {}
+    };
+
+    window.addEventListener('message', (event) => {
+        if (!event.data || typeof event.data !== 'object') return;
+        if (event.data.type === 'SET_SCREEN_AUDIO') {
+            window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = Boolean(event.data.enabled);
+            if (typeof event.data.volume === 'number' && Number.isFinite(event.data.volume)) {
+                window.__MYPLAYAD_SCREEN_AUDIO_VOLUME = Math.max(0, Math.min(100, Math.round(event.data.volume)));
+            }
+            applyAudioPolicy();
+        } else if (event.data.type === 'AD_VIDEO_RESPONSE') {
+            if (typeof event.data.audioEnabled === 'boolean') {
+                window.__MYPLAYAD_SCREEN_AUDIO_ENABLED = Boolean(event.data.audioEnabled);
+            }
+            if (typeof event.data.audioVolume === 'number' && Number.isFinite(event.data.audioVolume)) {
+                window.__MYPLAYAD_SCREEN_AUDIO_VOLUME = Math.max(0, Math.min(100, Math.round(event.data.audioVolume)));
+            }
+            applyAudioPolicy();
+        }
+    });
+
+    // Aplicar política inicial tras la creación de `audio` y al iniciar anuncios
+    setTimeout(applyAudioPolicy, 0);
+    setTimeout(applyAudioPolicy, 800);
+})();

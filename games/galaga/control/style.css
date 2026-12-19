@@ -354,3 +354,16 @@ img, svg {
     letter-spacing: 0.5px;
     margin-top: 8px;
 }
+
+
+/* Mobile Zoom Hardening (Global) */
+html, body {
+    touch-action: none;
+    -webkit-text-size-adjust: 100%;
+}
+input[type="text"], input[type="email"], input[type="tel"], textarea {
+    font-size: max(16px, 1em);
+}
+button, a {
+    touch-action: manipulation;
+}

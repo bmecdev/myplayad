@@ -423,6 +423,46 @@ if (SCREEN_ID) {
                     try { res.write(`data: orientation:${normOrient}\n\n`); } catch (_) {}
                 }
                 client.publish(`screens/${SCREEN_ID}/orientation_status`, normOrient, { qos: 1, retain: true });
+            } else if (payload.action === 'SET_VOLUME') {
+                const rawVol = Number(payload.volume);
+                const rawPrev = Number(payload.previousVolume);
+                const targetVol = Number.isFinite(rawVol) ? Math.max(0, Math.min(100, Math.round(rawVol))) : 50;
+                const prevVol = Number.isFinite(rawPrev) ? Math.max(0, Math.min(100, Math.round(rawPrev))) : targetVol;
+                console.log(`[mqtt] [VOLUME] Ajustando volumen TV: ${prevVol}% -> ${targetVol}% (${topic})`);
+
+                // 1. Notificar inmediatamente al navegador (video + juego) vía SSE
+                for (const res of sseClients) {
+                    try { res.write(`data: volume:${targetVol}\n\n`); } catch (_) {}
+                }
+
+                // 2. Ejecutar HDMI-CEC + ajuste de volumen digital del sistema en el Hub
+                try {
+                    const volumeScriptPath = path.join(__dirname, 'volume.sh');
+                    if (fs.existsSync(volumeScriptPath)) {
+                        await execPromise(`bash "${volumeScriptPath}" ${targetVol} ${prevVol}`, { timeout: 12000 });
+                    }
+                } catch (err) {
+                    console.error('[mqtt] [VOLUME] Error ejecutando volume.sh:', err.message);
+                }
+            } else if (payload.action === 'CEC_VOLUME') {
+                const cecAction = payload.cecAction === 'down' || payload.cecAction === 'mute' ? payload.cecAction : 'up';
+                const rawSteps = Number(payload.steps);
+                const steps = Number.isFinite(rawSteps) ? Math.max(1, Math.min(15, Math.round(rawSteps))) : 1;
+                console.log(`[mqtt] [VOLUME] Comando directo HDMI-CEC: ${cecAction} x${steps} (${topic})`);
+
+                // Mantener navegador al 100% digital para que el TV controle el rango 0-100% real
+                for (const res of sseClients) {
+                    try { res.write(`data: volume:100\n\n`); } catch (_) {}
+                }
+
+                try {
+                    const volumeScriptPath = path.join(__dirname, 'volume.sh');
+                    if (fs.existsSync(volumeScriptPath)) {
+                        await execPromise(`bash "${volumeScriptPath}" cec ${cecAction} ${steps}`, { timeout: 15000 });
+                    }
+                } catch (err) {
+                    console.error('[mqtt] [VOLUME] Error ejecutando volume.sh cec:', err.message);
+                }
             } else if (payload.action === 'WIFI_SCAN') {
                 console.log(`[mqtt] [WIFI] Solicitud de escaneo Wi-Fi recibida (${topic})`);
                 scanAndReportWifi({ rescan: true, mqttClient: client })
